@@ -21,16 +21,6 @@ internal static class DoctorRuns
     }
 
     /// <summary>
-    /// Lists the identifiers of a report's findings in report order.
-    /// </summary>
-    /// <param name="report">The report to read.</param>
-    /// <returns>The identifiers.</returns>
-    public static string[] FindingIds(DoctorReport report)
-    {
-        return report.Findings.Select(finding => finding.Id).ToArray();
-    }
-
-    /// <summary>
     /// Runs the use case with the given checks without asserting the outcome.
     /// </summary>
     /// <param name="bench">The bench that holds the substitutes.</param>

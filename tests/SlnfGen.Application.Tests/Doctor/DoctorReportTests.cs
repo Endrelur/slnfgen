@@ -21,7 +21,7 @@ public sealed class DoctorReportTests
 
         DoctorReport report = DoctorRuns.Execute(bench, [first, second]);
 
-        DoctorRuns.FindingIds(report).ShouldBe(["A001", "B001", "B002"]);
+        report.Findings.IdsOf().ShouldBe(["A001", "B001", "B002"]);
     }
 
     [Fact]

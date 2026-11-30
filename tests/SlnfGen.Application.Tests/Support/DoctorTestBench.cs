@@ -11,14 +11,14 @@ namespace SlnfGen.Application.Tests.Support;
 internal sealed class DoctorTestBench
 {
     /// <summary>
-    /// Gets the substitutes for the configuration, solution, project and filter ports, shared with the generate tests.
-    /// </summary>
-    public GenerateTestBench Ports { get; } = new();
-
-    /// <summary>
     /// Gets the environment and file system substitutes, which describe a healthy machine unless a test changes them.
     /// </summary>
     public DoctorProbes Probes { get; } = new();
+
+    /// <summary>
+    /// Gets the substitutes for the configuration, solution, project and filter ports, shared with the generate tests.
+    /// </summary>
+    public GenerateTestBench Ports { get; } = new();
 
     /// <summary>
     /// Builds the filter that includes the App project, which the App solution registered by <see cref="AddAppSolution"/>

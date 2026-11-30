@@ -14,6 +14,7 @@ internal static class GenerateScenario
     public const string LibPath = "Lib/Lib.csproj";
     public const string OldPath = "Old/Old.csproj";
     public const string DefaultOutput = "/repo/config/App.slnf";
+    public const string LibFullPath = "/repo/src/Lib/Lib.csproj";
 
     /// <summary>
     /// Registers the App solution, in which the App project references the Lib project.
