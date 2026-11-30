@@ -1,0 +1,139 @@
+---
+name: slnfgen
+description: Use when generating .slnf filters. Runs generate and doctor.
+---
+
+# slnfgen
+
+Use this skill to write, check and repair Visual Studio solution filters (`.slnf`) with the `slnfgen` tool.
+
+A filter lists the projects that Visual Studio loads. `slnfgen` builds each filter from a JSON config and the solution. It never changes the `.sln` or `.slnx` file.
+
+## When to use it
+
+- The user wants a solution filter, a `.slnf`, or a smaller solution view.
+- A committed `.slnf` is stale, or CI should fail when it drifts.
+- A `slnfgen` command failed, or `doctor` reports a finding.
+
+## Run the tool
+
+Use the first form that works:
+
+```bash
+slnfgen --version                                   # installed on PATH
+dotnet run --project <repo>/src/SlnfGen.Cli -- --version   # from a clone
+dotnet <repo>/src/SlnfGen.Cli/bin/Debug/net10.0/slnfgen.dll --version   # after dotnet build
+```
+
+The tool needs the .NET 10 SDK to build. At run time it needs only the .NET 10 runtime.
+
+## Write the config
+
+Name it `slnfgen.json`, next to the solution, or create it with `init` (step 1 below).
+
+```json
+{
+  "solution": "src/MyApp.slnx",
+  "filters": [
+    {
+      "name": "backend",
+      "include": [ { "project": "MyApp.Api", "withDependencies": true } ],
+      "exclude": [ { "project": "**/*.Tests" } ]
+    }
+  ]
+}
+```
+
+Facts about the format:
+
+- `filters` is required, and it needs at least one filter.
+- `solution` is required, unless every filter has its own `solution`. It is a path to a `.sln` or `.slnx`.
+- `name` is required. Names are unique, and they are compared without case.
+- `include` starts the filter. When it is empty or missing, every project in the solution starts it.
+- `exclude` removes projects. **Exclude always wins.**
+- `withDependencies` defaults to `false`. When `true`, the rule also applies to the projects the match references, all the way down.
+- A `project` value with no `/`, `\` or `*` is a project name, without the extension, case-insensitive. Any other value is a glob against the path relative to the solution folder. `**` matches any folders.
+- `output.directory` defaults to the config folder. `output.fileName` defaults to `<name>.slnf`. It must end in `.slnf` and must not contain a separator.
+- Relative paths are relative to the config file. Exception: `properties` values are relative to the solution folder.
+- `properties` gives values for `$(Name)` in project references, for example `"properties": { "RepoRoot": "." }`. `$(MSBuildThisFileDirectory)` is built in.
+- Comments and trailing commas are allowed.
+- Unknown properties are errors.
+- `slnfgen schema` prints the full JSON Schema.
+
+## The workflow
+
+Run the steps in order. Each one is safe to repeat.
+
+1. **Create the config.** `slnfgen init -s <solution>` writes `slnfgen.json` with one `default` filter. That filter excludes names that contain `Tests`. Use `-s` when the folder holds more than one solution. Without `-s`, the folder must hold exactly one.
+2. **Preview.** `slnfgen generate --dry-run --diff` shows what would change. It writes nothing.
+3. **Write.** `slnfgen generate` writes the `.slnf` files.
+4. **Check.** `slnfgen generate --check` exits with 1 when a file on disk differs from the config. Use it in CI. It writes nothing.
+5. **Health.** `slnfgen doctor` checks the config, the solution, the graph and the filters. It writes nothing.
+
+Use `-q` to see only warnings, errors and the decisive line. Use `-v` to see timings and info findings.
+
+## Read the exit code
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | Success. Warnings can still be printed. | Read the warnings. Fix them when they matter. |
+| 1 | `generate --check` found drift. | Run `slnfgen generate` and commit the changed `.slnf` files. |
+| 2 | Config error, or a bad option. | Read the message. It names the filter or option. Fix the config or the command. |
+| 3 | `doctor` found an error. | Fix each `ERROR` line, then run `doctor` again. |
+| 4 | An input could not be read. `generate` also returns 4 when a finding is an error. | Check the `solution` path and the project files. The filters may be incomplete. |
+| 5 | A `.slnf` or its folder could not be written. | Fix the permissions, or change `output.directory`. |
+| 70 | Internal error. | Run with `-v` and report the message. |
+| 130 | Cancelled. | Run again. |
+
+## Read the findings
+
+Each finding has an id, a severity and a hint. The lines look like `WARN  SEL002 ...` in `doctor`, and `SEL001 warning: ...` in `generate`.
+
+| Id | Severity | Meaning | Fix |
+|---|---|---|---|
+| SEL001 | warning in generate, error in doctor | A pattern matches no project. | Check the spelling. Use forward slashes in paths. Remove the rule when it is stale. |
+| SEL002 | warning | A selected project references a project that the filter excludes. The filter may not build. | Exclude the referencing project too, or stop excluding the referenced one. |
+| SEL003 | warning | Projects in the filter reference each other in a cycle. | Remove one reference from the cycle. |
+| GEN001 | warning | A project references a project that is not in the solution. | Add it to the solution, or accept the warning. |
+| GEN002 | warning | A reference was skipped, for example an undefined `$(Name)`, a glob, a `Condition`, an `Update`, or an `Import`. | Use a literal path. For a property, add it to `properties`. |
+| GEN003 | error | A project file cannot be read. Exit code 4. | Fix the XML of that project file. |
+| GEN004 | warning | A `.slnf` cannot be read and is treated as missing. | Running `generate` replaces it. Keep a copy first if it matters. |
+| DOC010 | error | The config cannot be loaded. | Fix the named setting. |
+| DOC020 | error | The solution cannot be read. | Fix the `solution` path. It is relative to the config folder. |
+| DOC021 | error | A project in the solution is missing on disk. | Remove it from the solution, or restore the file. |
+| DOC030 | warning | A cycle, or two projects with the same name. | Break the cycle, or rename one project. |
+| DOC040 | error | A filter's rules cannot be applied. | Fix the include and exclude rules. |
+| DOC042 | error | The output folder cannot be written. | Change `output.directory`, or fix the permissions. |
+| DOC043 | warning | A `.slnf` lists a project that is no longer in the solution, or cannot be read. | Run `generate`. |
+
+Lines marked `OK` need no action.
+
+## Machine-readable output
+
+Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSON document.
+
+- `generate`: `{ "filters": [ { "name", "outputPath", "projectCount", "change", "written", "added", "removed", "solutionPathChanged" } ], "findings": [ { "id", "severity", "message", "hint" } ], "hasDrift": bool }`. `change` is `new`, `changed` or `unchanged`.
+- `doctor`: `{ "findings": [ { "id", "severity", "message", "hint" } ], "hasErrors": bool }`. The document is an object, not an array.
+- `init`: `{ "configPath", "solutionPath" }`.
+- A command that fails with a use case error prints `{ "error": { "code", "message", "path" } }`. The codes are lower case, for example `confignotfound`, `solutionnotfound`, `outputwritefailed`.
+- Usage errors (unknown options, bad values) print text, even with `--format json`.
+
+`schema` takes no options.
+
+## Pitfalls
+
+- **Bare `--parallel` before the config path.** `generate --parallel slnfgen.json` fails with exit 2. Put the path first.
+- **`doctor` error on a solution with no tests.** The `init` starter excludes `**/*Tests*`. If no project matches, `doctor` reports `SEL001` as an error and exits 3. Remove the rule, or add the test projects.
+- **`properties` relative to the solution.** `"RepoRoot": "."` means the solution folder, not the config folder.
+- **Filters are not builds.** A filter lists projects. It does not build them. Run `doctor`, and check `SEL002`.
+- **Visual Studio and `.slnx`.** A `.slnf` that points at a `.slnx` is accepted by `dotnet sln <file>.slnf list`. Visual Studio's behaviour with it is not verified. Say so when reporting.
+- **Errors still write files.** `generate` writes the filters even when it returns 4. Check the exit code.
+- **Not published.** There is no `dotnet tool install slnfgen` yet. Build from the repository.
+
+## Report back
+
+When you finish, tell the user:
+
+- the command you ran and its exit code,
+- the finding ids you saw and what you changed,
+- whether `generate --check` now exits 0.

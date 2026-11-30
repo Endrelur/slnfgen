@@ -1,60 +1,203 @@
-﻿# SlnfGen
+﻿# slnfgen
 
-SlnfGen is a .NET console application for maintaining Visual Studio solution filters (`.slnf`) with less manual work.
+slnfgen writes Visual Studio solution filters (`.slnf`) from a small JSON config. A solution filter lists the projects that Visual Studio loads, so a large solution can open with only the projects you need. Writing these files by hand is slow, and they go out of date when projects change. slnfgen generates them from one config file. It runs the same way on a laptop and in CI, and it reports drift when a committed filter no longer matches the solution. It reads `.sln` and `.slnx` files. It does not change them.
 
-The goal is to make solution filter generation repeatable, configurable, and easy to run from the command line — for both individual developers and CI pipelines.
+## Quick start
 
-## Planned Features
+These steps work from a fresh clone. You need the .NET 10 SDK.
 
-### Generation
+```bash
+git clone https://github.com/Endrelur/slnfgen.git
+cd slnfgen
+dotnet build src/SlnfGen.slnx -warnaserror
+export SLNFGEN="dotnet $PWD/src/SlnfGen.Cli/bin/Debug/net10.0/slnfgen.dll"
+```
 
-- Generate solution filters from solution launch file definitions.
-- Generate solution filters from a JSON config format that:
-  - targets a specific solution (`.sln` or `.slnx`),
-  - defines which projects to include,
-  - defines where output files should be written.
-- Support both `.sln` and `.slnx` solution formats.
-- Optionally resolve and include transitive project references (configurable on/off).
-- Glob/wildcard project selection (e.g. `**/Tests/**`) and exclude patterns.
-- Named profiles — multiple filter definitions in a single config file (e.g. `backend`, `frontend`, `tests`).
-- Config inheritance — base configs that child configs can extend or override.
+Now make a small sample solution with an app, a library and a test project:
 
-### Performance
+```bash
+mkdir -p ../slnfgen-sample/src/{App,Core,Core.Tests}
+cd ../slnfgen-sample
 
-- Optional multithreaded generation mode (configurable on/off).
+cat > src/Core/Core.csproj <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+</Project>
+EOF
 
-### Validation & Maintenance
+cat > src/App/App.csproj <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Core.csproj" />
+  </ItemGroup>
+</Project>
+EOF
 
-- **Dry-run mode** — preview what filters would be generated without writing any files.
-- **Validation mode** — check existing `.slnf` files against the solution to detect stale or missing project references.
-- **Diff output** — show what changed between the current and newly generated filter.
-- **Watch mode** — monitor the solution file for changes and regenerate filters automatically.
-- **CI check mode** — fail if generated filters differ from committed ones (guards against drift).
+cat > src/Core.Tests/Core.Tests.csproj <<'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Core.csproj" />
+  </ItemGroup>
+</Project>
+EOF
 
-### CLI Experience
+cat > Sample.slnx <<'EOF'
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/App/App.csproj" />
+    <Project Path="src/Core/Core.csproj" />
+    <Project Path="src/Core.Tests/Core.Tests.csproj" />
+  </Folder>
+</Solution>
+EOF
+```
 
-- `generate` — generate filters from config or launch files.
-- `init` — scaffold a starter config file interactively.
-- `validate` — check existing filters for correctness.
-- `list` — show all projects in a solution with their paths.
-- Verbose (`-v`) and quiet (`-q`) log levels.
-- Meaningful exit codes for CI (0 = success, 1 = validation failure, 2 = config error, etc.).
+Create a config for the solution, then generate the filter:
 
-### Distribution
+```bash
+$SLNFGEN init
+$SLNFGEN generate
+cat default.slnf
+```
 
-- Package and distribute as a standalone executable.
-- Distribute as a `dotnet tool` (`dotnet tool install slnfgen`).
-- Run directly from the command line in local dev and CI scenarios.
+Real output (the paths are shortened):
 
-## Project Scope
+```text
+Created /path/to/slnfgen-sample/slnfgen.json
+Solution: /path/to/slnfgen-sample/Sample.slnx
+Next: run slnfgen generate to write the filters.
+┌─────────┬──────────┬──────────────┬──────────────────────────────────────┐
+│ Filter  │ Projects │ Status       │ Output                               │
+├─────────┼──────────┼──────────────┼──────────────────────────────────────┤
+│ default │ 2        │ New, written │ /path/to/slnfgen-sample/default.slnf │
+└─────────┴──────────┴──────────────┴──────────────────────────────────────┘
+```
 
-SlnfGen focuses on solution filter maintenance workflows for larger .NET solutions where team members or build pipelines need consistent, automated `.slnf` outputs. It is not a replacement for the solution file itself — it only generates and validates filters on top of an existing solution.
+`default.slnf` lists `App` and `Core`. The test project is left out, because the starter config excludes names that contain `Tests`.
 
-## Status
+```json
+{
+  "solution": {
+    "path": "Sample.slnx",
+    "projects": [
+      "src\\App\\App.csproj",
+      "src\\Core\\Core.csproj"
+    ]
+  }
+}
+```
 
-🚧 Early stage — requirements and feature planning.
+Check the filter, and run the health check:
 
-Implementation details, usage examples, and a JSON config schema will be added as the application is built.
+```bash
+$SLNFGEN generate --check
+$SLNFGEN doctor
+```
+
+`generate --check` prints `Unchanged` and exits with 0. `doctor` prints one line per check and exits with 0.
+
+## The config file
+
+The config file is `slnfgen.json`. It names the solution, and it lists one or more filters. Each filter has a name, optional `include` and `exclude` rules, and an optional output folder.
+
+```json slnfgen-config
+{
+  "solution": "src/MyApp.slnx",
+  "filters": [
+    {
+      "name": "backend",
+      "include": [ { "project": "MyApp.Api", "withDependencies": true } ],
+      "exclude": [ { "project": "**/*.Tests" } ]
+    }
+  ]
+}
+```
+
+Exclude always wins over include. Projects are matched by name, or by a path and a glob. The full format is in [docs/configuration.md](docs/configuration.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `slnfgen generate` | Writes the filters. Options: `--dry-run`, `--diff`, `--check`, `--parallel [N]`. |
+| `slnfgen doctor` | Checks the config, the solution, the graph and the filters. Writes nothing. |
+| `slnfgen init` | Creates a starter config for a solution. |
+| `slnfgen schema` | Prints the JSON Schema of the config. |
+
+Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, except `schema`. The options and examples are in [docs/commands.md](docs/commands.md).
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | `generate --check` found a filter that differs from disk. |
+| 2 | Config error or a bad option. |
+| 3 | `doctor` found an error. |
+| 4 | An input could not be read. |
+| 5 | A file could not be written. |
+| 70 | Unexpected internal error. |
+| 130 | Cancelled with Ctrl+C. |
+
+Warnings never change the exit code. The finding ids and their fixes are in [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Doctor, diff and check in CI
+
+- `slnfgen generate --check` writes nothing. It exits with 1 when a committed `.slnf` differs from what the config would produce. Use it to stop a pull request that changes a project but leaves its filter stale.
+- `slnfgen doctor` exits with 3 when it finds an error, such as a missing project or a pattern that matches nothing. Warnings are printed and do not fail the job.
+- `slnfgen generate --diff --dry-run` prints the projects each filter would add and remove. It is useful in a pull request log.
+- Add `--format json` for a script to read. Each command prints one JSON document.
+
+## Architecture in brief
+
+slnfgen has five layers: Domain, Contracts, Application, Infrastructure and Cli. The Application and Infrastructure implementations are internal, and the layers reference each other only in one direction. [docs/architecture.md](docs/architecture.md) shows how a run flows through them.
+
+## Contributing
+
+Prerequisites: the .NET 10 SDK. `global.json` pins the SDK band.
+
+- Build with warnings as errors: `dotnet build src/SlnfGen.slnx -warnaserror`
+- Run the unit tests: `dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8`
+- Check formatting: `dotnet format src/SlnfGen.slnx --verify-no-changes`
+- Check package versions: `scripts/check-cpm.sh`
+
+The exact commands are in [docs/dev-commands.md](docs/dev-commands.md).
+
+- **Test first.** Write a failing test, then the code that makes it pass.
+- **Layers.** Application and Infrastructure implement interfaces from Contracts. Operations that can fail return a `Result` with an `Error`, and they do not throw.
+- **Readability.** Name intermediate values. Use named arguments for literals. Keep methods short. Write summaries that say what a type is for. Comments say why, not what.
+- **Warnings are errors.** The `.editorconfig` is strict, and `dotnet build -warnaserror` must pass. Do not weaken an analyzer to get a build through.
+- **Branches and pull requests.** Work on a branch, make small commits, and open a pull request to `main`. Dependabot pull requests for NuGet and GitHub Actions are planned to go through the same checks.
+
+The full guide is [CONTRIBUTING.md](CONTRIBUTING.md). Notes for AI coding agents are in [AGENTS.md](AGENTS.md). The agent skill for using slnfgen is in [skills/slnfgen/SKILL.md](skills/slnfgen/SKILL.md).
+
+## Roadmap
+
+Not built yet:
+
+- Watch mode, which regenerates filters when a solution changes.
+- Config inheritance (`extends`).
+- Full MSBuild evaluation of project files (an `--evaluate` mode). The default reader parses the XML and reports what it cannot resolve.
+- Publishing as a `dotnet tool` package or a standalone binary. The project file has tool metadata, but there is no release pipeline yet.
+
+Also not built: a `list` command, a `validate` command (use `doctor`), and generating filters from launch settings.
+
+## Known limits
+
+- The clone URL is the repository URL from `Directory.Build.props`. This branch was not pushed, so the quick start was checked against a local clone of the branch.
+- Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
+- `dotnet sln <file>.slnf list` accepts the generated files.
+- Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
+- Windows has not been run by hand. The unit tests are planned to run on Windows in CI (task T7). Until that lands, the path handling on Windows is unverified.
+- The tool is not published to NuGet. Build it from source.
 
 ## License
 

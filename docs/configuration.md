@@ -1,0 +1,166 @@
+# Configuration
+
+The config file says which projects each solution filter lists.
+
+- The default name is `slnfgen.json`. `generate` and `doctor` read it from the current folder when you give no path.
+- `init` creates it.
+- Relative paths are relative to the folder of the config file. The one exception is `properties` (see below).
+
+## Example
+
+```json slnfgen-config
+{
+  "$schema": "https://raw.githubusercontent.com/Endrelur/slnfgen/main/schema/slnfgen.schema.json",
+  "solution": "src/MyApp.slnx",
+  "properties": { "RepoRoot": "." },
+  "filters": [
+    {
+      "name": "backend",
+      "output": { "directory": "filters", "fileName": "backend.slnf" },
+      "include": [
+        { "project": "MyApp.Api", "withDependencies": true },
+        { "project": "src/Shared/**", "withDependencies": false }
+      ],
+      "exclude": [
+        { "project": "**/*.Tests", "withDependencies": false }
+      ]
+    }
+  ]
+}
+```
+
+## Top-level fields
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
+| `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
+| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. |
+| `filters` | array | yes, at least one | none | The filters to generate. |
+
+## Filter fields
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `name` | string | yes | none | Unique, compared without case. Used as the default file name and in messages. Must not be blank. |
+| `solution` | string | no | top-level `solution` | Solution for this filter only. The generated file points at it. |
+| `output.directory` | string | no | the config folder | Folder for the `.slnf` file. It is created when missing. |
+| `output.fileName` | string | no | `<name>.slnf` | File name. Must end in `.slnf`. Must not contain `/` or `\`. |
+| `include` | list of rules | no | empty | Projects that start the filter. When empty, every project of the solution starts it. |
+| `exclude` | list of rules | no | empty | Projects removed from the filter. |
+
+## Rule fields
+
+Each entry in `include` and `exclude` has these fields.
+
+| Field | Type | Required | Default | Meaning |
+|---|---|---|---|---|
+| `project` | string | yes | none | A project name, a path, or a glob. Must not be blank. |
+| `withDependencies` | boolean | no | `false` | Also apply the rule to the projects this project references, all the way down. |
+
+## Matching a `project` value
+
+- No `/`, no `\` and no `*`: exact match on the project file name without its extension. Case is ignored. `App` matches `src/App/App.csproj`.
+- Anything else: a glob, matched against the project path relative to the solution folder. Forward and back slashes both work. `**` matches any number of folders. Case is ignored.
+- A pattern that matches no project is a warning in `generate` (`SEL001`) and an error in `doctor` (`SEL001`).
+
+## Selection
+
+For each filter, in this order:
+
+1. Start set: the projects matched by `include`. Each match also brings its dependencies when `withDependencies` is true. When `include` is empty, the start set is every project in the solution.
+2. Removal set: the projects matched by `exclude`, with their dependencies when `withDependencies` is true.
+3. Result: the start set minus the removal set. **Exclude always wins.**
+
+Two rules that matter in practice:
+
+- Dependencies are followed only to projects that are in the solution. A reference to a project outside the solution is reported as `GEN001` and not added.
+- A reference cycle does not hang the run. It is reported as `SEL003` and generation continues.
+
+This filter keeps `App` but removes `Core`, which `App` references. The result is one project and a warning:
+
+```json slnfgen-config
+{
+  "solution": "Sample.slnx",
+  "filters": [
+    {
+      "name": "app",
+      "include": [ { "project": "App", "withDependencies": true } ],
+      "exclude": [ { "project": "Core", "withDependencies": false } ]
+    }
+  ]
+}
+```
+
+The warning is `SEL002`: `App` references `Core`, which filter `app` excludes. See [troubleshooting](troubleshooting.md).
+
+## Output files
+
+- The file name is `output.fileName`, or `<name>.slnf` when it is not set.
+- The folder is `output.directory`, relative to the config file. It defaults to the config folder.
+- Inside the `.slnf`, `solution.path` is relative to the `.slnf` file. Project paths are relative to the solution folder and use escaped backslashes, as Visual Studio writes them.
+
+## Properties and `$(Name)`
+
+A `ProjectReference` path such as `$(RepoRoot)\src\Core\Core.csproj` needs a value for `RepoRoot`. Give it in `properties`:
+
+```json slnfgen-config
+{
+  "solution": "Sample.slnx",
+  "properties": { "RepoRoot": "." },
+  "filters": [
+    {
+      "name": "all",
+      "include": [ { "project": "App", "withDependencies": true } ]
+    }
+  ]
+}
+```
+
+- Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file.
+- Your own values are resolved against the **solution** folder, not the config folder. This differs from the rest of the file. See [known limits](#known-limits).
+- A name that is not defined gives a `GEN002` warning. The reference is skipped.
+
+## A filter with its own solution
+
+A filter can name a different solution. Its `.slnf` points at that solution.
+
+```json slnfgen-config
+{
+  "filters": [
+    {
+      "name": "other",
+      "solution": "sub/Other.slnx",
+      "output": { "directory": "out" }
+    }
+  ]
+}
+```
+
+## Comments and trailing commas
+
+The file may contain `//` and `/* */` comments and trailing commas.
+
+```json slnfgen-config
+{
+  // The solution for every filter that does not name its own.
+  "solution": "Sample.slnx",
+  "filters": [
+    {
+      "name": "core-only", /* a block comment */
+      "include": [ { "project": "Core" }, ],
+    },
+  ],
+}
+```
+
+Unknown property names are errors. The message names the property, for example `The JSON property 'bogus' could not be mapped`. It does not give a line number.
+
+## Schema
+
+`slnfgen schema` prints the JSON Schema of this format. The committed copy is [`schema/slnfgen.schema.json`](../schema/slnfgen.schema.json). The schema rejects unknown properties. It does not check the rules that need code: the `solution` rule, unique names, and file name rules.
+
+## Known limits
+
+- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` warning. See [architecture](architecture.md).
+- The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.
