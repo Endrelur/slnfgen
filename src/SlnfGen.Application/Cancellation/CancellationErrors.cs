@@ -1,11 +1,11 @@
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Cancellation;
 
 /// <summary>
-/// Creates the failures that the generate pipeline returns for conditions that are not tied to one file.
+/// Creates the failure that use cases return when the user cancelled a run before it finished.
 /// </summary>
-internal static class GenerationErrors
+internal static class CancellationErrors
 {
     /// <summary>
     /// Creates the failure returned when the user cancelled the run.

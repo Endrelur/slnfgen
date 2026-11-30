@@ -1,3 +1,4 @@
+using SlnfGen.Application.Cancellation;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Progress;
@@ -37,7 +38,7 @@ internal sealed class FilterRunner(FilterGenerator filterGenerator, IProgressRep
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return Result.Failure<GenerationReport>(GenerationErrors.Cancelled());
+                return Result.Failure<GenerationReport>(CancellationErrors.Cancelled());
             }
 
             ProjectGraph graph = graphs.GraphsBySolution[paths.SolutionPathOf(filter)];

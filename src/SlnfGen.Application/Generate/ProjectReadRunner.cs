@@ -1,3 +1,4 @@
+using SlnfGen.Application.Cancellation;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
@@ -37,7 +38,7 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
 
         if (cancellationToken.IsCancellationRequested)
         {
-            return Result.Failure<IReadOnlyList<Result<ProjectReferences>>>(GenerationErrors.Cancelled());
+            return Result.Failure<IReadOnlyList<Result<ProjectReferences>>>(CancellationErrors.Cancelled());
         }
 
         return Result.Success<IReadOnlyList<Result<ProjectReferences>>>(reads);
