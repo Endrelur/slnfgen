@@ -32,7 +32,7 @@ internal static class BoundaryGuard
         }
         catch (JsonException exception)
         {
-            return Failed<T>(failure, $"does not match the expected format: {exception.Message}");
+            return Failed<T>(failure, $"does not match the expected format{JsonFailureDetail.Of(exception)}");
         }
         catch (XmlException exception)
         {

@@ -84,4 +84,36 @@ public sealed class BoundaryGuardTests
         error.Code.ShouldBe(ErrorCode.ConfigNotFound);
         error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' does not match the expected format: bad token");
     }
+
+    [Fact]
+    public void Run_JsonExceptionOnAMember_NamesTheJsonPathAndTheUnknownProperty()
+    {
+        var exception = new JsonException(
+            message: "The JSON property 'colour' could not be mapped to any .NET member contained in type 'ConfigFilterDocument'.",
+            path: "$.filters[1].colour",
+            lineNumber: 3,
+            bytePositionInLine: 9);
+
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => throw exception));
+
+        error.Message.ShouldBe(
+            "Config file 'C:/work/slnfgen.json' does not match the expected format at $.filters[1].colour: "
+            + "the property 'colour' is not part of the format.");
+    }
+
+    [Fact]
+    public void Run_JsonExceptionAtTheRoot_KeepsTheLibraryMessageWithItsPosition()
+    {
+        var exception = new JsonException(
+            message: "The input does not contain any JSON tokens. Path: $ | LineNumber: 0 | BytePositionInLine: 0.",
+            path: "$",
+            lineNumber: 0,
+            bytePositionInLine: 0);
+
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => throw exception));
+
+        error.Message.ShouldBe(
+            "Config file 'C:/work/slnfgen.json' does not match the expected format: "
+            + "The input does not contain any JSON tokens. Path: $ | LineNumber: 0 | BytePositionInLine: 0.");
+    }
 }

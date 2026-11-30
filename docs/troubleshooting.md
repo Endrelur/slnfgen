@@ -74,7 +74,8 @@ Each error message names the problem. The exit code tells a script which kind of
 | `Two filters are named 'x'` | 2 | Give each filter a unique name. Names are compared without case. |
 | `The top-level 'solution' is missing or blank...` | 2 | Set `solution`, or give every filter its own. |
 | `The 'filters' list must contain at least one filter.` | 2 | Add a filter. |
-| `Config file '...' does not match the expected format: ...` (bad JSON) | 2 | Fix the syntax. The message gives the line in some cases. |
+| `Config file '...' does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.` | 2 | Fix or remove the property at that JSON path. |
+| `Config file '...' does not match the expected format: ...` (bad JSON syntax) | 2 | Fix the syntax at the line and position the message gives. |
 | `Solution file '...' does not exist.` | 4 | Fix the `solution` path. It is relative to the config folder. |
 | `No .sln or .slnx file was found in '...'` (from `init`) | 4 | Pass `--solution`. |
 | `Found 2 solution files in '...'` (from `init`) | 2 | Pass `--solution` to choose one. |

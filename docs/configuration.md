@@ -154,7 +154,9 @@ The file may contain `//` and `/* */` comments and trailing commas.
 }
 ```
 
-Unknown property names are errors. The message names the property, for example `The JSON property 'bogus' could not be mapped`. It does not give a line number.
+Unknown property names are errors. The message gives the JSON path of the property and its name, for example
+`does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.`
+A value of the wrong type gets the same kind of message, with its path. A syntax error keeps the parser's line and column.
 
 ## Schema
 
