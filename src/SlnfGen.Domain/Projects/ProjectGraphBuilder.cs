@@ -16,6 +16,13 @@ public sealed class ProjectGraphBuilder
     private readonly List<(int Source, int Target)> edges = [];
 
     /// <summary>
+    /// Starts a builder that has no projects and no references yet.
+    /// </summary>
+    public ProjectGraphBuilder()
+    {
+    }
+
+    /// <summary>
     /// Registers a project and assigns its id.
     /// </summary>
     /// <param name="path">The normalised path that identifies the project.</param>
