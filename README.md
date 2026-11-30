@@ -74,6 +74,11 @@ Real output (the paths are shortened):
 Created /path/to/slnfgen-sample/slnfgen.json
 Solution: /path/to/slnfgen-sample/Sample.slnx
 Next: run slnfgen generate to write the filters.
+┌─────────┬──────────┬──────────────┬──────────────────────────────────────┐
+│ Filter  │ Projects │ Status       │ Output                               │
+├─────────┼──────────┼──────────────┼──────────────────────────────────────┤
+│ default │ 2        │ New, written │ /path/to/slnfgen-sample/default.slnf │
+└─────────┴──────────┴──────────────┴──────────────────────────────────────┘
 ```
 
 `default.slnf` lists `App` and `Core`. The test project is left out, because the starter config excludes names that contain `Tests`.
@@ -190,7 +195,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
 - Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
-- Windows is covered by unit tests in CI only. The command-line behaviour was checked on Linux.
+- Windows has not been run by hand. The unit tests are planned to run on Windows in CI (task T7). Until that lands, the path handling on Windows is unverified.
 - The tool is not published to NuGet. Build it from source.
 
 ## License

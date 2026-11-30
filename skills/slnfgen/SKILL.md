@@ -106,7 +106,7 @@ Each finding has an id, a severity and a hint. The lines look like `WARN  SEL002
 | DOC042 | error | The output folder cannot be written. | Change `output.directory`, or fix the permissions. |
 | DOC043 | warning | A `.slnf` lists a project that is no longer in the solution, or cannot be read. | Run `generate`. |
 
-Ids that are only informational (DOC001, DOC010, DOC020, DOC021, DOC040, DOC041, DOC042, DOC043 with `OK`) need no action.
+Lines marked `OK` need no action.
 
 ## Machine-readable output
 
