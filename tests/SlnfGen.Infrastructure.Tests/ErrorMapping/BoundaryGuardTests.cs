@@ -1,0 +1,67 @@
+using Shouldly;
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Tests.Support;
+using Xunit;
+
+namespace SlnfGen.Infrastructure.Tests.ErrorMapping;
+
+/// <summary>
+/// Checks that the boundary turns the listed exception types into failures that name the file, and lets every other
+/// exception through, so that a programming error is not reported as a user error.
+/// </summary>
+public sealed class BoundaryGuardTests
+{
+    private static readonly BoundaryFailure Failure = new(ErrorCode.ConfigNotFound, "C:/work/slnfgen.json", "Config file");
+
+    [Fact]
+    public void Run_OperationSucceeds_ReturnsItsValue()
+    {
+        string value = ResultAssertions.ValueOf(BoundaryGuard.Run(Failure, () => "value"));
+
+        value.ShouldBe("value");
+    }
+
+    [Fact]
+    public void Run_IOException_ReturnsFailureWithCodePathAndDescription()
+    {
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => throw new IOException("disk gone")));
+
+        error.Code.ShouldBe(ErrorCode.ConfigNotFound);
+        error.Path.ShouldBe("C:/work/slnfgen.json");
+        error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' could not be accessed: disk gone");
+    }
+
+    [Fact]
+    public void Run_NullResult_ReturnsFailureWithTheSameCode()
+    {
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => null));
+
+        error.Code.ShouldBe(ErrorCode.ConfigNotFound);
+        error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' does not contain any data.");
+    }
+
+    [Fact]
+    public void Run_UnlistedException_PropagatesSoABugIsNotReportedAsAUserError()
+    {
+        Should.Throw<InvalidOperationException>(() => BoundaryGuard.Run<string>(Failure, () => throw new InvalidOperationException("bug")));
+    }
+
+    [Fact]
+    public void RunAction_IOException_ReturnsFailure()
+    {
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.RunAction(Failure, () => throw new IOException("locked")));
+
+        error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' could not be accessed: locked");
+    }
+
+    [Fact]
+    public void RunAction_Succeeds_ReturnsSuccess()
+    {
+        bool ran = false;
+
+        ResultAssertions.ShouldSucceed(BoundaryGuard.RunAction(Failure, () => ran = true));
+
+        ran.ShouldBeTrue();
+    }
+}
