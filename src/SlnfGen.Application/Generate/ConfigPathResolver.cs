@@ -1,0 +1,57 @@
+using SlnfGen.Contracts.Configuration;
+using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Projects;
+
+namespace SlnfGen.Application.Generate;
+
+/// <summary>
+/// Works out where each filter reads its solution from and where its filter file is written, so that the relative
+/// paths stored in the filter file always point at the solution.
+/// </summary>
+internal sealed class ConfigPathResolver(SlnfGenConfig config)
+{
+    private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
+
+    /// <summary>
+    /// Gets the full path of the solution a filter uses.
+    /// </summary>
+    /// <param name="filter">The filter whose solution is wanted.</param>
+    /// <returns>The solution path, resolved against the configuration directory.</returns>
+    public ProjectPath SolutionPathOf(FilterSpec filter)
+    {
+        string solutionText = filter.Solution ?? config.Solution;
+        return configDirectory.Combine(solutionText);
+    }
+
+    /// <summary>
+    /// Gets the full path of the filter file a filter is written to.
+    /// </summary>
+    /// <param name="filter">The filter whose output is wanted.</param>
+    /// <returns>The output path, resolved against the configuration directory.</returns>
+    public ProjectPath OutputPathOf(FilterSpec filter)
+    {
+        string fileName = filter.Output.FileName ?? $"{filter.Name}.slnf";
+        return OutputDirectoryOf(filter).Combine(fileName);
+    }
+
+    /// <summary>
+    /// Expresses the solution path of a filter relative to the folder of the filter file, as the filter file stores it.
+    /// </summary>
+    /// <param name="filter">The filter whose solution path is wanted.</param>
+    /// <returns>The relative path with forward slashes.</returns>
+    public string SolutionPathInFilter(FilterSpec filter)
+    {
+        ProjectPath outputDirectory = OutputPathOf(filter).Directory;
+        return ProjectPath.Relative(fromDirectory: outputDirectory, toPath: SolutionPathOf(filter)).Value;
+    }
+
+    private ProjectPath OutputDirectoryOf(FilterSpec filter)
+    {
+        if (filter.Output.Directory is null)
+        {
+            return configDirectory;
+        }
+
+        return configDirectory.Combine(filter.Output.Directory);
+    }
+}
