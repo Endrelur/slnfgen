@@ -175,7 +175,7 @@ The exact commands are in [docs/dev-commands.md](docs/dev-commands.md).
 - **Layers.** Application and Infrastructure implement interfaces from Contracts. Operations that can fail return a `Result` with an `Error`, and they do not throw.
 - **Readability.** Name intermediate values. Use named arguments for literals. Keep methods short. Write summaries that say what a type is for. Comments say why, not what.
 - **Warnings are errors.** The `.editorconfig` is strict, and `dotnet build -warnaserror` must pass. Do not weaken an analyzer to get a build through.
-- **Branches and pull requests.** Work on a branch, make small commits, and open a pull request to `main`. Dependabot pull requests for NuGet and GitHub Actions go through the same checks.
+- **Branches and pull requests.** Work on a branch, make small commits, and open a pull request to `main`. Dependabot pull requests for NuGet and GitHub Actions are planned to go through the same checks.
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md). Notes for AI coding agents are in [AGENTS.md](AGENTS.md). The agent skill for using slnfgen is in [skills/slnfgen/SKILL.md](skills/slnfgen/SKILL.md).
 
@@ -192,6 +192,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 
 ## Known limits
 
+- The clone URL is the repository URL from `Directory.Build.props`. This branch was not pushed, so the quick start was checked against a local clone of the branch.
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
 - Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.

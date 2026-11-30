@@ -369,5 +369,6 @@ Otherwise the output is plain lines with the same information. Plain output is n
 
 ## Known limits
 
-- The Ctrl+C exit code (130) was not run by hand. It is covered by a unit test.
+- The Ctrl+C exit code (130) and the internal error code (70) were not triggered by hand. Both are covered by unit tests.
+- The spinner and the progress bars were not seen in an interactive terminal during the check. The rules above come from the code.
 - The examples call the built tool. There is no published package yet. See the [README](../README.md#roadmap).
