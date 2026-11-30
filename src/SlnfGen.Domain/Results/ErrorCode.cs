@@ -36,6 +36,11 @@ public enum ErrorCode
     FilterNotFound,
 
     /// <summary>
+    /// A filter file exists but is not valid JSON or does not have the shape of a solution filter.
+    /// </summary>
+    FilterUnreadable,
+
+    /// <summary>
     /// A generated filter file could not be written.
     /// </summary>
     OutputWriteFailed,
