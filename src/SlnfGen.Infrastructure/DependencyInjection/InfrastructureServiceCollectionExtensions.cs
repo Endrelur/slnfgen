@@ -6,8 +6,8 @@ using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Infrastructure.Configuration;
-using SlnfGen.Infrastructure.Probes;
 using SlnfGen.Infrastructure.Filters;
+using SlnfGen.Infrastructure.Probes;
 using SlnfGen.Infrastructure.Projects;
 using SlnfGen.Infrastructure.Solutions;
 
