@@ -37,9 +37,9 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: the layer-violation test goes red when a bad reference is added (shown, then removed).
 
 ## T7: big-repo integration tests and CI
-- `fixtures.json`, `scripts/fetch-fixtures.sh`, `SlnfGen.IntegrationTests` with assertions 1 to 10 in `specs/testing-and-performance.md`, `ci.yml`, `integration-nightly.yml`.
+- `fixtures.json`, `scripts/fetch-fixtures.sh`, `SlnfGen.IntegrationTests` with assertions 1 to 10 in `specs/testing-and-performance.md`, `ci.yml`, `integration-heavy.yml` (manual dispatch).
 - Check: run `scripts/fetch-fixtures.sh sdk`, then the integration tests locally on sdk and roslyn (aspnetcore if disk allows). The CI run on the draft PR is green, read back through the GitHub Actions API.
-- Done: the sdk integration test is green on the PR run. The nightly workflow was triggered manually once and is green.
+- Done: the sdk integration test is green on the PR run. The heavy workflow was triggered manually once for all three repos and is green.
 
 ## T8: performance baseline and optimisation
 - Benchmarks for graph build, closure and project reading. End-to-end timing on sdk (single and parallel). Optimise only the measured hot spots. Record numbers in `docs/performance.md` and add a regression-budget test.

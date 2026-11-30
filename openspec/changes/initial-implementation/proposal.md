@@ -28,7 +28,7 @@ Cross-cutting requirements:
 - Strict `.editorconfig`, analyzers, warnings as errors.
 - Dependabot for NuGet and GitHub Actions.
 - Human-readable documentation, a contributor guide in the main README, `AGENTS.md` for AI agents, and an installable agent skill.
-- Integration tests of the CLI against big real repositories (`dotnet/sdk` on every PR; `dotnet/roslyn` and `dotnet/aspnetcore` nightly and on demand).
+- Integration tests of the CLI against big real repositories (`dotnet/sdk` on every PR; `dotnet/roslyn` and `dotnet/aspnetcore` on demand through a manually triggered workflow).
 
 ## Non-goals (this change)
 
@@ -44,7 +44,7 @@ Cross-cutting requirements:
 - Fresh start from `main`.
 - One config file holds several named filters.
 - Exclude always wins. `doctor` warns when an exclusion removes a project that an included project references.
-- `dotnet/sdk` integration test runs in every PR; the other two run nightly and manually.
+- `dotnet/sdk` integration test runs in every PR; the other two run only when triggered manually (no schedule for now).
 - LF line endings and UTF-8 without BOM, plus `.gitattributes`.
 - Projects renamed to clean-architecture layers.
 - Config declares the target solution, and each generated `.slnf` points to it.

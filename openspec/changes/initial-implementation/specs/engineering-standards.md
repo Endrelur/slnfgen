@@ -30,7 +30,7 @@
 ## CI (GitHub Actions)
 
 - `ci.yml` on pull request and push to main: restore, build (warnings as errors), format check, unit tests, `dotnet/sdk` integration test, upload test results.
-- `integration-nightly.yml`: nightly and manual dispatch. Runs `dotnet/sdk`, `dotnet/roslyn`, `dotnet/aspnetcore` with a cache for the clones.
+- `integration-heavy.yml`: manual dispatch only (`workflow_dispatch`), no schedule. An input selects `dotnet/sdk`, `dotnet/roslyn`, `dotnet/aspnetcore`, or all. Uses a clone cache keyed by pinned SHA. A schedule or push-to-main trigger can be added later without changing the tests.
 - Actions pinned by version tag. Permissions set to read-only by default.
 
 ## Documentation
