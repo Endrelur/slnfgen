@@ -1,0 +1,47 @@
+using SlnfGen.Contracts.Projects;
+using SlnfGen.Domain.Projects;
+
+namespace SlnfGen.Infrastructure.Projects;
+
+/// <summary>
+/// Collects the references of one project while its file is read. A target that appears twice is listed once, at the
+/// place where it first appeared, so the output order follows the project file.
+/// </summary>
+internal sealed class ReferenceCollector
+{
+    private readonly List<ProjectPath> resolved = [];
+    private readonly HashSet<ProjectPath> resolvedSet = [];
+    private readonly List<UnresolvedReference> unresolved = [];
+
+    /// <summary>
+    /// Records a resolved target unless it was already recorded.
+    /// </summary>
+    /// <param name="target">The referenced project, relative to the solution folder.</param>
+    public void AddResolved(ProjectPath target)
+    {
+        if (resolvedSet.Add(target))
+        {
+            resolved.Add(target);
+        }
+    }
+
+    /// <summary>
+    /// Records a reference that could not be turned into an edge.
+    /// </summary>
+    /// <param name="include">The reference text as written in the project file.</param>
+    /// <param name="reason">Why the reference was not resolved.</param>
+    public void AddUnresolved(string include, string reason)
+    {
+        unresolved.Add(new UnresolvedReference(Include: include, Reason: reason));
+    }
+
+    /// <summary>
+    /// Produces the references of the project from everything recorded so far.
+    /// </summary>
+    /// <param name="project">The project the references belong to.</param>
+    /// <returns>The references of the project.</returns>
+    public ProjectReferences Build(ProjectPath project)
+    {
+        return new ProjectReferences(Project: project, Resolved: resolved, Unresolved: unresolved);
+    }
+}
