@@ -2,6 +2,8 @@ using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 using SlnfGen.Infrastructure.Tests.Support;
+using System.Text.Json;
+using System.Xml;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.ErrorMapping;
@@ -63,5 +65,23 @@ public sealed class BoundaryGuardTests
         ResultAssertions.ShouldSucceed(BoundaryGuard.RunAction(Failure, () => ran = true));
 
         ran.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Run_XmlException_ReturnsFailureThatNamesTheXmlProblem()
+    {
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => throw new XmlException("unexpected end of file")));
+
+        error.Code.ShouldBe(ErrorCode.ConfigNotFound);
+        error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' is not valid XML: unexpected end of file");
+    }
+
+    [Fact]
+    public void Run_JsonException_ReturnsFailureThatNamesTheFormatProblem()
+    {
+        Error error = ResultAssertions.ErrorOf(BoundaryGuard.Run<string>(Failure, () => throw new JsonException("bad token")));
+
+        error.Code.ShouldBe(ErrorCode.ConfigNotFound);
+        error.Message.ShouldBe("Config file 'C:/work/slnfgen.json' does not match the expected format: bad token");
     }
 }
