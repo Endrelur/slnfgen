@@ -2,9 +2,10 @@
 
 ## Architecture
 
-- Four layers plus tests: `SlnfGen.Domain`, `SlnfGen.Application`, `SlnfGen.Infrastructure`, `SlnfGen.Cli`.
-- Dependencies point inward only: Cli -> Infrastructure and Application; Infrastructure -> Application; Application -> Domain; Domain depends on nothing.
-- An architecture test fails the build when a project reference or namespace dependency breaks this rule.
+- Five layers plus tests: `SlnfGen.Domain`, `SlnfGen.Contracts`, `SlnfGen.Application`, `SlnfGen.Infrastructure`, `SlnfGen.Cli`. Dependency rules and the folder layout are in `design.md`.
+- Contracts holds public interfaces and request and response types. Application and Infrastructure implement them with `internal` classes.
+- Nothing is registered in the `ServiceCollection` as a concrete type. Every registration maps a Contracts interface to its implementation, so decorators and NSubstitute substitution work everywhere.
+- Architecture tests fail the build when: a project reference breaks the dependency rules, Application references Infrastructure or the reverse, an implementation class in Application or Infrastructure is public, or a service descriptor's service type is not a Contracts interface (Spectre command classes and framework types excepted).
 
 ## Result-driven
 

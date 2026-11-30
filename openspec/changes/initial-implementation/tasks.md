@@ -6,20 +6,20 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 
 ## T1: repo foundation
 - Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig`, analyzer packages in `Directory.Packages.props`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
-- Create the four layer projects, six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
+- Create the five layer projects (Domain, Contracts, Application, Infrastructure, Cli), six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
 - Verify and record the exact xunit.v3 trait filter command.
 - Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration"`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
 - Done: green on a clean clone. A deliberately added analyzer violation fails the build (shown, then removed).
 
 ## T2: Domain core with tests
-- `Result`/`Result<T>`/`Error`/`ErrorCode`, `ProjectPath`, `ProjectGraph` (CSR, closure, cycle detection), model types.
-- Check: `dotnet test` on `SlnfGen.Domain.Tests`.
+- `Result`/`Result<T>`/`Error`/`ErrorCode`, `ProjectPath`, `ProjectGraph` (CSR, closure, cycle detection), model types. Then the Contracts project: all interfaces and request/response types listed in `design.md`.
+- Check: `dotnet test` on `SlnfGen.Domain.Tests`; `dotnet build` of `SlnfGen.Contracts` with no warnings.
 - Done: closure, cycle, duplicate-name and Result invariants are covered by tests.
 
 ## T3: Application use cases with NSubstitute
-- Ports, `SelectionResolver`, `FilterDiffer`, `GenerateFiltersUseCase`, `DoctorUseCase` with all checks in `specs/doctor.md`, `InitConfigUseCase`.
+- Internal implementations of the Contracts interfaces: `SelectionResolver`, `FilterDiffer`, `GenerateFiltersUseCase`, `DoctorUseCase` with all checks in `specs/doctor.md`, `InitConfigUseCase`.
 - Check: `dotnet test` on `SlnfGen.Application.Tests`. Every scenario in `specs/generate.md` and `specs/doctor.md` has a test.
-- Done: `BannedApiAnalyzers` active in Domain and Application.
+- Done: `BannedApiAnalyzers` active in Domain and Application. `AddApplication()` registers only Contracts interfaces. The `Decorate<TService, TDecorator>()` helper exists with tests.
 
 ## T4: Infrastructure adapters
 - Config loader, schema generation and committed `schema/slnfgen.schema.json` with a freshness test, solution reader, streaming project reader with property resolution, `.slnf` store with atomic write.
@@ -32,7 +32,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: all `specs/cli-experience.md` scenarios and every exit code in `specs/generate.md` are tested. A manual run on a sample solution shows the animation (terminal recording or screenshot attached to the PR).
 
 ## T6: architecture tests and end-to-end on sample solutions
-- Architecture tests for layer rules and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
+- Architecture tests for the layer rules, the internal-implementation rule, the registration rule (every descriptor's service type is a Contracts interface), and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
 - Check: `dotnet test` on `SlnfGen.ArchitectureTests` and the end-to-end subset.
 - Done: the layer-violation test goes red when a bad reference is added (shown, then removed).
 

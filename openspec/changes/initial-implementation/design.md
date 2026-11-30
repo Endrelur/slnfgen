@@ -4,17 +4,58 @@
 
 ```
 src/
-  SlnfGen.Domain/          pure model + Result. No dependencies.
-  SlnfGen.Application/     use cases, ports (interfaces), selection, diff, doctor checks.
-  SlnfGen.Infrastructure/  adapters: solution reader, project reader, config loader, file writer.
-  SlnfGen.Cli/             Spectre.Console.Cli commands, renderers, DI composition root.
+  SlnfGen.slnx, Directory.Build.props, Directory.Packages.props
+  SlnfGen.Domain/          pure model, Result, CSR graph. No dependencies.
+    Results/  Projects/  Filters/  Findings/
+  SlnfGen.Contracts/       public interfaces + request/response types. References Domain only.
+    Configuration/  Solutions/  Projects/  Filters/  Generate/  Doctor/  Init/  Progress/
+  SlnfGen.Application/     use case and pure-logic implementations. All types internal.
+    Generate/  Selection/  Diff/  Doctor/ (one class per check)  Init/  DependencyInjection/ (AddApplication)
+  SlnfGen.Infrastructure/  adapters. All types internal.
+    Configuration/  Solutions/  Projects/  Filters/  ErrorMapping/  DependencyInjection/ (AddInfrastructure)
+  SlnfGen.Cli/             commands, renderers, composition root.
+    Program.cs  Commands/  Rendering/  Console/  Composition/ (TypeRegistrar, TypeResolver, ExitCodes)
 tests/
   SlnfGen.Domain.Tests, .Application.Tests, .Infrastructure.Tests, .Cli.Tests,
   .ArchitectureTests, .IntegrationTests
 benchmarks/SlnfGen.Benchmarks
+schema/  scripts/  docs/  skills/slnfgen/  openspec/
 ```
 
 Solution file: `SlnfGen.slnx` at `src/` (as today), listing the new projects. Test and benchmark projects live under `tests/` and `benchmarks/` and are included in the solution.
+
+Inside a layer, files are grouped by feature (Generate, Doctor, Diff), not by technical type. Namespaces match folders. Each test project mirrors the folder tree of the layer it tests.
+
+### Dependency rules
+
+- Domain: no references.
+- Contracts: Domain.
+- Application: Contracts, Domain. Never Infrastructure.
+- Infrastructure: Contracts, Domain. Never Application.
+- Cli: Contracts, Domain, Application, Infrastructure. Only `Program.cs` and `Composition/` call into the two implementation projects, and only through `AddApplication()` and `AddInfrastructure()`.
+- Every implementation class in Application and Infrastructure is `internal`. The compiler therefore prevents any other assembly from using a concrete type. The only public members of those assemblies are the `Add...()` extension classes.
+
+### Contracts and DI rules
+
+- Nothing is registered in the `ServiceCollection` as a concrete type. Every registration is `AddX<IContract, Implementation>()`, where `IContract` is declared in Contracts. The architecture test inspects the built `ServiceCollection` and fails when a descriptor's service type is not a Contracts interface. Exceptions: Spectre command classes (created by the resolver, not registered) and framework types such as `IAnsiConsole`.
+- Consumers depend on contracts only. This makes decorators possible and lets unit tests substitute any collaborator with NSubstitute.
+- Pure logic with no IO (`ISelectionResolver`, `IFilterDiffer`) is also behind an interface, so use case tests can control its output.
+- Not behind interfaces: Domain types, `ProjectGraph` and its closure code. Interface calls happen per operation or per project, never inside hot loops.
+- `Microsoft.Extensions.DependencyInjection.Abstractions` is referenced by Application and Infrastructure for their `Add...()` methods. The full `Microsoft.Extensions.DependencyInjection` is referenced by Cli only. `Microsoft.Extensions.Hosting` is not used.
+- Lifetimes: use cases transient. Stateless adapters, renderers and pure logic singleton.
+- Constructor injection only. No service locator and no static access to the provider.
+- A Cli test builds the provider with `ValidateOnBuild` and `ValidateScopes` and resolves every command.
+
+### Decoration
+
+- A small in-repo helper `Decorate<TService, TDecorator>()` (about 30 lines, unit tested) replaces the registered descriptor with one that wraps the previous one. No Scrutor.
+- First decorators: a timing decorator (shown with `-v`) and a progress-reporting decorator on `IProjectReferenceReader`. This is also where `--parallel` progress hooks in, without touching the reader.
+- Decorators are applied only to coarse operations (per project or per use case), not to per-element code.
+
+### Testing consequences
+
+- Application tests substitute Contracts interfaces with NSubstitute. The interfaces are public, so no proxy workarounds are needed.
+- Implementation test projects get `InternalsVisibleTo` for the classes they test.
 
 ## Domain
 
@@ -23,16 +64,19 @@ Solution file: `SlnfGen.slnx` at `src/` (as today), listing the new projects. Te
 - `ProjectId` (int), `ProjectPath` (normalised, forward slashes, case-insensitive comparer), `ProjectNode`, `ProjectGraph` (CSR adjacency arrays: `int[] offsets`, `int[] targets`), `SelectionRule` (pattern, withDependencies), `FilterSpec`, `SolutionFilter` (solution path, sorted project paths), `FilterDiff`, `Finding` (id, severity, message, hint).
 - `ProjectGraph.Closure(ReadOnlySpan<int> roots)` uses a pooled int stamp array and an explicit stack. No per-call `HashSet`. Cycle-safe by construction (visited stamp).
 
-## Application
+## Application (implementations of the contracts below, all internal)
 
-Ports (interfaces owned by Application):
+Interfaces (declared in `SlnfGen.Contracts`):
 
 - `IConfigLoader`: path -> `Result<SlnfGenConfig>`.
 - `ISolutionReader`: path -> `Result<SolutionModel>` (project paths only, folders excluded).
 - `IProjectReferenceReader`: project path -> `Result<ProjectReferences>` (resolved targets, plus unresolved items with reason).
 - `IFilterStore`: read an existing `.slnf`, write an `.slnf` atomically.
+- `IProgressReporter`: `Started(phase, total)`, `Advanced()`, `Completed()`. The Cli supplies a Spectre implementation, tests supply NSubstitute or a recording fake.
+- `ISelectionResolver`, `IFilterDiffer`: pure logic.
+- `IGenerateFiltersUseCase`, `IDoctorUseCase`, `IInitConfigUseCase`: use cases, with request and response types (`GenerateRequest`, `GenerationReport`, `DoctorRequest`, `DoctorReport`).
+- `IDoctorCheck`: one implementation per check, injected as `IEnumerable<IDoctorCheck>`.
 - `IFileSystem` only where tests need it.
-- `IProgressReporter`: `Started(phase, total)`, `Advanced()`, `Completed()`. The Cli supplies a Spectre implementation, tests supply a recording one.
 
 Use cases (one class each, one reason to change):
 
@@ -44,7 +88,7 @@ Use cases (one class each, one reason to change):
 
 Pattern matching: exact-name dictionary plus glob via `Microsoft.Extensions.FileSystemGlobbing` `Matcher` against in-memory path lists. Chosen over hand-written glob code to avoid bugs. Revisit only if a benchmark shows measurable cost.
 
-## Infrastructure
+## Infrastructure (implementations of the contracts, all internal)
 
 - `SolutionReader`: `Microsoft.VisualStudio.SolutionPersistence` 1.0.52 (MIT). Reads `.sln` and `.slnx`. Folders are filtered out.
 - `ProjectReferenceReader`: streaming `XmlReader`, forward-only, no DOM. Reads only `ProjectReference` elements with an `Include` attribute. Resolves built-in and user-supplied `$(Property)` values. Normalises separators. Anything it cannot resolve (unknown property, item transform, glob, `Update`/`Remove`, conditions) becomes an unresolved-reference finding. Imported files are not followed in this change.
@@ -55,7 +99,7 @@ Pattern matching: exact-name dictionary plus glob via `Microsoft.Extensions.File
 ## Cli
 
 - `GenerateCommand`, `DoctorCommand`, `InitCommand`, `SchemaCommand`, with settings classes that validate through Spectre `ValidationResult`.
-- DI through a `TypeRegistrar` over `Microsoft.Extensions.DependencyInjection`. `IAnsiConsole` is injected so tests substitute `TestConsole`.
+- DI through a `TypeRegistrar` and `TypeResolver` over `Microsoft.Extensions.DependencyInjection` (rules under Layers and projects). Command classes are created with `ActivatorUtilities`. `IAnsiConsole` is injected so tests substitute `TestConsole`.
 - Animations: `AnsiConsole.Status` while loading, `Progress` for per-project parsing and per-filter writing. Progress task updates are thread-safe, so `--parallel` works. `Live` is not used (not thread-safe, cannot be mixed with status/progress). A `ConsoleCapabilities` helper decides animated or plain output.
 - Renderers (text and JSON) are separate classes behind an `IReportRenderer` interface, so adding a format does not touch the commands.
 - Exit code mapping lives in one `ExitCodes` class.

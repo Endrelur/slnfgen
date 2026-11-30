@@ -46,5 +46,5 @@ Cross-cutting requirements:
 - Exclude always wins. `doctor` warns when an exclusion removes a project that an included project references.
 - `dotnet/sdk` integration test runs in every PR; the other two run only when triggered manually (no schedule for now).
 - LF line endings and UTF-8 without BOM, plus `.gitattributes`.
-- Projects renamed to clean-architecture layers.
+- Projects renamed to clean-architecture layers, with a separate Contracts layer: services are registered only as Contracts interfaces, implementations are internal, and decorators are supported.
 - Config declares the target solution, and each generated `.slnf` points to it.
