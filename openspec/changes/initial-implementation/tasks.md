@@ -5,7 +5,7 @@ Rules for every task: write the failing test first. The targeted check passes. `
 Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 
 ## T1: repo foundation
-- Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig` (including the readability rules in `specs/engineering-standards.md`), `CodeMetricsConfig.txt` with chosen thresholds, analyzer packages in `Directory.Packages.props`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
+- Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig` (including the readability rules in `specs/engineering-standards.md`), `CodeMetricsConfig.txt` with chosen thresholds, analyzer packages in `Directory.Packages.props`, CPM settings (central versions, transitive pinning, NuGet audit) and a script `scripts/check-cpm.sh` that fails on any `Version` on a `PackageReference`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
 - Create the five layer projects (Domain, Contracts, Application, Infrastructure, Cli), six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
 - Verify and record the exact xunit.v3 trait filter command.
 - Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration"`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
@@ -37,7 +37,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: the layer-violation test goes red when a bad reference is added (shown, then removed).
 
 ## T7: big-repo integration tests and CI
-- `fixtures.json`, `scripts/fetch-fixtures.sh`, `SlnfGen.IntegrationTests` with assertions 1 to 10 in `specs/testing-and-performance.md`, `ci.yml`, `integration-heavy.yml` (manual dispatch).
+- `fixtures.json`, `scripts/fetch-fixtures.sh`, `SlnfGen.IntegrationTests` with assertions 1 to 10 in `specs/testing-and-performance.md`, `ci.yml` (jobs `build-test`, `unit-windows`, `workflow-lint`, `secrets`, with a concurrency group), `integration-heavy.yml` (manual dispatch).
 - Check: run `scripts/fetch-fixtures.sh sdk`, then the integration tests locally on sdk and roslyn (aspnetcore if disk allows). The CI run on the draft PR is green, read back through the GitHub Actions API.
 - Done: the sdk integration test is green on the PR run. The heavy workflow was triggered manually once for all three repos and is green.
 

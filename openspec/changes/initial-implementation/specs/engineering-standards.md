@@ -90,7 +90,7 @@ Scenarios:
 
 ## Quality gates
 
-- `.editorconfig` at the repo root: LF, UTF-8 without BOM, 4 spaces, file-scoped namespaces, `var` rules, naming rules, and analyzer severities set to warning or error.
+- `.editorconfig` at the repo root: LF, UTF-8 without BOM, 4 spaces, file-scoped namespaces, naming rules, the readability and formatting rules above, and analyzer severities set to warning or error.
 - `Directory.Build.props`: `TreatWarningsAsErrors`, `EnforceCodeStyleInBuild`, `AnalysisMode=All`, `Nullable=enable`, `ImplicitUsings=enable`, `Deterministic`, `ContinuousIntegrationBuild` in CI, `GenerateDocumentationFile` for public API.
 - Analyzers: Meziantou.Analyzer, Roslynator.Analyzers, Microsoft.CodeAnalysis.BannedApiAnalyzers. Noisy rules are downgraded in `.editorconfig` with a comment for each. StyleCop and SonarAnalyzer are not used (see design).
 - `dotnet format --verify-no-changes` passes.
@@ -98,13 +98,31 @@ Scenarios:
 - `global.json` pins the SDK feature band with `rollForward: latestFeature`.
 - File names `Directory.Build.props` and `Directory.Packages.props` use the lowercase `p`. (The current repo uses `.Props`, which MSBuild on Linux does not find.)
 
+## Central package management (CPM)
+
+- CPM is required. `ManagePackageVersionsCentrally` is on. Every package version lives only in `src/Directory.Packages.props`.
+- No `.csproj` may put a `Version` on a `PackageReference`. A CI step fails the build when it finds one.
+- `CentralPackageTransitivePinningEnabled` is on, so transitive dependency versions can be pinned centrally.
+- NuGet audit is on for direct and transitive packages (`NuGetAudit`, `NuGetAuditMode=all`). Vulnerability warnings (NU1901 to NU1904) become build errors through warnings-as-errors.
+- No `packages.lock.json` for now.
+
+Scenarios:
+
+- GIVEN a `PackageReference` with a `Version` attribute in a `.csproj` THEN the CI check fails and names the file.
+- GIVEN a package with a known vulnerability THEN the build fails with the NU190x warning as an error.
+
 ## Dependabot
 
 - `.github/dependabot.yml` with `nuget` (directory `/src`, central package management) and `github-actions` ecosystems, weekly, grouped by minor and patch updates, with a PR limit.
 
 ## CI (GitHub Actions)
 
-- `ci.yml` on pull request and push to main: restore, build (warnings as errors), format check, unit tests, `dotnet/sdk` integration test, upload test results.
+- `ci.yml` on pull request and push to main. Jobs:
+  - `build-test` (Linux): restore, build (warnings as errors), format check, CPM check, unit, architecture and CLI tests, `dotnet/sdk` integration test, upload test results.
+  - `unit-windows` (Windows): unit tests only, to catch path separator and case-sensitivity bugs.
+  - `workflow-lint`: `actionlint` over `.github/workflows`.
+  - `secrets`: `gitleaks` over the pull request commit range.
+  - A `concurrency` group cancels superseded runs of the same pull request.
 - `integration-heavy.yml`: manual dispatch only (`workflow_dispatch`), no schedule. An input selects `dotnet/sdk`, `dotnet/roslyn`, `dotnet/aspnetcore`, or all. Uses a clone cache keyed by pinned SHA. A schedule or push-to-main trigger can be added later without changing the tests.
 - Actions pinned by version tag. Permissions set to read-only by default.
 
