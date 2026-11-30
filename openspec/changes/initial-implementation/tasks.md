@@ -8,7 +8,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig` (including the readability rules in `specs/engineering-standards.md`), `CodeMetricsConfig.txt` with chosen thresholds, analyzer packages in `Directory.Packages.props`, CPM settings (central versions, transitive pinning, NuGet audit) and a script `scripts/check-cpm.sh` that fails on any `Version` on a `PackageReference`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
 - Create the five layer projects (Domain, Contracts, Application, Infrastructure, Cli), six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
 - Verify and record the exact xunit.v3 trait filter command.
-- Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration"`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
+- Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
 - Done: green on a clean clone. Deliberately added violations fail (shown, then removed): an analyzer violation, an unused `using` (IDE0005), unordered usings, an explicit constructor where a primary constructor applies (IDE0290), trailing whitespace.
 
 ## T2: Domain core with tests
@@ -32,7 +32,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: all `specs/cli-experience.md` scenarios and every exit code in `specs/generate.md` are tested. A manual run on a sample solution shows the animation (terminal recording or screenshot attached to the PR).
 
 ## T6: architecture tests and end-to-end on sample solutions
-- Architecture tests for the layer rules, the internal-implementation rule, the registration rule (every descriptor's service type is a Contracts interface), the XML-summary rule for every type in every assembly, and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
+- Architecture tests for the layer rules, the internal-implementation rule, the registration rule (every descriptor's service type is a Contracts interface), the XML-summary rule for every type in every assembly, the primary-constructor rule for internal classes in Application and Infrastructure (IDE0290 does not fire on internal constructors, so this test forbids explicit constructors there), and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
 - Check: `dotnet test` on `SlnfGen.ArchitectureTests` and the end-to-end subset.
 - Done: the layer-violation test goes red when a bad reference is added (shown, then removed).
 

@@ -100,7 +100,7 @@ Scenarios:
 
 ## Central package management (CPM)
 
-- CPM is required. `ManagePackageVersionsCentrally` is on. Every package version lives only in `src/Directory.Packages.props`.
+- CPM is required. `ManagePackageVersionsCentrally` is on. Every package version lives only in the repository-root `Directory.Packages.props`, which covers `src/`, `tests/` and `benchmarks/`.
 - No `.csproj` may put a `Version` on a `PackageReference`. A CI step fails the build when it finds one.
 - `CentralPackageTransitivePinningEnabled` is on, so transitive dependency versions can be pinned centrally.
 - NuGet audit is on for direct and transitive packages (`NuGetAudit`, `NuGetAuditMode=all`). Vulnerability warnings (NU1901 to NU1904) become build errors through warnings-as-errors.
@@ -113,7 +113,7 @@ Scenarios:
 
 ## Dependabot
 
-- `.github/dependabot.yml` with `nuget` (directory `/src`, central package management) and `github-actions` ecosystems, weekly, grouped by minor and patch updates, with a PR limit.
+- `.github/dependabot.yml` with `nuget` (directory `/`, central package management at the repository root) and `github-actions` ecosystems, weekly, grouped by minor and patch updates, with a PR limit.
 
 ## CI (GitHub Actions)
 
