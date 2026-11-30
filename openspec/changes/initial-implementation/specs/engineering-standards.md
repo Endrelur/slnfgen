@@ -77,7 +77,7 @@ Usings:
 
 - File-scoped namespaces everywhere (IDE0161).
 - `using` directives go outside the namespace and above it (IDE0065).
-- Order is `System` namespaces first, then all other namespaces alphabetically, with no blank lines between groups (`dotnet_sort_system_directives_first = true`, `dotnet_separate_import_directive_groups = false`). The formatter applies the ordering.
+- Order is purely alphabetical, with `System` namespaces not placed first and no blank lines between groups (`dotnet_sort_system_directives_first = false`, `dotnet_separate_import_directive_groups = false`). The formatter applies the ordering.
 - Unused usings are never allowed: IDE0005 at error level. This needs `GenerateDocumentationFile`, which is already on, so IDE0005 runs in the build and not only in the IDE.
 - Implicit usings stay enabled, so the explicit list stays small. A `GlobalUsings.cs` is not used, to keep dependencies visible per file. (Test projects may add global usings for the test framework only.)
 
