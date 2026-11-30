@@ -24,6 +24,16 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     }
 
     /// <summary>
+    /// Gets the full path of every solution the filters use, in filter order, with repeats.
+    /// </summary>
+    /// <param name="filters">The filters of the configuration.</param>
+    /// <returns>One solution path per filter.</returns>
+    public List<ProjectPath> SolutionPathsOf(IReadOnlyList<FilterSpec> filters)
+    {
+        return filters.Select(SolutionPathOf).ToList();
+    }
+
+    /// <summary>
     /// Gets the full path of the filter file a filter is written to.
     /// </summary>
     /// <param name="filter">The filter whose output is wanted.</param>

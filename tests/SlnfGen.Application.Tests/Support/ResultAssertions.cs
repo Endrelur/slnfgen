@@ -36,6 +36,18 @@ internal static class ResultAssertions
     }
 
     /// <summary>
+    /// Asserts that a result failed because the user cancelled the run.
+    /// </summary>
+    /// <typeparam name="T">The type of the value the result would have carried.</typeparam>
+    /// <param name="result">The result to check.</param>
+    public static void ShouldBeCancelled<T>(this Result<T> result)
+    {
+        Error error = ErrorOf(result);
+        error.Code.ShouldBe(ErrorCode.Unexpected);
+        error.Message.ShouldBe("Cancelled");
+    }
+
+    /// <summary>
     /// Selects the findings that carry an identifier.
     /// </summary>
     /// <param name="findings">The findings to search.</param>
