@@ -1,4 +1,4 @@
-namespace SlnfGen.Infrastructure.Environment;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Reads variables from the real process environment.
@@ -12,6 +12,6 @@ internal sealed class SystemEnvironmentVariables : IEnvironmentVariables
     /// <returns>The value, or null when the variable is not set.</returns>
     public string? Get(string name)
     {
-        return System.Environment.GetEnvironmentVariable(name);
+        return Environment.GetEnvironmentVariable(name);
     }
 }

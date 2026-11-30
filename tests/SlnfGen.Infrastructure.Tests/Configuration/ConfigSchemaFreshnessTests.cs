@@ -27,7 +27,7 @@ public sealed class ConfigSchemaFreshnessTests
         string schemaPath = RepositoryFiles.PathOf("schema", "slnfgen.schema.json");
         string generated = new ConfigSchema().GetSchemaJson();
 
-        if (string.Equals(System.Environment.GetEnvironmentVariable(UpdateVariable), "1", StringComparison.Ordinal))
+        if (string.Equals(Environment.GetEnvironmentVariable(UpdateVariable), "1", StringComparison.Ordinal))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(schemaPath)!);
             File.WriteAllText(schemaPath, generated, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));

@@ -1,7 +1,7 @@
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 
-namespace SlnfGen.Infrastructure.FileSystem;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Lists the solution files that sit directly in a folder, for the commands that need to find the one solution a user

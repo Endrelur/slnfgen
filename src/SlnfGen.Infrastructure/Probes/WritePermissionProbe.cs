@@ -1,7 +1,7 @@
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 
-namespace SlnfGen.Infrastructure.FileSystem;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Decides whether a folder accepts new files by creating and removing a probe file in it.

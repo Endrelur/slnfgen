@@ -1,4 +1,4 @@
-using SlnfGen.Infrastructure.Environment;
+using SlnfGen.Infrastructure.Probes;
 
 namespace SlnfGen.Infrastructure.Tests.Support;
 

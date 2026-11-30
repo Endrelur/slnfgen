@@ -1,10 +1,9 @@
 using Shouldly;
-using SlnfGen.Infrastructure.Environment;
-using SlnfGen.Infrastructure.FileSystem;
+using SlnfGen.Infrastructure.Probes;
 using SlnfGen.Infrastructure.Tests.Support;
 using Xunit;
 
-namespace SlnfGen.Infrastructure.Tests.Environment;
+namespace SlnfGen.Infrastructure.Tests.Probes;
 
 /// <summary>
 /// Checks the environment probe against fake host facts and variables and real files, so that the SDK search is

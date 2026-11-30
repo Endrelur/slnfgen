@@ -123,7 +123,7 @@ public sealed class JsonConfigLoaderTests : IDisposable
         string configPath = directory.WriteText("slnfgen.json", """
             { "solution": "App.sln", "filters": [ { "name": "all" } ] }
             """);
-        string relativePath = Path.GetRelativePath(System.Environment.CurrentDirectory, configPath);
+        string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, configPath);
 
         SlnfGenConfig config = ResultAssertions.ValueOf(new JsonConfigLoader().Load(relativePath));
 

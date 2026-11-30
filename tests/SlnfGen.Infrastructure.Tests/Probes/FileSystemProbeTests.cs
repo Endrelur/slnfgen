@@ -1,9 +1,9 @@
 using Shouldly;
-using SlnfGen.Infrastructure.FileSystem;
+using SlnfGen.Infrastructure.Probes;
 using SlnfGen.Infrastructure.Tests.Support;
 using Xunit;
 
-namespace SlnfGen.Infrastructure.Tests.FileSystem;
+namespace SlnfGen.Infrastructure.Tests.Probes;
 
 /// <summary>
 /// Checks the file system probe against real folders, including a folder the user cannot write to.

@@ -1,6 +1,6 @@
 using SlnfGen.Contracts.FileSystem;
 
-namespace SlnfGen.Infrastructure.FileSystem;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Answers file system questions for the setup and read-only commands, using the real disk.

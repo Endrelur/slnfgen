@@ -1,4 +1,4 @@
-namespace SlnfGen.Infrastructure.Environment;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Describes the process that runs the tool, so that the environment probe does not read process-wide state directly.

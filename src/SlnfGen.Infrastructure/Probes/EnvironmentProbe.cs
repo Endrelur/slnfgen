@@ -1,7 +1,7 @@
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
 
-namespace SlnfGen.Infrastructure.Environment;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Answers what the machine offers: the runtime, whether the dotnet SDK can be found and whether output is an

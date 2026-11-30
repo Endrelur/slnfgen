@@ -1,4 +1,4 @@
-namespace SlnfGen.Infrastructure.Environment;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Reads environment variables, so that the probe can be given a fixed set of them in tests.

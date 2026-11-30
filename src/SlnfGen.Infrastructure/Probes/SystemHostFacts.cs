@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace SlnfGen.Infrastructure.Environment;
+namespace SlnfGen.Infrastructure.Probes;
 
 /// <summary>
 /// Reads the facts of the real process, which is the only place where the runtime and console are queried.
