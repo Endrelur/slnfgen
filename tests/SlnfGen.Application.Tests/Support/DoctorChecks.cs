@@ -1,6 +1,7 @@
 using NSubstitute;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Domain.Findings;
+using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Tests.Support;
 
@@ -29,5 +30,18 @@ internal static class DoctorChecks
     public static void ShouldNotHaveRun(IDoctorCheck check)
     {
         check.DidNotReceive().Run(Arg.Any<DoctorContext>());
+    }
+
+    /// <summary>
+    /// Creates a context that holds the given solutions and a configuration that loads.
+    /// </summary>
+    /// <param name="solutions">The solutions the context holds.</param>
+    /// <returns>The context.</returns>
+    public static DoctorContext ContextWith(params DoctorSolution[] solutions)
+    {
+        return new DoctorContext(
+            ConfigPath: TestConfig.ConfigPath,
+            Config: Result.Success(TestConfig.With()),
+            Solutions: solutions);
     }
 }
