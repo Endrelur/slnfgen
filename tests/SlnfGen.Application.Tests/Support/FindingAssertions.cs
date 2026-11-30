@@ -28,4 +28,26 @@ internal static class FindingAssertions
             finding.Message.ShouldContain(messagePart);
         }
     }
+
+    /// <summary>
+    /// Asserts that a finding has a hint and that the hint contains the given text.
+    /// </summary>
+    /// <param name="finding">The finding to check.</param>
+    /// <param name="text">Text that the hint must contain.</param>
+    public static void ShouldHaveHintContaining(this Finding finding, string text)
+    {
+        finding.Hint.ShouldNotBeNull().ShouldContain(text);
+    }
+
+    /// <summary>
+    /// Asserts that at least one finding has the severity and the exact message.
+    /// </summary>
+    /// <param name="findings">The findings to search.</param>
+    /// <param name="severity">The severity the finding must have.</param>
+    /// <param name="message">The exact message the finding must have.</param>
+    public static void ShouldContainFinding(this IEnumerable<Finding> findings, Severity severity, string message)
+    {
+        bool found = findings.Any(finding => finding.Severity == severity && string.Equals(finding.Message, message, StringComparison.Ordinal));
+        found.ShouldBeTrue(customMessage: $"No {severity} finding has the message '{message}'.");
+    }
 }
