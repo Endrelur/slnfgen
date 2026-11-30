@@ -1,0 +1,14 @@
+# Banned in Domain and Application: throwing helpers and exception types. Failures return Result (see specs/engineering-standards.md).
+M:System.ArgumentNullException.ThrowIfNull(System.Object,System.String);Return a Result failure instead of throwing
+M:System.ArgumentException.ThrowIfNullOrEmpty(System.String,System.String);Return a Result failure instead of throwing
+M:System.ArgumentException.ThrowIfNullOrWhiteSpace(System.String,System.String);Return a Result failure instead of throwing
+M:System.ObjectDisposedException.ThrowIf(System.Boolean,System.Object);Return a Result failure instead of throwing
+T:System.Exception;Return a Result failure instead of throwing
+T:System.ArgumentException;Return a Result failure instead of throwing
+T:System.ArgumentNullException;Return a Result failure instead of throwing
+T:System.ArgumentOutOfRangeException;Return a Result failure instead of throwing
+T:System.InvalidOperationException;Return a Result failure instead of throwing
+T:System.NotSupportedException;Return a Result failure instead of throwing
+T:System.NotImplementedException;Return a Result failure instead of throwing
+T:System.FormatException;Return a Result failure instead of throwing
+T:System.IO.IOException;Return a Result failure instead of throwing

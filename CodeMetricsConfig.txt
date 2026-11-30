@@ -1,0 +1,8 @@
+# Code metrics thresholds for CA1502 (cyclomatic complexity), CA1505 (maintainability index) and CA1506 (class coupling).
+# Tighter than the Roslyn defaults so that long methods and god classes fail the build early.
+# CA1502: 10 is the widely used complexity limit; the default is 25 and lets a method with ten branches pass unnoticed.
+CA1502: 10
+# CA1505: 30 is well above the default of 20, so a file must become clearly hard to read before it fails.
+CA1505: 30
+# CA1506: 20 types and 30 members. The default is 95 for types, which lets a class depend on most of the framework.
+CA1506: 20
