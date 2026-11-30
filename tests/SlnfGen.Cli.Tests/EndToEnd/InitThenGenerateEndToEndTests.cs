@@ -7,7 +7,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 
 /// <summary>
 /// Checks the first-run flow a new user follows: init finds the single solution in the folder and writes a configuration, and
-/// generate then writes the default filter, which leaves the test projects out.
+/// generate then writes the default filter, which lists every project of the solution.
 /// </summary>
 public sealed class InitThenGenerateEndToEndTests : IDisposable
 {
@@ -50,7 +50,7 @@ public sealed class InitThenGenerateEndToEndTests : IDisposable
     }
 
     [Fact]
-    public void InitThenGenerate_WritesTheDefaultFilterWithoutTheTestProjects()
+    public void InitThenGenerate_WritesTheDefaultFilterWithEveryProject()
     {
         var initHost = CliTestHost.WithRealUseCases();
         initHost.Environment.WorkingDirectory = folder.FullPath;
@@ -66,7 +66,8 @@ public sealed class InitThenGenerateEndToEndTests : IDisposable
                 "path": "App.slnx",
                 "projects": [
                   "src\\A\\A.csproj",
-                  "src\\B\\B.csproj"
+                  "src\\B\\B.csproj",
+                  "src\\Tests\\App.Tests\\App.Tests.csproj"
                 ]
               }
             }

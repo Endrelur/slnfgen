@@ -81,7 +81,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
 - **Relative paths.** Config paths are relative to the config file. `properties` values are relative to the solution folder (verified in code and by a run).
 - **generate with an unreadable project** still writes the filters and returns exit 4. Do not assume a non-zero exit means nothing was written.
-- **The starter config** from `init` excludes `**/*Tests*`. A solution with no test project gets an error from `doctor` (SEL001, exit 3). Expected behaviour, but say so in reports.
+- **The starter config** from `init` has one `default` filter with no include and no exclude rules, so `doctor` passes on a solution with no test projects. A pattern that matches nothing is an error from `doctor` (SEL001, exit 3).
 
 ## Where the specs are
 

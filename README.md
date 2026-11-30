@@ -77,11 +77,11 @@ Next: run slnfgen generate to write the filters.
 ┌─────────┬──────────┬──────────────┬──────────────────────────────────────┐
 │ Filter  │ Projects │ Status       │ Output                               │
 ├─────────┼──────────┼──────────────┼──────────────────────────────────────┤
-│ default │ 2        │ New, written │ /path/to/slnfgen-sample/default.slnf │
+│ default │ 3        │ New, written │ /path/to/slnfgen-sample/default.slnf │
 └─────────┴──────────┴──────────────┴──────────────────────────────────────┘
 ```
 
-`default.slnf` lists `App` and `Core`. The test project is left out, because the starter config excludes names that contain `Tests`.
+`default.slnf` lists all three projects. The starter config has one filter with no `include` or `exclude` rules, so every project of the solution is listed. To leave the test project out, add an `exclude` rule, as in the next section.
 
 ```json
 {
@@ -89,6 +89,7 @@ Next: run slnfgen generate to write the filters.
     "path": "Sample.slnx",
     "projects": [
       "src\\App\\App.csproj",
+      "src\\Core.Tests\\Core.Tests.csproj",
       "src\\Core\\Core.csproj"
     ]
   }

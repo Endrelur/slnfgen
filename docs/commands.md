@@ -232,7 +232,7 @@ Without `--solution`, `init` looks for `.sln` and `.slnx` files in the current f
 
 `init` never overwrites a file. When the file exists, it stops with exit code 2. Choose another name.
 
-The starter config has one filter, `default`. It lists every project except the ones whose name contains `Tests`:
+The starter config has one filter, `default`. It has no `include` or `exclude` rules, so it lists every project of the solution. Add an `exclude` rule to leave projects out:
 
 ```json
 {
@@ -243,12 +243,7 @@ The starter config has one filter, `default`. It lists every project except the 
     {
       "name": "default",
       "include": [],
-      "exclude": [
-        {
-          "project": "**/*Tests*",
-          "withDependencies": false
-        }
-      ]
+      "exclude": []
     }
   ]
 }

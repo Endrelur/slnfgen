@@ -5,12 +5,12 @@ using SlnfGen.Domain.Projects;
 namespace SlnfGen.Application.Init;
 
 /// <summary>
-/// Defines the configuration that init writes: one solution, and one filter that lists every project except the tests.
+/// Defines the configuration that init writes: one solution, and one filter that lists every project in it. Nothing is
+/// excluded, because a pattern that matches no project in the solution would make doctor fail.
 /// </summary>
 internal static class StarterConfig
 {
     private const string DefaultFilterName = "default";
-    private const string TestProjectsPattern = "**/*Tests*";
 
     /// <summary>
     /// Creates the starter configuration for a config file and the solution it points at.
@@ -27,7 +27,7 @@ internal static class StarterConfig
             Solution: null,
             Output: new OutputSpec(Directory: null, FileName: null),
             Include: [],
-            Exclude: [new SelectionRule(Pattern: TestProjectsPattern, WithDependencies: false)]);
+            Exclude: []);
 
         return new SlnfGenConfig(
             ConfigDirectory: configDirectory.Value,

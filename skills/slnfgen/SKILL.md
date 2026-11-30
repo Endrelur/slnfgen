@@ -64,7 +64,7 @@ Facts about the format:
 
 Run the steps in order. Each one is safe to repeat.
 
-1. **Create the config.** `slnfgen init -s <solution>` writes `slnfgen.json` with one `default` filter. That filter excludes names that contain `Tests`. Use `-s` when the folder holds more than one solution. Without `-s`, the folder must hold exactly one.
+1. **Create the config.** `slnfgen init -s <solution>` writes `slnfgen.json` with one `default` filter that lists every project of the solution. Add `exclude` rules to leave projects out. Use `-s` when the folder holds more than one solution. Without `-s`, the folder must hold exactly one.
 2. **Preview.** `slnfgen generate --dry-run --diff` shows what would change. It writes nothing.
 3. **Write.** `slnfgen generate` writes the `.slnf` files.
 4. **Check.** `slnfgen generate --check` exits with 1 when a file on disk differs from the config. Use it in CI. It writes nothing.
@@ -123,7 +123,7 @@ Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSO
 ## Pitfalls
 
 - **Bare `--parallel` before the config path.** `generate --parallel slnfgen.json` fails with exit 2. Put the path first.
-- **`doctor` error on a solution with no tests.** The `init` starter excludes `**/*Tests*`. If no project matches, `doctor` reports `SEL001` as an error and exits 3. Remove the rule, or add the test projects.
+- **`doctor` error on a pattern that matches nothing.** If a rule's pattern matches no project, `doctor` reports `SEL001` as an error and exits 3. Fix the pattern, or remove the rule. The `init` starter has no rules, so it does not trigger this.
 - **`properties` relative to the solution.** `"RepoRoot": "."` means the solution folder, not the config folder.
 - **Filters are not builds.** A filter lists projects. It does not build them. Run `doctor`, and check `SEL002`.
 - **Visual Studio and `.slnx`.** A `.slnf` that points at a `.slnx` is accepted by `dotnet sln <file>.slnf list`. Visual Studio's behaviour with it is not verified. Say so when reporting.

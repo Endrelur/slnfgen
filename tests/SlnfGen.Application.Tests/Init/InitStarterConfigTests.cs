@@ -33,7 +33,7 @@ public sealed class InitStarterConfigTests
     }
 
     [Fact]
-    public void Execute_Written_HoldsOneDefaultFilterThatExcludesTests()
+    public void Execute_Written_HoldsOneDefaultFilterThatListsEveryProject()
     {
         bench.AddSolutionFile(SolutionFullPath);
 
@@ -45,7 +45,6 @@ public sealed class InitStarterConfigTests
         filter.Output.Directory.ShouldBeNull();
         filter.Output.FileName.ShouldBeNull();
         filter.Include.ShouldBeEmpty();
-        filter.Exclude.Single().Pattern.ShouldBe("**/*Tests*");
-        filter.Exclude.Single().WithDependencies.ShouldBeFalse();
+        filter.Exclude.ShouldBeEmpty();
     }
 }
