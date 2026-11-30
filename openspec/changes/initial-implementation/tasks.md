@@ -19,7 +19,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 ## T3: Application use cases with NSubstitute
 - Internal implementations of the Contracts interfaces: `SelectionResolver`, `FilterDiffer`, `GenerateFiltersUseCase`, `DoctorUseCase` with all checks in `specs/doctor.md`, `InitConfigUseCase`.
 - Check: `dotnet test` on `SlnfGen.Application.Tests`. Every scenario in `specs/generate.md` and `specs/doctor.md` has a test.
-- Done: `BannedApiAnalyzers` active in Domain and Application. `AddApplication()` registers only Contracts interfaces. The `Decorate<TService, TDecorator>()` helper exists with tests.
+- Done: `BannedApiAnalyzers` active in Domain and Application. `AddApplication()` registers only Contracts interfaces.
 
 ## T4: Infrastructure adapters
 - Config loader, schema generation and committed `schema/slnfgen.schema.json` with a freshness test, solution reader, streaming project reader with property resolution, `.slnf` store with atomic write.
@@ -27,7 +27,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: all `specs/config-format.md` scenarios and unresolved-reference reporting are covered.
 
 ## T5: Cli
-- Commands (`generate`, `doctor`, `init`, `schema`), settings validation, DI registrar, text and JSON renderers, animation helper, exit code mapping, progress reporter.
+- Commands (`generate`, `doctor`, `init`, `schema`), settings validation, DI registrar, the `Decorate<TService, TDecorator>()` helper (in `Cli/Composition`, with tests), text and JSON renderers, animation helper, exit code mapping, progress reporter.
 - Check: `dotnet test` on `SlnfGen.Cli.Tests` with `CommandAppTester` and `TestConsole`.
 - Done: all `specs/cli-experience.md` scenarios and every exit code in `specs/generate.md` are tested. A manual run on a sample solution shows the animation (terminal recording or screenshot attached to the PR).
 
