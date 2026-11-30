@@ -79,7 +79,7 @@ Pattern matching: exact-name dictionary plus glob via `Microsoft.Extensions.File
 - `SolutionPersistence` instead of a hand-written `.sln` parser: official, MIT, supports `.slnx`. It has no `.slnf` support, so the `.slnf` JSON is written by our own code.
 - Not using `dotnet new slnf` or `dotnet sln ... add`: docs say .NET 11, behaviour on 10.0.403 is inconsistent, and we do not want an SDK as a runtime dependency.
 - No StyleCop.Analyzers: documentation and ordering rules add noise and conflict with the `.editorconfig` formatting rules. No SonarAnalyzer: licence unclear from research.
-- AwesomeAssertions (Apache-2.0) over FluentAssertions (v8+ needs a commercial licence for commercial use). Shouldly would also work.
+- Shouldly 4.3.0 (BSD-3-Clause) for assertions, chosen by the maintainer. FluentAssertions is out (v8+ needs a commercial licence for commercial use).
 - `.slnf` path format: forward slashes and escaped backslashes both build with SDK 10.0.403. We write escaped backslashes to match Visual Studio output and avoid noisy diffs with VS-saved files. An integration test runs `dotnet sln list` on a generated file.
 - Duplicate project names: identity is the full normalised path.
 - Solution path rules (observed on SDK 10.0.403): `solution.path` is relative to the `.slnf`. Project paths are relative to the solution directory and must match a project in the solution.
