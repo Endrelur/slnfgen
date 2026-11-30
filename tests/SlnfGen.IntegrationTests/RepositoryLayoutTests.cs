@@ -1,4 +1,5 @@
 using Shouldly;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.IntegrationTests;
@@ -12,13 +13,6 @@ public sealed class RepositoryLayoutTests
     [Trait("Category", "Integration")]
     public void RepositoryRootContainsTheSolutionFile()
     {
-        string? directory = AppContext.BaseDirectory;
-        while (directory is not null && !File.Exists(Path.Combine(directory, "global.json")))
-        {
-            directory = Path.GetDirectoryName(directory);
-        }
-
-        directory.ShouldNotBeNull();
-        File.Exists(Path.Combine(directory, "src", "SlnfGen.slnx")).ShouldBeTrue();
+        File.Exists(RepositoryFiles.PathOf("src", "SlnfGen.slnx")).ShouldBeTrue();
     }
 }

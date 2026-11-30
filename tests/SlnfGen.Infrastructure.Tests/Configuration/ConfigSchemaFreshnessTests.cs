@@ -1,6 +1,6 @@
 using Shouldly;
 using SlnfGen.Infrastructure.Configuration;
-using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text;
 using Xunit;
 

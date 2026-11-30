@@ -1,7 +1,8 @@
-namespace SlnfGen.Infrastructure.Tests.Support;
+namespace SlnfGen.TestSupport;
 
 /// <summary>
-/// Finds files in the repository from a test, so that tests can read committed artefacts such as the schema.
+/// Finds files in the repository from a test, so that tests can read committed artefacts such as the schema, the solution
+/// and the source files. Test projects link this file, so every test project finds the repository the same way.
 /// </summary>
 internal static class RepositoryFiles
 {
@@ -17,7 +18,10 @@ internal static class RepositoryFiles
         return Path.Combine([Root, .. segments]);
     }
 
-    private static string Root => FindRoot();
+    /// <summary>
+    /// Gets the root of the repository, which is the folder that holds the marker file above the test output.
+    /// </summary>
+    public static string Root => FindRoot();
 
     private static string FindRoot()
     {

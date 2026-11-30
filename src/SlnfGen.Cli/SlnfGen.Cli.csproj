@@ -13,6 +13,7 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="SlnfGen.Cli.Tests" />
+        <InternalsVisibleTo Include="SlnfGen.ArchitectureTests" />
     </ItemGroup>
 
     <ItemGroup>
