@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using SlnfGen.Cli.Composition;
 using Spectre.Console.Cli;
 using Spectre.Console.Testing;
 
@@ -21,7 +22,7 @@ internal sealed class CliTestHost
         RawOutput = new RawOutputCapture();
         Environment = new FakeCliEnvironment();
         HostServices.Populate(services, useRealUseCases, UseCases);
-        HostServices.Register(services, Console, RawOutput, Environment);
+        HostServices.Register(services, ConsoleProfile.Prepare(Console), RawOutput, Environment);
         app = TestApplicationFactory.Create(services, Console, recorder);
     }
 

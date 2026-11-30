@@ -39,23 +39,24 @@ internal static class ReportFixtures
     /// <param name="written">What the write did, or null for a preview.</param>
     /// <param name="added">The projects the filter adds, as written in the solution.</param>
     /// <param name="removed">The projects the filter removes, as written in the solution.</param>
+    /// <param name="outputPath">The path of the filter file, or null for a short default.</param>
     /// <returns>The outcome.</returns>
     public static FilterOutcome Outcome(
         string name,
         FilterChangeKind kind,
         WriteOutcome? written,
         IReadOnlyList<string>? added = null,
-        IReadOnlyList<string>? removed = null)
+        IReadOnlyList<string>? removed = null,
+        string? outputPath = null)
     {
         var diff = new FilterDiff(
             Kind: kind,
             Added: ToPaths(added),
             Removed: ToPaths(removed),
             SolutionPathChanged: false);
-        string outputPath = Path.Combine("filters", name + ".slnf");
         return new FilterOutcome(
             FilterName: name,
-            OutputPath: outputPath,
+            OutputPath: outputPath ?? Path.Combine("filters", name + ".slnf"),
             ProjectCount: 3,
             Diff: diff,
             Written: written);

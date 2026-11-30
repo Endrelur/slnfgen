@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using SlnfGen.Cli.Composition;
+using Spectre.Console;
 using Spectre.Console.Cli;
 
 namespace SlnfGen.Cli;
@@ -17,6 +18,7 @@ internal static class Program
     /// <returns>The exit code of the command.</returns>
     internal static async Task<int> Main(string[] args)
     {
+        ConsoleProfile.Prepare(AnsiConsole.Console);
         var services = new ServiceCollection();
         services.AddSlnfGen();
         CommandApp app = CommandAppFactory.Create(services);

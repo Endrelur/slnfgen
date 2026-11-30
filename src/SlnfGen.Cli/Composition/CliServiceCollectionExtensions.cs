@@ -28,7 +28,7 @@ internal static class CliServiceCollectionExtensions
     /// <returns>The same collection, for chaining.</returns>
     public static IServiceCollection AddCli(this IServiceCollection services)
     {
-        services.AddSingleton<IAnsiConsole>(AnsiConsole.Console);
+        services.AddSingleton<IAnsiConsole>(_ => ConsoleProfile.Prepare(AnsiConsole.Console));
         services.AddSingleton<IRawOutput, SystemRawOutput>();
         services.AddSingleton<ICliEnvironment, ProcessEnvironment>();
         services.AddSingleton<IConsoleCapabilities, ConsoleCapabilities>();
