@@ -50,7 +50,8 @@ internal sealed class SolutionCheck : IDoctorCheck
     {
         if (code == ErrorCode.SolutionNotFound)
         {
-            return "Fix the 'solution' path in the configuration. Relative paths resolve from the configuration folder.";
+            return "Fix the 'solution' path in the configuration. "
+                + "Relative paths resolve from the configuration folder.";
         }
 
         return "Check that the file is a valid .sln or .slnx file, or regenerate it.";

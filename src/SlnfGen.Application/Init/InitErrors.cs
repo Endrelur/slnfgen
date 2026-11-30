@@ -58,7 +58,8 @@ internal static class InitErrors
         string names = string.Join(", ", solutionPaths.Select(path => $"'{path}'"));
         return new Error(
             Code: ErrorCode.InvalidArgument,
-            Message: $"Found {solutionPaths.Count} solution files in '{workingDirectory}': {names}. Pass --solution to choose one.",
+            Message: $"Found {solutionPaths.Count} solution files in '{workingDirectory}': {names}. "
+                + "Pass --solution to choose one.",
             Path: workingDirectory);
     }
 }

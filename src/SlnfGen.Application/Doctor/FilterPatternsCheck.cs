@@ -18,7 +18,8 @@ internal sealed class FilterPatternsCheck : IDoctorCheck
     /// Reports every pattern that matches nothing, and confirms the filters whose patterns all match.
     /// </summary>
     /// <param name="context">The loaded context, whose filters this check reads.</param>
-    /// <returns>One error per unmatched pattern or failed selection, or one informational finding per clean filter.</returns>
+    /// <returns>One error per unmatched pattern or failed selection, or one informational finding per clean
+    /// filter.</returns>
     public IReadOnlyList<Finding> Run(DoctorContext context)
     {
         List<Finding> findings = [];

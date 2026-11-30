@@ -29,7 +29,10 @@ public sealed class DoctorSolutionScenarioTests
 
         DoctorReport report = DoctorStandardChecks.Run(bench);
 
-        report.Findings.IdsOf().Where(id => !string.Equals(id, "DOC001", StringComparison.Ordinal)).ToArray().ShouldBe(["DOC010"]);
+        string[] nonEnvironmentIds = report.Findings.IdsOf()
+            .Where(id => !string.Equals(id, "DOC001", StringComparison.Ordinal))
+            .ToArray();
+        nonEnvironmentIds.ShouldBe(["DOC010"]);
         report.HasErrors.ShouldBeTrue();
     }
 }

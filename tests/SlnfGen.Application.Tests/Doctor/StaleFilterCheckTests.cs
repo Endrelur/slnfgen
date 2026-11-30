@@ -16,7 +16,10 @@ public sealed class StaleFilterCheckTests
         bench.AddAppSolution();
         bench.Ports.Files.Store(
             GenerateScenario.DefaultOutput,
-            GenerateScenario.Filter(TestConfig.DefaultSolutionPath, GenerateScenario.AppPath, GenerateScenario.OldPath));
+            GenerateScenario.Filter(
+                TestConfig.DefaultSolutionPath,
+                GenerateScenario.AppPath,
+                GenerateScenario.OldPath));
 
         IReadOnlyList<Finding> findings = new StaleFilterCheck().Run(bench.LoadAppContext());
 

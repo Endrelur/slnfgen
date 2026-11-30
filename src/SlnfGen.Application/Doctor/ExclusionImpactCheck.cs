@@ -43,7 +43,10 @@ internal sealed class ExclusionImpactCheck : IDoctorCheck
     private static List<Finding> ExclusionFindings(DoctorFilter filter, SelectionResult selection)
     {
         var brokenReferences = selection.Findings
-            .Where(finding => string.Equals(finding.Id, SelectionDiagnostics.ExcludedReferenceId, StringComparison.Ordinal))
+            .Where(finding => string.Equals(
+                finding.Id,
+                SelectionDiagnostics.ExcludedReferenceId,
+                StringComparison.Ordinal))
             .ToList();
         if (brokenReferences.Count == 0)
         {

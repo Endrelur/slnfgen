@@ -43,7 +43,8 @@ internal sealed class EnvironmentCheck(IEnvironmentProbe environmentProbe) : IDo
             Id: FindingId,
             Severity: Severity.Warning,
             Message: "The dotnet SDK was not found.",
-            Hint: "slnfgen runs without the SDK, but building the generated filters needs it. Install it from https://dot.net.");
+            Hint: "slnfgen runs without the SDK, but building the generated filters needs it. "
+                + "Install it from https://dot.net.");
     }
 
     private Finding TerminalFinding()

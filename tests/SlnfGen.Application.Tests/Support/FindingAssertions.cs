@@ -47,7 +47,9 @@ internal static class FindingAssertions
     /// <param name="message">The exact message the finding must have.</param>
     public static void ShouldContainFinding(this IEnumerable<Finding> findings, Severity severity, string message)
     {
-        bool found = findings.Any(finding => finding.Severity == severity && string.Equals(finding.Message, message, StringComparison.Ordinal));
+        bool found = findings.Any(finding =>
+            finding.Severity == severity
+            && string.Equals(finding.Message, message, StringComparison.Ordinal));
         found.ShouldBeTrue(customMessage: $"No {severity} finding has the message '{message}'.");
     }
 

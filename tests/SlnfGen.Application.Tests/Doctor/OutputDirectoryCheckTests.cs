@@ -1,6 +1,7 @@
 using NSubstitute;
 using SlnfGen.Application.Doctor;
 using SlnfGen.Application.Tests.Support;
+using SlnfGen.Contracts.Doctor;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Findings;
 using Xunit;
@@ -20,7 +21,8 @@ public sealed class OutputDirectoryCheckTests
         FilterSpec app = DoctorTestBench.AppFilter();
         FilterSpec lib = FilterSpecBuilder.Named("Lib").Include("Lib").Build();
 
-        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(bench.LoadContext(app, lib));
+        DoctorContext context = bench.LoadContext(app, lib);
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(context);
 
         findings.ShouldBeFinding("DOC042", Severity.Info, TestConfig.ConfigDirectory);
     }
@@ -44,7 +46,8 @@ public sealed class OutputDirectoryCheckTests
         bench.Probes.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: false);
         FilterSpec filter = FilterSpecBuilder.Named("App").Include("App").WritingTo(directory: "filters").Build();
 
-        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(bench.LoadContext(filter));
+        DoctorContext context = bench.LoadContext(filter);
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(context);
 
         findings.ShouldBeFinding("DOC042", Severity.Error, FiltersDirectory);
     }

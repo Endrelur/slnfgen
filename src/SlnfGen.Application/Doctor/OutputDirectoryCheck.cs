@@ -17,7 +17,8 @@ internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDocto
     /// Checks the output folder of every filter, once per folder.
     /// </summary>
     /// <param name="context">The loaded context, whose filters name the output folders.</param>
-    /// <returns>One informational finding per writable folder and one error per folder that cannot be written to.</returns>
+    /// <returns>One informational finding per writable folder and one error per folder that cannot be written
+    /// to.</returns>
     public IReadOnlyList<Finding> Run(DoctorContext context)
     {
         List<Finding> findings = [];

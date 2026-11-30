@@ -78,7 +78,8 @@ public sealed class InitConfigUseCaseTests
     {
         bench.AddSolutionFile(SolutionFullPath);
 
-        InitResult created = ResultAssertions.ValueOf(bench.Execute(InitTestBench.Request(solutionPath: "src/App.slnx")));
+        Result<InitResult> result = bench.Execute(InitTestBench.Request(solutionPath: "src/App.slnx"));
+        InitResult created = ResultAssertions.ValueOf(result);
 
         created.ConfigPath.ShouldBe(ConfigFullPath);
         created.SolutionPath.ShouldBe(SolutionFullPath);

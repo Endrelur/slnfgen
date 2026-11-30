@@ -5,7 +5,8 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Init;
 
 /// <summary>
-/// Finds the solution that a new configuration points at: the one the user named, or the only one in the working folder.
+/// Finds the solution that a new configuration points at: the one the user named, or the only one in the working
+/// folder.
 /// </summary>
 internal sealed class InitSolutionLocator(IFileSystemProbe fileSystem)
 {

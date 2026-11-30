@@ -18,7 +18,8 @@ internal sealed class InitConfigUseCase(IFileSystemProbe fileSystem, IConfigWrit
     /// Creates the starter configuration file.
     /// </summary>
     /// <param name="request">The options of the run.</param>
-    /// <returns>The created paths, or a failure when the file exists, the solution is missing or ambiguous, or the write fails.</returns>
+    /// <returns>The created paths, or a failure when the file exists, the solution is missing or ambiguous, or the
+    /// write fails.</returns>
     public Result<InitResult> Execute(InitRequest request)
     {
         var workingDirectory = ProjectPath.From(request.WorkingDirectory);

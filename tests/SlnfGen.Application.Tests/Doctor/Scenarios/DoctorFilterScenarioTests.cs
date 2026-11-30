@@ -41,11 +41,18 @@ public sealed class DoctorFilterScenarioTests
         bench.UseConfig(DoctorTestBench.AppFilter());
         bench.Ports.Files.Store(
             GenerateScenario.DefaultOutput,
-            GenerateScenario.Filter(TestConfig.DefaultSolutionPath, GenerateScenario.AppPath, GenerateScenario.OldPath));
+            GenerateScenario.Filter(
+                TestConfig.DefaultSolutionPath,
+                GenerateScenario.AppPath,
+                GenerateScenario.OldPath));
 
         DoctorReport report = DoctorStandardChecks.Run(bench);
 
-        report.Findings.ShouldBeFinding("DOC043", Severity.Warning, GenerateScenario.DefaultOutput, GenerateScenario.OldPath);
+        report.Findings.ShouldBeFinding(
+            "DOC043",
+            Severity.Warning,
+            GenerateScenario.DefaultOutput,
+            GenerateScenario.OldPath);
         report.HasErrors.ShouldBeFalse();
     }
 }

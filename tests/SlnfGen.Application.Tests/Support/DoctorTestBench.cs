@@ -21,8 +21,7 @@ internal sealed class DoctorTestBench
     public GenerateTestBench Ports { get; } = new();
 
     /// <summary>
-    /// Builds the filter that includes the App project, which the App solution registered by <see cref="AddAppSolution"/>
-    /// contains.
+    /// Builds the filter that includes the App project, which <see cref="AddAppSolution"/> registers.
     /// </summary>
     /// <returns>The App filter.</returns>
     public static FilterSpec AppFilter()

@@ -18,7 +18,8 @@ internal sealed class ProjectFilesExistCheck(IFileSystemProbe fileSystem) : IDoc
     /// Checks every project of every solution that could be read.
     /// </summary>
     /// <param name="context">The loaded context, whose solution lists this check reads.</param>
-    /// <returns>One error per missing project, or one informational finding per solution whose projects all exist.</returns>
+    /// <returns>One error per missing project, or one informational finding per solution whose projects all
+    /// exist.</returns>
     public IReadOnlyList<Finding> Run(DoctorContext context)
     {
         List<Finding> findings = [];
@@ -58,7 +59,8 @@ internal sealed class ProjectFilesExistCheck(IFileSystemProbe fileSystem) : IDoc
         return new Finding(
             Id: FindingId,
             Severity: Severity.Error,
-            Message: $"Project '{project}' is listed in solution '{solutionPath}' but does not exist at '{projectFullPath}'.",
+            Message: $"Project '{project}' is listed in solution '{solutionPath}' but does not exist at "
+                + $"'{projectFullPath}'.",
             Hint: "Remove the project from the solution, or restore its project file.");
     }
 

@@ -14,7 +14,8 @@ public sealed class ExclusionImpactCheckTests
     public void Run_ExclusionBreaksReference_ReportsWarningNamingBothProjects()
     {
         bench.AddAppSolution();
-        FilterSpec filter = FilterSpecBuilder.Named("App").Include("App", withDependencies: true).Exclude("Lib").Build();
+        FilterSpec filter =
+            FilterSpecBuilder.Named("App").Include("App", withDependencies: true).Exclude("Lib").Build();
 
         IReadOnlyList<Finding> findings = new ExclusionImpactCheck().Run(bench.LoadContext(filter));
 

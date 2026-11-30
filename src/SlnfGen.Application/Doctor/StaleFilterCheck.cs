@@ -19,7 +19,7 @@ internal sealed class StaleFilterCheck : IDoctorCheck
     /// Compares the filter file of every filter whose solution could be read with that solution's projects.
     /// </summary>
     /// <param name="context">The loaded context, whose filter files and solutions this check reads.</param>
-    /// <returns>One finding per filter, which is a warning for a stale or unreadable file and information otherwise.</returns>
+    /// <returns>One finding per filter: a warning for a stale or unreadable file, and information otherwise.</returns>
     public IReadOnlyList<Finding> Run(DoctorContext context)
     {
         List<Finding> findings = [];
