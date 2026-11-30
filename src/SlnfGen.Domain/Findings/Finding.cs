@@ -1,0 +1,11 @@
+namespace SlnfGen.Domain.Findings;
+
+/// <summary>
+/// A problem or observation found while reading the configuration, the solution or the project files, reported to
+/// the user with a stable identifier.
+/// </summary>
+/// <param name="Id">A stable identifier that tools and tests can match on.</param>
+/// <param name="Severity">How serious the finding is.</param>
+/// <param name="Message">What was found, in a sentence a person can act on.</param>
+/// <param name="Hint">An optional suggestion for fixing the finding.</param>
+public sealed record Finding(string Id, Severity Severity, string Message, string? Hint = null);
