@@ -11,8 +11,8 @@ namespace SlnfGen.Application.Selection;
 /// </summary>
 internal sealed class SelectionDiagnostics(ProjectGraph graph)
 {
-    private const string UnmatchedRuleId = "SEL001";
-    private const string ExcludedReferenceId = "SEL002";
+    public const string UnmatchedRuleId = "SEL001";
+    public const string ExcludedReferenceId = "SEL002";
     private const string CycleId = "SEL003";
 
     /// <summary>
