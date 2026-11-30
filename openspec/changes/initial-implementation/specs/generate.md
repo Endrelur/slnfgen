@@ -36,7 +36,7 @@ For each filter, in this order:
 - `--dry-run`: no file is created or changed. Output says what would be written.
 - `--diff`: for each filter, compare the new project list with the existing `.slnf` and show added and removed projects, `new file`, or `unchanged`. A changed `solution.path` is also shown. Combined with `--dry-run` it is a pure preview. Without `--dry-run` files are written and the diff is shown.
 - `--check`: implies `--dry-run` and `--diff`. Exit code 1 when any filter differs from disk or is missing. Exit code 0 when everything is up to date.
-- `--parallel [N]`: parse project files with N workers (default when the flag is given without N: processor count). Without the flag, everything runs on one thread. Output is identical either way.
+- `--parallel [N]`: parse project files with N workers. `--parallel` without a number, or with `0`, uses the processor count. A number of 1 or more is used as given. A negative or non-numeric value is a usage error (exit code 2). Without the flag, everything runs on one thread. Output is identical either way.
 - `--format json`: print one JSON document to stdout, with no animation and no colour.
 
 ## Exit codes
@@ -48,3 +48,5 @@ For each filter, in this order:
 - 4: input error (solution unreadable, project parse failure, no match for required item).
 - 5: output error (cannot write).
 - 70: unexpected internal error.
+- 130: cancelled by the user (Ctrl+C), following the shell convention.
+- Usage errors (unknown option, invalid option value, `-v` with `-q`) exit with 2.

@@ -11,4 +11,5 @@
 
 - GIVEN a test console with no terminal capability WHEN `generate` runs THEN no spinner or progress control characters appear in output.
 - GIVEN `--format json` THEN stdout is a single valid JSON document and nothing else.
-- GIVEN an unknown option THEN the exit code is non-zero and the help is shown.
+- GIVEN an unknown option THEN the exit code is 2, and the message names the option and shows the usage line.
+- GIVEN output that is not an interactive terminal (redirected, piped, CI) THEN no line is wrapped, so every path and message stays on one line.
