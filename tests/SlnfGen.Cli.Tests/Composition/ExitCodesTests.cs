@@ -1,0 +1,90 @@
+using Shouldly;
+using SlnfGen.Cli.Composition;
+using SlnfGen.Contracts.Doctor;
+using SlnfGen.Contracts.Filters;
+using SlnfGen.Contracts.Generate;
+using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Findings;
+using SlnfGen.Domain.Results;
+using Xunit;
+
+namespace SlnfGen.Cli.Tests.Composition;
+
+/// <summary>
+/// Checks the mapping from failure categories and report contents to exit codes, against the table in the specification.
+/// </summary>
+public sealed class ExitCodesTests
+{
+    [Theory]
+    [InlineData(ErrorCode.ConfigNotFound, 2)]
+    [InlineData(ErrorCode.ConfigInvalid, 2)]
+    [InlineData(ErrorCode.InvalidArgument, 2)]
+    [InlineData(ErrorCode.SolutionNotFound, 4)]
+    [InlineData(ErrorCode.SolutionUnreadable, 4)]
+    [InlineData(ErrorCode.ProjectUnreadable, 4)]
+    [InlineData(ErrorCode.FilterNotFound, 4)]
+    [InlineData(ErrorCode.FilterUnreadable, 4)]
+    [InlineData(ErrorCode.OutputWriteFailed, 5)]
+    [InlineData(ErrorCode.Unexpected, 70)]
+    public void ForError_MapsEachCategoryToItsExitCode(ErrorCode code, int expectedExitCode)
+    {
+        ExitCodes.ForError(code).ShouldBe(expectedExitCode);
+    }
+
+    [Fact]
+    public void ForGenerateReport_WithAnErrorFinding_ExitsWithInputErrorEvenWhenCheckingDrift()
+    {
+        GenerationReport report = Report(hasDrift: true, Severity.Error);
+
+        ExitCodes.ForGenerateReport(report, checkOnly: true).ShouldBe(ExitCodes.InputError);
+    }
+
+    [Fact]
+    public void ForGenerateReport_WithDriftWhenChecking_ExitsWithDrift()
+    {
+        GenerationReport report = Report(hasDrift: true, Severity.Warning);
+
+        ExitCodes.ForGenerateReport(report, checkOnly: true).ShouldBe(ExitCodes.Drift);
+    }
+
+    [Fact]
+    public void ForGenerateReport_WithDriftWhenWriting_ExitsWithSuccess()
+    {
+        GenerationReport report = Report(hasDrift: true, Severity.Warning);
+
+        ExitCodes.ForGenerateReport(report, checkOnly: false).ShouldBe(ExitCodes.Success);
+    }
+
+    [Fact]
+    public void ForGenerateReport_WithoutDriftOrErrors_ExitsWithSuccess()
+    {
+        GenerationReport report = Report(hasDrift: false, Severity.Info);
+
+        ExitCodes.ForGenerateReport(report, checkOnly: true).ShouldBe(ExitCodes.Success);
+    }
+
+    [Fact]
+    public void ForDoctorReport_WithAnError_ExitsWithDoctorErrors()
+    {
+        var report = new DoctorReport([new Finding("SOL001", Severity.Error, "Missing.", Hint: null)]);
+
+        ExitCodes.ForDoctorReport(report).ShouldBe(ExitCodes.DoctorErrors);
+    }
+
+    [Fact]
+    public void ForDoctorReport_WithWarningsOnly_ExitsWithSuccess()
+    {
+        var report = new DoctorReport([new Finding("CFG002", Severity.Warning, "Matches nothing.", Hint: null)]);
+
+        ExitCodes.ForDoctorReport(report).ShouldBe(ExitCodes.Success);
+    }
+
+    private static GenerationReport Report(bool hasDrift, Severity findingSeverity)
+    {
+        var finding = new Finding("GEN001", findingSeverity, "A finding.", Hint: null);
+        List<FilterOutcome> filters = hasDrift
+            ? [new FilterOutcome("backend", "backend.slnf", 2, new FilterDiff(FilterChangeKind.Changed, [], [], SolutionPathChanged: false), WriteOutcome.Unchanged)]
+            : [];
+        return new GenerationReport(Filters: filters, Findings: [finding], HasDrift: hasDrift);
+    }
+}

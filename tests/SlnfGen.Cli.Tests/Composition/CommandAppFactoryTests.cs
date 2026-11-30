@@ -1,6 +1,5 @@
 using Shouldly;
-using SlnfGen.Cli.Composition;
-using Spectre.Console.Cli.Testing;
+using SlnfGen.Cli.Tests.Support;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.Composition;
@@ -13,10 +12,7 @@ public sealed class CommandAppFactoryTests
     [Fact]
     public void HelpNamesTheApplicationAndExitsWithZero()
     {
-        var tester = new CommandAppTester();
-        tester.Configure(CommandAppFactory.ConfigureApplication);
-
-        CommandAppResult result = tester.Run("--help");
+        CliRunResult result = CliTestHost.WithSubstitutes().Run("--help");
 
         result.ExitCode.ShouldBe(0);
         result.Output.ShouldContain("slnfgen");
@@ -25,10 +21,7 @@ public sealed class CommandAppFactoryTests
     [Fact]
     public void VersionPrintsTheAssemblyVersion()
     {
-        var tester = new CommandAppTester();
-        tester.Configure(CommandAppFactory.ConfigureApplication);
-
-        CommandAppResult result = tester.Run("--version");
+        CliRunResult result = CliTestHost.WithSubstitutes().Run("--version");
 
         result.ExitCode.ShouldBe(0);
         result.Output.ShouldContain("0.1.0");

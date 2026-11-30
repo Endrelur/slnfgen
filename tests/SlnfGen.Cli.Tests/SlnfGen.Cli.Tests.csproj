@@ -6,6 +6,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <PackageReference Include="NSubstitute" />
         <PackageReference Include="Shouldly" />
         <PackageReference Include="Spectre.Console.Cli.Testing" />
         <PackageReference Include="Spectre.Console.Testing" />
