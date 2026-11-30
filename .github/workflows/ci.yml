@@ -1,0 +1,136 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-test:
+    name: Build, test and dotnet/sdk integration (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up the .NET SDK from global.json
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Restore
+        run: dotnet restore src/SlnfGen.slnx
+
+      - name: Build with warnings as errors
+        run: dotnet build src/SlnfGen.slnx -warnaserror -p:ContinuousIntegrationBuild=true --no-restore
+
+      - name: Check formatting
+        run: dotnet format src/SlnfGen.slnx --verify-no-changes --no-restore
+
+      - name: Check central package management
+        run: bash scripts/check-cpm.sh
+
+      - name: Run unit, architecture and CLI tests
+        run: |
+          mkdir -p test-results
+          dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8 \
+            2>&1 | tee test-results/unit.log
+
+      - name: Read the pinned dotnet/sdk commit
+        id: pin
+        run: echo "commit=$(jq -r '.sdk.commit' fixtures.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the dotnet/sdk fixture
+        uses: actions/cache@v6.1.0
+        with:
+          path: .fixtures/sdk
+          key: fixture-sdk-${{ steps.pin.outputs.commit }}
+
+      - name: Fetch the dotnet/sdk fixture
+        run: scripts/fetch-fixtures.sh sdk
+
+      - name: Run the dotnet/sdk integration tests
+        run: |
+          dotnet test src/SlnfGen.slnx -- --filter-trait "Repo=sdk" --ignore-exit-code 8 \
+            2>&1 | tee test-results/integration-sdk.log
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-logs-build-test
+          path: test-results/
+          retention-days: 14
+
+  unit-windows:
+    name: Unit tests (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up the .NET SDK from global.json
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Run unit tests
+        run: dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration" --ignore-exit-code 8
+
+  workflow-lint:
+    name: Lint workflows and scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+
+      - name: Run actionlint on the workflows
+        run: bash scripts/lint-workflows.sh
+
+      - name: Run shellcheck on the scripts
+        run: shellcheck scripts/*.sh
+
+  secrets:
+    name: Scan the pull request commits for secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run gitleaks over the commit range
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
