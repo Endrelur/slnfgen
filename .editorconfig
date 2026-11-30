@@ -63,6 +63,9 @@ csharp_style_implicit_object_creation_when_type_is_apparent = true:warning
 dotnet_sort_system_directives_first = false
 dotnet_separate_import_directive_groups = false
 
+# IDE2000 only reports multiple blank lines when this option is false. The option is marked experimental by Roslyn.
+dotnet_style_allow_multiple_blank_lines_experimental = false
+
 dotnet_style_qualification_for_field = false:warning
 dotnet_style_qualification_for_property = false:warning
 dotnet_style_qualification_for_method = false:warning
@@ -110,6 +113,9 @@ dotnet_diagnostic.IDE0290.severity = warning
 dotnet_diagnostic.IDE2000.severity = error
 dotnet_diagnostic.IDE0161.severity = warning
 dotnet_diagnostic.IDE0065.severity = warning
+
+# DI creates internal implementations, so the analyzer cannot see their instantiation.
+dotnet_diagnostic.CA1812.severity = suggestion
 
 # Analyzers that enforce the readability rules.
 dotnet_diagnostic.MA0003.severity = warning
