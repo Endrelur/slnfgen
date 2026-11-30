@@ -27,7 +27,7 @@ while IFS= read -r -d '' file; do
     if ! report_versioned_references "$file"; then
         violation_count=$((violation_count + 1))
     fi
-done < <(find "$repo_root" \( -name bin -o -name obj -o -name .git \) -prune -o \
+done < <(find "$repo_root" \( -name bin -o -name obj -o -name .git -o -name .fixtures \) -prune -o \
     \( -name '*.csproj' -o -name '*.props' -o -name '*.targets' \) -type f -print0)
 
 if [ "$violation_count" -gt 0 ]; then
