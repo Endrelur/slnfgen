@@ -1,10 +1,30 @@
 <Solution>
-  <Folder Name="/SlnfGen/">
-    <Project Path="SlnfGen.App.Console/SlnfGen.App.Console.csproj" />
+  <Folder Name="/src/">
+    <Project Path="SlnfGen.Domain/SlnfGen.Domain.csproj" />
+    <Project Path="SlnfGen.Contracts/SlnfGen.Contracts.csproj" />
+    <Project Path="SlnfGen.Application/SlnfGen.Application.csproj" />
+    <Project Path="SlnfGen.Infrastructure/SlnfGen.Infrastructure.csproj" />
+    <Project Path="SlnfGen.Cli/SlnfGen.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="../tests/SlnfGen.Domain.Tests/SlnfGen.Domain.Tests.csproj" />
+    <Project Path="../tests/SlnfGen.Application.Tests/SlnfGen.Application.Tests.csproj" />
+    <Project Path="../tests/SlnfGen.Infrastructure.Tests/SlnfGen.Infrastructure.Tests.csproj" />
+    <Project Path="../tests/SlnfGen.Cli.Tests/SlnfGen.Cli.Tests.csproj" />
+    <Project Path="../tests/SlnfGen.ArchitectureTests/SlnfGen.ArchitectureTests.csproj" />
+    <Project Path="../tests/SlnfGen.IntegrationTests/SlnfGen.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="../benchmarks/SlnfGen.Benchmarks/SlnfGen.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Solution/">
+    <File Path="../.editorconfig" />
+    <File Path="../.gitattributes" />
     <File Path="../.gitignore" />
-    <File Path="Directory.Build.Props" />
-    <File Path="Directory.Packages.Props" />
+    <File Path="../BannedSymbols.txt" />
+    <File Path="../CodeMetricsConfig.txt" />
+    <File Path="../Directory.Build.props" />
+    <File Path="../Directory.Packages.props" />
+    <File Path="../global.json" />
   </Folder>
 </Solution>

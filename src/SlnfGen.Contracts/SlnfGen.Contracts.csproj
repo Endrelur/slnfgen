@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <ProjectReference Include="../SlnfGen.Domain/SlnfGen.Domain.csproj" />
+    </ItemGroup>
+
+</Project>

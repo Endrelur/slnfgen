@@ -1,0 +1,12 @@
+<Project>
+
+    <Import Project="$(MSBuildThisFileDirectory)../Directory.Build.props" />
+
+    <PropertyGroup>
+        <!-- xUnit v3 test projects must be executables. -->
+        <OutputType>Exe</OutputType>
+        <!-- xUnit test methods must be public, and test methods are not API, so CS1591 does not apply to them. -->
+        <NoWarn>$(NoWarn);CS1591</NoWarn>
+    </PropertyGroup>
+
+</Project>
