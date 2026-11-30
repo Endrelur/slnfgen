@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+    <ItemGroup>
+        <!-- The tests run the real CLI as a process. The reference builds the CLI with this project; its DLL is found by path, so the CLI is not linked into the test assembly. -->
+        <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" ReferenceOutputAssembly="false" />
+    </ItemGroup>
 
     <ItemGroup>
         <PackageReference Include="Shouldly" />
