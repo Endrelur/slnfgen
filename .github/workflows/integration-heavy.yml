@@ -1,0 +1,103 @@
+name: Integration (heavy)
+
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: The big repository to run the integration tests against
+        type: choice
+        options:
+          - sdk
+          - roslyn
+          - aspnetcore
+          - all
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-heavy-${{ github.ref }}-${{ inputs.repo }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan the repositories to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      repos: ${{ steps.matrix.outputs.repos }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: List the requested repositories from fixtures.json
+        id: matrix
+        env:
+          REQUESTED_REPO: ${{ inputs.repo }}
+        run: |
+          repos="$(jq -c --arg requested "$REQUESTED_REPO" 'if $requested == "all" then keys else [$requested] end' fixtures.json)"
+          echo "repos=$repos" >> "$GITHUB_OUTPUT"
+
+  integration:
+    name: Integration tests for ${{ matrix.repo }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: ${{ fromJSON(needs.plan.outputs.repos) }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the .NET SDK from global.json
+        uses: actions/setup-dotnet@v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Read the pinned commit
+        id: pin
+        env:
+          REPO: ${{ matrix.repo }}
+        run: echo "commit=$(jq -r --arg repo "$REPO" '.[$repo].commit' fixtures.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the fixture checkout by its pinned commit
+        uses: actions/cache@v6.1.0
+        with:
+          path: .fixtures/${{ matrix.repo }}
+          key: fixture-${{ matrix.repo }}-${{ steps.pin.outputs.commit }}
+
+      - name: Fetch the fixture
+        env:
+          REPO: ${{ matrix.repo }}
+        run: scripts/fetch-fixtures.sh "$REPO"
+
+      - name: Run the integration tests for the repository
+        env:
+          REPO: ${{ matrix.repo }}
+        run: |
+          mkdir -p test-results
+          dotnet test src/SlnfGen.slnx -- --filter-trait "Repo=$REPO" --ignore-exit-code 8 \
+            2>&1 | tee "test-results/integration-$REPO.log"
+
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-logs-integration-${{ matrix.repo }}
+          path: test-results/
+          retention-days: 30
