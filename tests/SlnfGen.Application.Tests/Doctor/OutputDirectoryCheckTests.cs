@@ -1,0 +1,51 @@
+using NSubstitute;
+using SlnfGen.Application.Doctor;
+using SlnfGen.Application.Tests.Support;
+using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Findings;
+using Xunit;
+
+namespace SlnfGen.Application.Tests.Doctor;
+
+public sealed class OutputDirectoryCheckTests
+{
+    private const string FiltersDirectory = "/repo/config/filters";
+
+    private readonly DoctorTestBench bench = new();
+
+    [Fact]
+    public void Run_WritableDirectory_ReportsInfoOncePerDirectory()
+    {
+        bench.AddAppSolution();
+        FilterSpec app = DoctorTestBench.AppFilter();
+        FilterSpec lib = FilterSpecBuilder.Named("Lib").Include("Lib").Build();
+
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(bench.LoadContext(app, lib));
+
+        findings.ShouldBeFinding("DOC042", Severity.Info, TestConfig.ConfigDirectory);
+    }
+
+    [Fact]
+    public void Run_DirectoryNotWritable_ReportsErrorNamingDirectory()
+    {
+        bench.AddAppSolution();
+        bench.Probes.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: false);
+
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(bench.LoadAppContext());
+
+        findings.ShouldBeFinding("DOC042", Severity.Error, TestConfig.ConfigDirectory);
+    }
+
+    [Fact]
+    public void Run_DirectoryMissing_JudgesItsNearestExistingParent()
+    {
+        bench.AddAppSolution();
+        bench.Probes.FileSystem.DirectoryExists(FiltersDirectory).Returns(returnThis: false);
+        bench.Probes.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: false);
+        FilterSpec filter = FilterSpecBuilder.Named("App").Include("App").WritingTo(directory: "filters").Build();
+
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.Probes.FileSystem).Run(bench.LoadContext(filter));
+
+        findings.ShouldBeFinding("DOC042", Severity.Error, FiltersDirectory);
+    }
+}
