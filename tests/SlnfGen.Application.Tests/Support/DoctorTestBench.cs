@@ -69,7 +69,7 @@ internal sealed class DoctorTestBench
     /// <returns>The loaded context.</returns>
     public DoctorContext LoadConfiguredContext()
     {
-        return DoctorContextLoading.Load(Ports, CancellationToken.None);
+        return DoctorWiring.LoadContext(Ports, CancellationToken.None);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ internal sealed class DoctorTestBench
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        return DoctorContextLoading.Load(Ports, cancellation.Token);
+        return DoctorWiring.LoadContext(Ports, cancellation.Token);
     }
 
     /// <summary>
