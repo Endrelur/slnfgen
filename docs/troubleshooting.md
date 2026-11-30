@@ -1,0 +1,104 @@
+# Troubleshooting
+
+Start with the doctor. It checks the config, the solution, the graph and each filter, and it says what to fix.
+
+```text
+slnfgen doctor
+```
+
+Each line starts with `OK`, `WARN` or `ERROR`, then a finding id. The hint line under a finding says what to do.
+
+## Finding ids
+
+Ids are stable. Scripts can match on them, for example in `--format json`.
+
+### Environment and config (DOC001, DOC010)
+
+| Id | Severity | Means | Usual cause | Fix |
+|---|---|---|---|---|
+| DOC001 | info | Runtime, SDK and terminal facts. | None. | None. |
+| DOC001 | warning | The `dotnet` SDK was not found. | The SDK is not installed or not on `PATH`. | slnfgen runs without the SDK. Install the SDK to build the filters. |
+| DOC010 | info | The config loads. It says how many filters it has. | None. | None. |
+| DOC010 | error | The config could not be loaded. The message gives the reason. | Missing file, bad JSON, unknown property, or a rule that failed. | Fix the setting named in the message. `slnfgen schema` shows the format. |
+
+### Solution and projects (DOC020, DOC021)
+
+| Id | Severity | Means | Usual cause | Fix |
+|---|---|---|---|---|
+| DOC020 | info | The solution loads. It says how many projects it lists. | None. | None. |
+| DOC020 | error | The solution could not be read. | Wrong `solution` path, or a file that is not a valid `.sln` or `.slnx`. | Fix the `solution` path. Relative paths start from the config folder. |
+| DOC021 | info | Every project listed in the solution exists on disk. | None. | None. |
+| DOC021 | error | A project is listed in the solution but its file is missing. | The project was deleted or moved and the solution was not updated. | Remove the project from the solution, or restore the file. |
+
+### Graph (DOC030, GEN001 to GEN003, SEL003)
+
+| Id | Severity | Means | Usual cause | Fix |
+|---|---|---|---|---|
+| DOC030 | info | The dependency graph is complete, acyclic, and every project name is unique. | None. | None. |
+| DOC030 | warning | A reference cycle, such as A references B and B references A. | Two projects reference each other. | Remove one reference from the cycle. |
+| DOC030 | warning | Two projects share a file name. | Projects in different folders have the same name. | Rename one, or match it by path in the config. |
+| GEN001 | warning | A project references a project that is not in the solution. | The referenced project was left out of the solution. | Add it to the solution, or accept the warning. |
+| GEN002 | warning | A reference was skipped because slnfgen cannot evaluate it. The message gives the reason. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. | Use a literal path. For a property, add its value to `properties`. |
+| GEN003 | error | A project file could not be read, for example because its XML is broken. | Broken project file. | Fix the project file. Its references are unknown until then. |
+| SEL003 | warning | Reported by `generate`. Projects in the filter reference each other in a cycle. | Same as DOC030. | Same as DOC030. |
+
+### Filters (DOC040 to DOC043, SEL001, SEL002, GEN004)
+
+| Id | Severity | Means | Usual cause | Fix |
+|---|---|---|---|---|
+| SEL001 | warning | Reported by `generate`. A pattern matches no project. | Misspelt name, wrong path, or a test pattern when no test project exists. | Names match file names without the extension. Paths use forward slashes and are relative to the solution. |
+| SEL001 | error | Reported by `doctor`, same meaning. The exit code is 3. | Same as above. | Same as above. |
+| DOC040 | info | Every pattern of the filter matches a project. | None. | None. |
+| DOC040 | error | A filter's rules could not be applied. The message gives the reason. | A rule is invalid. | Fix the include and exclude rules of the filter. |
+| SEL002 | warning | A selected project references a project that the filter excludes. The filter may not build. | An `exclude` removes a project that another listed project needs. | Exclude the referencing project too, or stop excluding the referenced one. |
+| DOC041 | info | The exclusions of the filter break no reference. | None. | None. |
+| DOC042 | info | The output folder can be written to. | None. | None. |
+| DOC042 | error | The output folder cannot be written to. | No permission, or a file in the way. | Choose another `output.directory`, or fix the permissions. |
+| DOC043 | info | The `.slnf` does not exist yet, or it lists only projects of the solution. | None. | Run `generate` to create the file. |
+| DOC043 | warning | The `.slnf` lists a project that is no longer in the solution. | The project was removed from the solution. | Run `generate` to rewrite the file. |
+| DOC043 | warning | The `.slnf` file cannot be read. | Not valid JSON, or not the shape of a solution filter. | Running `generate` replaces the file. Keep a copy first if it matters. |
+| GEN004 | warning | Reported by `generate`. The `.slnf` cannot be read and is treated as missing. | Same as DOC043. | Same as DOC043. |
+
+Note the ids you will see in practice. `doctor` reports a broken exclusion as `SEL002`, not as `DOC041`. `DOC041` is only the "no problem" line.
+
+## Common errors
+
+Each error message names the problem. The exit code tells a script which kind of problem it was.
+
+| Message (shortened) | Exit code | Fix |
+|---|---|---|
+| `Config file '...' does not exist. Create it with 'slnfgen init'...` | 2 | Run `slnfgen init`, or pass the right path. |
+| `The JSON property 'x' could not be mapped to any .NET member` | 2 | Remove or rename the property. The schema lists the valid names. |
+| `Filter 'x' has output.fileName 'a/b.slnf' with a path separator` | 2 | Put the folder in `output.directory`. |
+| `Filter 'x' has output.fileName 'a.txt' that does not end in .slnf` | 2 | Name the file with a `.slnf` ending. |
+| `Two filters are named 'x'` | 2 | Give each filter a unique name. Names are compared without case. |
+| `The top-level 'solution' is missing or blank...` | 2 | Set `solution`, or give every filter its own. |
+| `The 'filters' list must contain at least one filter.` | 2 | Add a filter. |
+| `Config file '...' does not match the expected format: ...` (bad JSON) | 2 | Fix the syntax. The message gives the line in some cases. |
+| `Solution file '...' does not exist.` | 4 | Fix the `solution` path. It is relative to the config folder. |
+| `No .sln or .slnx file was found in '...'` (from `init`) | 4 | Pass `--solution`. |
+| `Found 2 solution files in '...'` (from `init`) | 2 | Pass `--solution` to choose one. |
+| `Filter file '...' could not be accessed: Access to the path ... is denied.` | 5 | Fix the folder permissions, or choose another `output.directory`. |
+| `--parallel expects a whole number, for example --parallel 4` | 2 | Use a whole number, `0`, or no number. |
+| `Unknown option 'x'.` | 2 | Check the spelling. `slnfgen <command> --help` lists the options. |
+| `Unexpected internal error: ...` | 70 | Run again with `-v` and report the message and the command. |
+
+## Exit codes at a glance
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. Warnings do not change this. |
+| 1 | `generate --check` found drift. |
+| 2 | Config error or a bad option. |
+| 3 | `doctor` found an error. |
+| 4 | An input could not be read, or `generate` found an error. |
+| 5 | A file could not be written. |
+| 70 | Unexpected internal error. |
+| 130 | Cancelled with Ctrl+C. |
+
+The full description is in [commands](commands.md#exit-codes).
+
+## Problems that are not from slnfgen
+
+- **Visual Studio does not show the filter.** Check that the `.slnf` is a valid JSON file (`dotnet sln <file>.slnf list` lists its projects). Visual Studio support for a `.slnf` that points at a `.slnx` is not verified. See [known limits](../README.md#known-limits).
+- **A build fails after the filter is generated.** A filter is a list of projects to load. It does not build them. Run `doctor` first. A `SEL002` warning means the filter removes a project that another listed project needs.
