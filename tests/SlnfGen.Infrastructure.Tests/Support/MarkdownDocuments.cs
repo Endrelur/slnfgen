@@ -1,3 +1,4 @@
+using SlnfGen.TestSupport;
 namespace SlnfGen.Infrastructure.Tests.Support;
 
 /// <summary>

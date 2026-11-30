@@ -6,7 +6,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Compile Include="../SlnfGen.Infrastructure.Tests/Support/RepositoryFiles.cs" Link="Support/RepositoryFiles.cs" />
+        <Compile Include="../Shared/RepositoryFiles.cs" Link="Support/RepositoryFiles.cs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -1,4 +1,4 @@
-using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.RegularExpressions;
 
 namespace SlnfGen.Cli.Tests.Support;

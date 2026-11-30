@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Documentation;

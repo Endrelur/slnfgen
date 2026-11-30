@@ -1,0 +1,136 @@
+{
+  "sdk": {
+    "url": "https://github.com/dotnet/sdk",
+    "commit": "52d793a9acaa36814dc55f9c071d3da4f1abe23c",
+    "solution": "sdk.slnx",
+    "properties": {},
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 206,
+          "no-tests": 118,
+          "one-with-deps": 16,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 9,
+          "GEN002": 318,
+          "GEN003": 0,
+          "SEL001": 0,
+          "SEL002": 0,
+          "SEL003": 0
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 206,
+        "noTests": 118,
+        "withDependencies": 16,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 9,
+        "excludedReferencesFromKept": 0,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 1,
+        "importReferences": 185,
+        "conditionedReferences": 5,
+        "wildcardReferences": 2,
+        "transformReferences": 0,
+        "undefinedPropertyReferences": 126,
+        "updateOrRemoveReferences": 0,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      }
+    },
+    "centralProject": "dotnet"
+  },
+  "roslyn": {
+    "url": "https://github.com/dotnet/roslyn",
+    "commit": "e164690274becbc5c503382ad1897efc21012bf2",
+    "solution": "Roslyn.slnx",
+    "properties": {},
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 399,
+          "no-tests": 236,
+          "one-with-deps": 28,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 0,
+          "GEN002": 527,
+          "GEN003": 0,
+          "SEL001": 0,
+          "SEL002": 12,
+          "SEL003": 0
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 399,
+        "noTests": 236,
+        "withDependencies": 28,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 0,
+        "excludedReferencesFromKept": 12,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 0,
+        "importReferences": 494,
+        "conditionedReferences": 4,
+        "wildcardReferences": 0,
+        "transformReferences": 0,
+        "undefinedPropertyReferences": 4,
+        "updateOrRemoveReferences": 25,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      }
+    },
+    "centralProject": "Microsoft.CodeAnalysis.LanguageServer"
+  },
+  "aspnetcore": {
+    "url": "https://github.com/dotnet/aspnetcore",
+    "commit": "1882df3d4c3d632e12b07a1306ae21c6bf5f6bf8",
+    "solution": "AspNetCore.slnx",
+    "properties": {
+      "RepoRoot": "."
+    },
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 608,
+          "no-tests": 325,
+          "one-with-deps": 1,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 6960,
+          "GEN002": 129,
+          "GEN003": 0,
+          "SEL001": 0,
+          "SEL002": 0,
+          "SEL003": 0
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 608,
+        "noTests": 325,
+        "withDependencies": 41,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 19,
+        "excludedReferencesFromKept": 11,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 0,
+        "importReferences": 107,
+        "conditionedReferences": 2,
+        "wildcardReferences": 2,
+        "transformReferences": 4,
+        "undefinedPropertyReferences": 12,
+        "updateOrRemoveReferences": 2,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      }
+    },
+    "centralProject": "Microsoft.AspNetCore"
+  }
+}
