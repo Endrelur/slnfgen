@@ -115,6 +115,12 @@ dotnet_diagnostic.IDE2000.severity = error
 dotnet_diagnostic.IDE0161.severity = warning
 dotnet_diagnostic.IDE0065.severity = warning
 
+# Error is the spec-mandated type name. This is a C#-only tool, so the VB keyword clash does not apply.
+dotnet_diagnostic.CA1716.severity = none
+
+# Nullable reference types already enforce non-null at compile time, so runtime null guards are not added.
+dotnet_diagnostic.CA1062.severity = none
+
 # DI creates internal implementations, so the analyzer cannot see their instantiation.
 dotnet_diagnostic.CA1812.severity = suggestion
 
