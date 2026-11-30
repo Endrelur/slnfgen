@@ -3,6 +3,7 @@ using Shouldly;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
+using SlnfGen.Contracts.Init;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.DependencyInjection;
@@ -18,6 +19,7 @@ public sealed class ApplicationServiceResolutionTests
         provider.GetRequiredService<IFilterDiffer>().ShouldNotBeNull();
         provider.GetRequiredService<IGenerateFiltersUseCase>().ShouldNotBeNull();
         provider.GetRequiredService<IDoctorUseCase>().ShouldNotBeNull();
+        provider.GetRequiredService<IInitConfigUseCase>().ShouldNotBeNull();
         provider.GetRequiredService<IEnumerable<IDoctorCheck>>().Count().ShouldBe(9);
     }
 }
