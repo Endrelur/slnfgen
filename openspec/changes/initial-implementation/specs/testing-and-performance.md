@@ -3,7 +3,7 @@
 ## Test projects
 
 - `SlnfGen.Domain.Tests`, `SlnfGen.Application.Tests`, `SlnfGen.Infrastructure.Tests`, `SlnfGen.Cli.Tests`, `SlnfGen.ArchitectureTests`, `SlnfGen.IntegrationTests`, plus `SlnfGen.Benchmarks` (BenchmarkDotNet, not part of the PR gate).
-- xunit.v3 with Shouldly (BSD-3-Clause). Application tests use in-memory fakes for ports, not mocking frameworks.
+- xunit.v3 with Shouldly (BSD-3-Clause). Application tests use NSubstitute 6.2.0 (BSD-3-Clause) to substitute ports. Where state matters more than interactions (for example a progress recorder), a small hand-written fake is allowed.
 - Cli tests use `CommandAppTester` and `TestConsole` from the Spectre testing packages.
 - TDD: each task writes a failing test first. The PR history shows test commits before or with implementation.
 

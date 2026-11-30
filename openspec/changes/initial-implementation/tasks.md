@@ -16,7 +16,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Check: `dotnet test` on `SlnfGen.Domain.Tests`.
 - Done: closure, cycle, duplicate-name and Result invariants are covered by tests.
 
-## T3: Application use cases with fakes
+## T3: Application use cases with NSubstitute
 - Ports, `SelectionResolver`, `FilterDiffer`, `GenerateFiltersUseCase`, `DoctorUseCase` with all checks in `specs/doctor.md`, `InitConfigUseCase`.
 - Check: `dotnet test` on `SlnfGen.Application.Tests`. Every scenario in `specs/generate.md` and `specs/doctor.md` has a test.
 - Done: `BannedApiAnalyzers` active in Domain and Application.
