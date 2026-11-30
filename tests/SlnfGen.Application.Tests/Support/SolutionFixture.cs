@@ -54,11 +54,17 @@ internal sealed class SolutionFixture(string fullPath)
     /// <param name="path">The project path, relative to the solution folder.</param>
     /// <param name="include">The reference text as written in the project file.</param>
     /// <param name="reason">Why the reference cannot be resolved.</param>
+    /// <param name="kind">The kind of reference, which decides the severity of its finding.</param>
     /// <returns>This fixture, for chaining.</returns>
-    public SolutionFixture WithUnresolvedReference(string path, string include, string reason)
+    public SolutionFixture WithUnresolvedReference(
+        string path,
+        string include,
+        string reason,
+        UnresolvedReferenceKind kind)
     {
         var project = ProjectPath.From(path);
-        IReadOnlyList<UnresolvedReference> unresolved = [new UnresolvedReference(Include: include, Reason: reason)];
+        IReadOnlyList<UnresolvedReference> unresolved =
+            [new UnresolvedReference(Include: include, Reason: reason, Kind: kind)];
         var projectReferences = new ProjectReferences(Project: project, Resolved: [], Unresolved: unresolved);
         return AddProject(project, Result.Success(projectReferences));
     }

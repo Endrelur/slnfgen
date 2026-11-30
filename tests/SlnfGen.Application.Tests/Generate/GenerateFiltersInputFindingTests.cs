@@ -2,6 +2,7 @@ using Shouldly;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Domain.Findings;
+using SlnfGen.Domain.Projects;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Generate;
@@ -30,7 +31,8 @@ public sealed class GenerateFiltersInputFindingTests
         bench.Solutions.Add(new SolutionFixture(GenerateScenario.SolutionPath).WithUnresolvedReference(
             path: GenerateScenario.AppPath,
             include: "$(Missing)/Lib.csproj",
-            reason: "Property Missing is not defined."));
+            reason: "Property Missing is not defined.",
+            kind: UnresolvedReferenceKind.UndefinedProperty));
         GenerateScenario.UseAppFilterOnly(bench, withDependencies: false);
 
         GenerationReport report = GenerateRuns.Execute(bench);

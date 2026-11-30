@@ -5,7 +5,7 @@ namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
 /// Turns the text of one reference into a path relative to the solution folder. Text that cannot be known without
-/// MSBuild evaluation, such as item transforms and wildcards, is refused with the reason the user will see.
+/// MSBuild evaluation, such as item transforms and wildcards, is skipped with the kind and reason the user will see.
 /// </summary>
 internal sealed class ReferenceResolver(
     ProjectPath projectDirectory,
@@ -20,26 +20,33 @@ internal sealed class ReferenceResolver(
     /// Resolves the Include text of one reference.
     /// </summary>
     /// <param name="include">The Include value exactly as written in the project file.</param>
-    /// <returns>The target relative to the solution folder, or a failure whose message is the reason it is unresolved.</returns>
-    public Result<ProjectPath> Resolve(string include)
+    /// <returns>The target relative to the solution folder, or the skipped reference with its kind and reason.</returns>
+    public ReferenceResolution Resolve(string include)
     {
         if (string.IsNullOrWhiteSpace(include))
         {
-            return Unresolved("Include is empty");
+            return SkipAs(include, UnresolvedReferenceKind.MissingInclude, "Include is empty");
         }
 
         if (include.Contains("@(", StringComparison.Ordinal))
         {
-            return Unresolved("item transforms are not evaluated");
+            return SkipAs(include, UnresolvedReferenceKind.ItemTransform, "item transforms are not evaluated");
         }
 
         if (include.IndexOfAny(WildcardCharacters) >= 0)
         {
-            return Unresolved("wildcards are not expanded");
+            return SkipAs(include, UnresolvedReferenceKind.Wildcard, "wildcards are not expanded");
         }
 
-        return expander.Expand(include).Map(expanded =>
-            ProjectPath.Relative(solutionDirectory, AbsoluteTargetOf(expanded, projectDirectory)));
+        Result<string> expansion = expander.Expand(include);
+        if (!expansion.TryGetValue(out string? expanded))
+        {
+            expansion.TryGetError(out Error expansionError);
+            return SkipAs(include, UnresolvedReferenceKind.UndefinedProperty, expansionError.Message);
+        }
+
+        ProjectPath absoluteTarget = AbsoluteTargetOf(expanded, projectDirectory);
+        return ReferenceResolution.Resolved(ProjectPath.Relative(solutionDirectory, absoluteTarget));
     }
 
     private static ProjectPath AbsoluteTargetOf(string expanded, ProjectPath projectDirectory)
@@ -52,8 +59,9 @@ internal sealed class ReferenceResolver(
         return projectDirectory.Combine(expanded);
     }
 
-    private static Result<ProjectPath> Unresolved(string reason)
+    private static ReferenceResolution SkipAs(string include, UnresolvedReferenceKind kind, string reason)
     {
-        return Result.Failure<ProjectPath>(new Error(ErrorCode.ProjectUnreadable, reason));
+        var reference = new UnresolvedReference(Include: include, Reason: reason, Kind: kind);
+        return ReferenceResolution.Skip(reference);
     }
 }

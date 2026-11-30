@@ -25,7 +25,8 @@ internal static class GenerationFindings
     }
 
     /// <summary>
-    /// Creates the warning for a reference that the project reader could not turn into a project path.
+    /// Creates the finding for a reference that the project reader could not turn into a project path. An imported file
+    /// is information, because its contents are not read; every other kind is a warning.
     /// </summary>
     /// <param name="project">The project file that holds the reference.</param>
     /// <param name="reference">The reference and the reason it was skipped.</param>
@@ -34,9 +35,30 @@ internal static class GenerationFindings
     {
         return new Finding(
             Id: "GEN002",
-            Severity: Severity.Warning,
+            Severity: SeverityOf(reference.Kind),
             Message: $"Reference '{reference.Include}' in '{project}' is not resolved: {reference.Reason}",
-            Hint: "Generation skipped this reference, so a filter may lack a dependency. Use a literal path.");
+            Hint: HintOf(reference.Kind));
+    }
+
+    private static Severity SeverityOf(UnresolvedReferenceKind kind)
+    {
+        if (kind == UnresolvedReferenceKind.Import)
+        {
+            return Severity.Info;
+        }
+
+        return Severity.Warning;
+    }
+
+    private static string HintOf(UnresolvedReferenceKind kind)
+    {
+        if (kind == UnresolvedReferenceKind.Import)
+        {
+            return "slnfgen does not read imported files, so a project reference declared there is not in the graph. "
+                + "Reference the project directly if a filter needs it.";
+        }
+
+        return "Generation skipped this reference, so a filter may lack a dependency. Use a literal path.";
     }
 
     /// <summary>

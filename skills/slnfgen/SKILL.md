@@ -95,7 +95,7 @@ Each finding has an id, a severity and a hint. The lines look like `WARN  SEL002
 | SEL002 | warning | A selected project references a project that the filter excludes. The filter may not build. | Exclude the referencing project too, or stop excluding the referenced one. |
 | SEL003 | warning | Projects in the filter reference each other in a cycle. | Remove one reference from the cycle. |
 | GEN001 | warning | A project references a project that is not in the solution. | Add it to the solution, or accept the warning. |
-| GEN002 | warning | A reference was skipped, for example an undefined `$(Name)`, a glob, a `Condition`, an `Update`, or an `Import`. | Use a literal path. For a property, add it to `properties`. |
+| GEN002 | warning (info for an `Import`) | A reference was skipped, for example an undefined `$(Name)`, a glob, a `Condition`, an `Update`, or an `Import`. | Use a literal path. For a property, add it to `properties`. An `Import` is information only, shown with `-v`. |
 | GEN003 | error | A project file cannot be read. Exit code 4. | Fix the XML of that project file. |
 | GEN004 | warning | A `.slnf` cannot be read and is treated as missing. | Running `generate` replaces it. Keep a copy first if it matters. |
 | DOC010 | error | The config cannot be loaded. | Fix the named setting. |

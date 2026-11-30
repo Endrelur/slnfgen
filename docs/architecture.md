@@ -80,7 +80,7 @@ The default reader parses the project file as XML. It does not run MSBuild.
 
 - The design research measured direct XML parsing at roughly 50 to 100 times faster than in-process MSBuild evaluation on the three large repositories it studied. Those numbers come from the research notes, not from this repository.
 - In the same research, in-process evaluation failed for all 594 aspnetcore projects unless a bootstrap build ran first.
-- The cost: references that come from imports, conditions, wildcards or `Update` items are not resolved. The tool reports each one with a `GEN002` warning, so none is lost silently.
+- The cost: references that come from imports, conditions, wildcards or `Update` items are not resolved. The tool reports each one with a `GEN002` finding, so none is lost silently. Every kind is a warning, except an import, which is information because the imported file is not read.
 
 A full evaluation mode (`--evaluate`) is a later change. It is not built.
 

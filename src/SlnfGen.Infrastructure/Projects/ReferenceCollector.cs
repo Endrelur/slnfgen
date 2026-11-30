@@ -28,11 +28,10 @@ internal sealed class ReferenceCollector
     /// <summary>
     /// Records a reference that could not be turned into an edge.
     /// </summary>
-    /// <param name="include">The reference text as written in the project file.</param>
-    /// <param name="reason">Why the reference was not resolved.</param>
-    public void AddUnresolved(string include, string reason)
+    /// <param name="reference">The reference, with its kind and the reason it was skipped.</param>
+    public void AddUnresolved(UnresolvedReference reference)
     {
-        unresolved.Add(new UnresolvedReference(Include: include, Reason: reason));
+        unresolved.Add(reference);
     }
 
     /// <summary>

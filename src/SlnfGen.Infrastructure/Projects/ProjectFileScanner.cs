@@ -1,6 +1,5 @@
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
-using SlnfGen.Domain.Results;
 using System.Xml;
 
 namespace SlnfGen.Infrastructure.Projects;
@@ -61,18 +60,22 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
 
         if (reader.GetAttribute("Condition") is not null)
         {
-            collector.AddUnresolved(include, ConditionReason);
+            var conditioned = new UnresolvedReference(
+                Include: include,
+                Reason: ConditionReason,
+                Kind: UnresolvedReferenceKind.Condition);
+            collector.AddUnresolved(conditioned);
         }
 
-        Result<ProjectPath> resolution = resolver.Resolve(include);
-        if (resolution.TryGetValue(out ProjectPath target))
+        ReferenceResolution resolution = resolver.Resolve(include);
+        if (resolution.Target is ProjectPath target)
         {
             collector.AddResolved(target);
-            return;
         }
-
-        resolution.TryGetError(out Error error);
-        collector.AddUnresolved(include, error.Message);
+        else if (resolution.Skipped is UnresolvedReference skipped)
+        {
+            collector.AddUnresolved(skipped);
+        }
     }
 
     private static void ReadItemWithoutInclude(XmlReader reader, ReferenceCollector collector)
@@ -81,12 +84,20 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
         string? remove = reader.GetAttribute("Remove");
         if (update is null && remove is null)
         {
-            collector.AddUnresolved(string.Empty, MissingIncludeReason);
+            var missing = new UnresolvedReference(
+                Include: string.Empty,
+                Reason: MissingIncludeReason,
+                Kind: UnresolvedReferenceKind.MissingInclude);
+            collector.AddUnresolved(missing);
             return;
         }
 
         string itemText = update ?? remove ?? string.Empty;
-        collector.AddUnresolved(itemText, UpdateOrRemoveReason);
+        var updateOrRemove = new UnresolvedReference(
+            Include: itemText,
+            Reason: UpdateOrRemoveReason,
+            Kind: UnresolvedReferenceKind.UpdateOrRemove);
+        collector.AddUnresolved(updateOrRemove);
     }
 
     private static void ReadImport(XmlReader reader, ReferenceCollector collector)
@@ -94,7 +105,11 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
         string? importedProject = reader.GetAttribute("Project");
         if (importedProject is not null)
         {
-            collector.AddUnresolved(importedProject, ImportedFileReason);
+            var imported = new UnresolvedReference(
+                Include: importedProject,
+                Reason: ImportedFileReason,
+                Kind: UnresolvedReferenceKind.Import);
+            collector.AddUnresolved(imported);
         }
     }
 }

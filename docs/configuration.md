@@ -164,5 +164,5 @@ A value of the wrong type gets the same kind of message, with its path. A syntax
 
 ## Known limits
 
-- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` warning. See [architecture](architecture.md).
+- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` finding: a warning for a condition, a wildcard, an item transform or an `Update` or `Remove` item, and information for an import, which shows with `-v`. See [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

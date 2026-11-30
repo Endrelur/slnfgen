@@ -30,7 +30,8 @@ public sealed class SolutionGraphFindingsTests
         bench.Solutions.Add(new SolutionFixture(SolutionPath).WithUnresolvedReference(
             path: AppPath,
             include: "$(Missing)/Lib.csproj",
-            reason: "Property Missing is not defined."));
+            reason: "Property Missing is not defined.",
+            kind: UnresolvedReferenceKind.UndefinedProperty));
 
         Load().Findings.ShouldBeFinding(
             "GEN002",
