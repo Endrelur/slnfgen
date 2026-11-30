@@ -139,6 +139,7 @@ The word after the filter name is `unchanged`, `changed` or `new file`.
 ```
 
 - `change` is `new`, `changed` or `unchanged`.
+- `hasDrift` is true when a filter differed from disk before this run, even when the run then wrote the file.
 - `written` is `written`, `unchanged`, or `null` when nothing was written (for example with `--check`).
 - `findings` is a list of `{ "id", "severity", "message", "hint" }`. `severity` is `info`, `warning` or `error`.
 

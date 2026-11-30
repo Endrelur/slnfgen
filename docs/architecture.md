@@ -72,7 +72,7 @@ The graph has three parts:
 - **Edges.** A flat array of offsets and a flat array of targets. The dependencies of project `i` are the slice between `offsets[i]` and `offsets[i+1]`. This keeps memory small and avoids an object per project.
 - **Closure.** The set of a project and everything it reaches. It walks the edges with a pending list rented from a pool, and it adds each project once, so cycles end.
 
-Cycles are found separately with a depth-first search. A cycle is a finding, not an error that stops the run.
+Cycles are found with an iterative version of Tarjan's strongly connected components algorithm. A cycle is a finding, not an error that stops the run.
 
 ## Why read XML and not evaluate MSBuild
 

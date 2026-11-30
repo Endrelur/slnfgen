@@ -26,7 +26,7 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 | Id | Severity | Means | Usual cause | Fix |
 |---|---|---|---|---|
 | DOC020 | info | The solution loads. It says how many projects it lists. | None. | None. |
-| DOC020 | error | The solution could not be read. | Wrong `solution` path, or a file that is not a valid `.sln` or `.slnx`. | Fix the `solution` path. Relative paths start from the config folder. |
+| DOC020 | error | The solution could not be read. | Wrong `solution` path, a file that is not a valid `.sln` or `.slnx`, or two projects with the same name in one solution folder (`Project name 'Util' already exists`). | Fix the `solution` path. Relative paths start from the config folder. Rename one of the projects. |
 | DOC021 | info | Every project listed in the solution exists on disk. | None. | None. |
 | DOC021 | error | A project is listed in the solution but its file is missing. | The project was deleted or moved and the solution was not updated. | Remove the project from the solution, or restore the file. |
 
@@ -36,7 +36,7 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 |---|---|---|---|---|
 | DOC030 | info | The dependency graph is complete, acyclic, and every project name is unique. | None. | None. |
 | DOC030 | warning | A reference cycle, such as A references B and B references A. | Two projects reference each other. | Remove one reference from the cycle. |
-| DOC030 | warning | Two projects share a file name. | Projects in different folders have the same name. | Rename one, or match it by path in the config. |
+| DOC030 | warning | Two projects share a file name. | Projects in different solution folders have the same name. In one solution folder the `.slnx` reader rejects the solution instead (DOC020). | Rename one, or match it by path in the config. |
 | GEN001 | warning | A project references a project that is not in the solution. | The referenced project was left out of the solution. | Add it to the solution, or accept the warning. |
 | GEN002 | warning | A reference was skipped because slnfgen cannot evaluate it. The message gives the reason. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. | Use a literal path. For a property, add its value to `properties`. |
 | GEN003 | error | A project file could not be read, for example because its XML is broken. | Broken project file. | Fix the project file. Its references are unknown until then. |

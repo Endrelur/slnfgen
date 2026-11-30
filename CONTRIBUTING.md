@@ -211,7 +211,7 @@ Run it, review the diff, and commit the schema with the change.
 - Add a package by adding a `PackageVersion` line there, then a `PackageReference` without `Version` in the project file that needs it.
 - `scripts/check-cpm.sh` fails when any `.csproj`, `.props` or `.targets` file sets a version on a `PackageReference`. It names the file and line.
 - Keep `Directory.Build.props` and `Directory.Packages.props` in lowercase on Linux. MSBuild does not find `.Props`.
-- NuGet audit is on. A package with a known vulnerability fails the build.
+- NuGet audit is on (`NuGetAudit` and `NuGetAuditMode=all`). Its findings are build warnings, and `TreatWarningsAsErrors` turns them into errors. This is set in the props files and was not exercised with a vulnerable package here.
 
 Check it:
 
