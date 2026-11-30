@@ -97,12 +97,23 @@ public sealed class GenerateOptionTests
     }
 
     [Fact]
-    public void Generate_WithParallelFlagAndNoNumber_UsesTheProcessorCount()
+    public void Generate_WithBareParallel_UsesTheProcessorCount()
     {
         var host = CliTestHost.WithSubstitutes();
         host.Environment.ProcessorCount = 12;
 
         host.Run("generate", "--parallel");
+
+        host.UseCases.Generate.ReceivedRequest().Parallelism.ShouldBe(12);
+    }
+
+    [Fact]
+    public void Generate_WithParallelZero_UsesTheProcessorCount()
+    {
+        var host = CliTestHost.WithSubstitutes();
+        host.Environment.ProcessorCount = 12;
+
+        host.Run("generate", "--parallel", "0");
 
         host.UseCases.Generate.ReceivedRequest().Parallelism.ShouldBe(12);
     }
@@ -118,13 +129,36 @@ public sealed class GenerateOptionTests
     }
 
     [Fact]
-    public void Generate_WithANegativeParallelNumber_FailsValidationBeforeTheUseCaseRuns()
+    public void Generate_WithANegativeParallelNumber_ExitsWithTwoAndSaysItCannotBeNegative()
     {
         var host = CliTestHost.WithSubstitutes();
 
-        ExitCodeAssertions.Fail(host.Run("generate", "--parallel", "-3"));
+        CliRunResult result = host.Run("generate", "--parallel", "-3");
 
+        result.ExitCode.ShouldBe(ExitCodes.ConfigError);
+        result.Output.ShouldContain("--parallel cannot be negative");
         host.UseCases.Generate.AssertNotCalled();
+    }
+
+    [Fact]
+    public void Generate_WithANonNumericParallel_ExitsWithTwoAndNamesTheExpectedForm()
+    {
+        var host = CliTestHost.WithSubstitutes();
+
+        CliRunResult result = host.Run("generate", "--parallel", "abc");
+
+        result.ExitCode.ShouldBe(ExitCodes.ConfigError);
+        result.Output.ShouldContain("--parallel expects a whole number, for example --parallel 4");
+        result.Output.ShouldNotContain("Failed to convert");
+        host.UseCases.Generate.AssertNotCalled();
+    }
+
+    [Fact]
+    public void Generate_Help_DescribesZeroAndNoNumberAsTheProcessorCount()
+    {
+        CliRunResult result = CliTestHost.WithSubstitutes().Run("generate", "--help");
+
+        result.Output.ShouldContain("0 or no number = processor count");
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using SlnfGen.Contracts.Generate;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using System.ComponentModel;
+using System.Globalization;
 
 namespace SlnfGen.Cli.Commands.Generate;
 
@@ -57,11 +58,12 @@ internal sealed class GenerateSettings : CommonCommandSettings
     }
 
     /// <summary>
-    /// Gets or sets the parallel flag. Given without a number, it means the processor count. Absent, it means one thread.
+    /// Gets or sets the parallel flag as the user wrote it: null when given without a number, the text otherwise. Absent, the
+    /// flag is not set. The text is parsed here so that a non-number gets a message of our own.
     /// </summary>
     [CommandOption("--parallel [N]")]
-    [Description("Read project files with N workers. Without N, use the processor count. Absent, read on one thread.")]
-    public FlagValue<int> Parallel
+    [Description("Read project files with N workers. 0 or no number = processor count. Absent = one thread.")]
+    public FlagValue<string> Parallel
     {
         get;
         set;
@@ -88,7 +90,7 @@ internal sealed class GenerateSettings : CommonCommandSettings
     }
 
     /// <summary>
-    /// Rejects a parallel worker count below zero, after the common rules pass.
+    /// Checks the parallel flag after the common rules pass: it must be a whole number, and not a negative one.
     /// </summary>
     /// <returns>The validation result.</returns>
     public override ValidationResult Validate()
@@ -99,16 +101,27 @@ internal sealed class GenerateSettings : CommonCommandSettings
             return commonResult;
         }
 
-        if (Parallel.IsSet && Parallel.Value < 0)
-        {
-            return ValidationResult.Error(
-                "--parallel needs a worker count of 1 or more, or no count for the processor count.");
-        }
-
-        return ValidationResult.Success();
+        return ValidateWorkerCount();
     }
 
     private bool ShowsDiff => Diff || Check;
+
+    private ValidationResult ValidateWorkerCount()
+    {
+        if (!Parallel.IsSet || string.IsNullOrEmpty(Parallel.Value))
+        {
+            return ValidationResult.Success();
+        }
+
+        if (!TryReadWorkerCount(Parallel.Value, out int workers))
+        {
+            return ValidationResult.Error("--parallel expects a whole number, for example --parallel 4");
+        }
+
+        return workers < 0
+            ? ValidationResult.Error("--parallel cannot be negative. Use 0 or no number for the processor count.")
+            : ValidationResult.Success();
+    }
 
     private int ResolveParallelism(int processorCount)
     {
@@ -117,6 +130,12 @@ internal sealed class GenerateSettings : CommonCommandSettings
             return 1;
         }
 
-        return Parallel.Value > 0 ? Parallel.Value : processorCount;
+        bool hasWorkerCount = TryReadWorkerCount(Parallel.Value, out int workers);
+        return hasWorkerCount && workers > 0 ? workers : processorCount;
+    }
+
+    private static bool TryReadWorkerCount(string? text, out int workers)
+    {
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out workers);
     }
 }
