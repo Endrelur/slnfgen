@@ -9,7 +9,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Create the five layer projects (Domain, Contracts, Application, Infrastructure, Cli), six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
 - Verify and record the exact xunit.v3 trait filter command.
 - Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration"`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
-- Done: green on a clean clone. A deliberately added analyzer violation fails the build (shown, then removed).
+- Done: green on a clean clone. Deliberately added violations fail (shown, then removed): an analyzer violation, an unused `using` (IDE0005), unordered usings, an explicit constructor where a primary constructor applies (IDE0290), trailing whitespace.
 
 ## T2: Domain core with tests
 - `Result`/`Result<T>`/`Error`/`ErrorCode`, `ProjectPath`, `ProjectGraph` (CSR, closure, cycle detection), model types. Then the Contracts project: all interfaces and request/response types listed in `design.md`.

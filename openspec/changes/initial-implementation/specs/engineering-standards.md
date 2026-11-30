@@ -52,6 +52,42 @@ Scenarios:
 - GIVEN a call like `Write(path, true, 3)` THEN the build fails with MA0003.
 - GIVEN a method whose complexity exceeds the configured threshold THEN the build fails.
 
+## Formatting and structure rules
+
+These are set in the root `.editorconfig` and enforced by the build (`EnforceCodeStyleInBuild`) and by `dotnet format --verify-no-changes` in CI.
+
+Primary constructors:
+
+- Classes and structs that take dependencies or values use primary constructors (IDE0290 at warning level, error through warnings-as-errors). Records use their positional form.
+- Primary constructor parameters are used as they are. They are never reassigned. Where a value must be validated or transformed once, the class gets a named field or property for the result instead.
+- Decorators take the inner service as a primary constructor parameter.
+
+Whitespace:
+
+- LF line endings, UTF-8 without BOM, 4 spaces, no tabs, no trailing whitespace, exactly one final newline. (The WIP `.editorconfig` had trailing whitespace trimming and the final newline switched off. Both are turned on.)
+- Never more than one consecutive blank line (IDE2000).
+- Exactly one blank line between members, between method groups, and after the `using` block and namespace declaration.
+- A blank line before a `return` that follows other statements, and between logical steps of a method. A short method may stay together.
+- Braces on a new line (Allman) for types, members and control blocks. Always braces, including for single-statement `if`.
+- No spaces inside parentheses or brackets, one space after commas and around binary operators, wrapped argument lists put one argument per line.
+- Maximum line length 120 columns for code. Longer lines are wrapped one argument or one clause per line (the build does not fail on this; the formatter and review do).
+- Whitespace violations are reported as IDE0055 at error level, so `dotnet build` and `dotnet format --verify-no-changes` both catch them.
+
+Usings:
+
+- File-scoped namespaces everywhere (IDE0161).
+- `using` directives go outside the namespace and above it (IDE0065).
+- Order is `System` namespaces first, then all other namespaces alphabetically, with no blank lines between groups (`dotnet_sort_system_directives_first = true`, `dotnet_separate_import_directive_groups = false`). The formatter applies the ordering.
+- Unused usings are never allowed: IDE0005 at error level. This needs `GenerateDocumentationFile`, which is already on, so IDE0005 runs in the build and not only in the IDE.
+- Implicit usings stay enabled, so the explicit list stays small. A `GlobalUsings.cs` is not used, to keep dependencies visible per file. (Test projects may add global usings for the test framework only.)
+
+Scenarios:
+
+- GIVEN a file with an unused `using` THEN `dotnet build` fails with IDE0005.
+- GIVEN usings out of order THEN `dotnet format --verify-no-changes` fails.
+- GIVEN a class that takes dependencies through an explicit constructor and private fields THEN the build fails with IDE0290.
+- GIVEN two consecutive blank lines, trailing whitespace, or a missing final newline THEN the build or the format check fails.
+
 ## Quality gates
 
 - `.editorconfig` at the repo root: LF, UTF-8 without BOM, 4 spaces, file-scoped namespaces, `var` rules, naming rules, and analyzer severities set to warning or error.
