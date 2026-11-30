@@ -14,6 +14,44 @@
 - `BannedApiAnalyzers` bans throwing helpers in Domain and Application. A test checks the banned list is active.
 - Tests assert on Result values, not on thrown exceptions.
 
+## Readability and code style
+
+Readability comes first. Code is written to be read by a person who has never seen it, and it must be understood without inline comments.
+
+Rules:
+
+- Prefer one extra named variable over one fewer. Intermediate results get a name that says what they are (`projectsToRemove`, not a nested call chain).
+- Use named arguments whenever the call site is not obvious from the values alone. Always for `true`, `false`, `null` and numeric literals, and always when two or more arguments share a type.
+- Methods are short, do one thing, and read top to bottom. Block bodies for methods that contain logic. Expression bodies only for trivial single-expression members and properties.
+- No nested ternaries. No long LINQ chains: split them into named steps.
+- Low coupling and high cohesion: a class has one reason to change, depends on contracts only, and groups what changes together. A class that needs more than a handful of collaborators is split.
+- DRY: shared behaviour has one home. No copy-pasted logic across commands, checks or tests. Test helpers and builders are used for repeated setup.
+- Names say purpose. No abbreviations that are not standard acronyms. Methods are verbs, booleans read as questions.
+- Explicit types when the type is not apparent from the right-hand side. `var` only when it is.
+- Comments explain why, never what. If a comment explains what code does, the code is renamed or split instead. Where hot-path code is deliberately less readable for measured performance, a short comment states the reason and points to the benchmark.
+- Performance never justifies unreadable code without a measurement. Optimise measured hot spots only.
+
+Documentation comments (required):
+
+- Every type, whether class, record, struct, interface or enum, public or internal, has a short `<summary>` that states its purpose: why it exists and what it is responsible for. It never describes the implementation.
+- Public members of Contracts and Domain also have a short `<summary>`.
+- Example: "Decides which projects belong in a filter." Not: "Loops over the rules and adds projects to a set."
+
+Enforcement:
+
+- Missing XML comments on public types and members: compiler warning CS1591 with `GenerateDocumentationFile`, an error through warnings-as-errors.
+- Missing XML comments on internal types: a test in `SlnfGen.ArchitectureTests` reads each assembly's generated XML documentation file and fails for any type without a non-empty `<summary>`. (CS1591 does not cover internal types.)
+- Named arguments for literals: Meziantou rule MA0003 at warning level.
+- Complexity and coupling: code metrics rules CA1502 (cyclomatic complexity), CA1505 (maintainability index) and CA1506 (class coupling) enabled as warnings through `CodeMetricsConfig.txt`. Thresholds are tighter than the defaults. Starting values are chosen in T1 and recorded in the file with a reason.
+- `.editorconfig`: block bodies for methods, explicit types unless apparent, no nested ternaries where an analyzer exists.
+- Not machine-checkable, so enforced in review: explaining variables, method size and cohesion, DRY, naming. The maintainer reviewer on the review panel owns readability explicitly, and the same checklist is in `CONTRIBUTING.md` and `AGENTS.md`.
+
+Scenarios:
+
+- GIVEN a new internal class without a `<summary>` THEN the architecture test fails and names the type.
+- GIVEN a call like `Write(path, true, 3)` THEN the build fails with MA0003.
+- GIVEN a method whose complexity exceeds the configured threshold THEN the build fails.
+
 ## Quality gates
 
 - `.editorconfig` at the repo root: LF, UTF-8 without BOM, 4 spaces, file-scoped namespaces, `var` rules, naming rules, and analyzer severities set to warning or error.

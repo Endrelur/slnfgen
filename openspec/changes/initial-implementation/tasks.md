@@ -5,7 +5,7 @@ Rules for every task: write the failing test first. The targeted check passes. `
 Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 
 ## T1: repo foundation
-- Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig`, analyzer packages in `Directory.Packages.props`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
+- Rename `Directory.*.Props` to lowercase `.props`. Add `global.json`, `.gitattributes` (LF), a strict root `.editorconfig` (including the readability rules in `specs/engineering-standards.md`), `CodeMetricsConfig.txt` with chosen thresholds, analyzer packages in `Directory.Packages.props`, `Directory.Build.props` hardening, correct repository URLs (they point at `SlnfGen/SlnfGen`, the repo is `Endrelur/slnfgen`), `.github/dependabot.yml`.
 - Create the five layer projects (Domain, Contracts, Application, Infrastructure, Cli), six test projects, an empty `SlnfGen.Benchmarks`, and update `SlnfGen.slnx`. Remove the hello-world project.
 - Verify and record the exact xunit.v3 trait filter command.
 - Check: `dotnet build src/SlnfGen.slnx -warnaserror && dotnet test src/SlnfGen.slnx -- --filter-not-trait "Category=Integration"`; `dotnet format src/SlnfGen.slnx --verify-no-changes`.
@@ -32,7 +32,7 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: all `specs/cli-experience.md` scenarios and every exit code in `specs/generate.md` are tested. A manual run on a sample solution shows the animation (terminal recording or screenshot attached to the PR).
 
 ## T6: architecture tests and end-to-end on sample solutions
-- Architecture tests for the layer rules, the internal-implementation rule, the registration rule (every descriptor's service type is a Contracts interface), and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
+- Architecture tests for the layer rules, the internal-implementation rule, the registration rule (every descriptor's service type is a Contracts interface), the XML-summary rule for every type in every assembly, and the Result convention. Small end-to-end tests using the built CLI on generated sample solutions, including the `--parallel` byte-identical check, `--dry-run`, `--diff`, `--check`.
 - Check: `dotnet test` on `SlnfGen.ArchitectureTests` and the end-to-end subset.
 - Done: the layer-violation test goes red when a bad reference is added (shown, then removed).
 
@@ -52,4 +52,4 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Done: the walk-through succeeds with no outside knowledge.
 
 ## T10: review and report
-- Review panel on the final SHA. Fix real findings (at most 2 rounds). Full suite, build, format, and CI read back. Final report: completed, verified, deferred, blocked, with commands, exit codes and the SHA.
+- Review panel on the final SHA. The maintainer reviewer owns readability: explaining variables, named arguments, method size, cohesion, DRY, and summary comments that state purpose and not implementation. Fix real findings (at most 2 rounds). Full suite, build, format, and CI read back. Final report: completed, verified, deferred, blocked, with commands, exit codes and the SHA.
