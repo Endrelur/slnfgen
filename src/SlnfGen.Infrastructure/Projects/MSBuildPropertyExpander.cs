@@ -1,5 +1,4 @@
 using SlnfGen.Domain.Projects;
-using SlnfGen.Domain.Results;
 using System.Text;
 
 namespace SlnfGen.Infrastructure.Projects;
@@ -22,68 +21,99 @@ internal sealed class MSBuildPropertyExpander(
     /// Replaces every property reference in a text.
     /// </summary>
     /// <param name="text">The reference text that may contain property references.</param>
-    /// <returns>The text with every reference replaced, or a failure whose message names the property that is not defined.</returns>
-    public Result<string> Expand(string text)
+    /// <returns>The expanded text, or the failure that names the property that is not defined, or the failure that the
+    /// text is too long. The text is never built past the limit.</returns>
+    public ExpansionOutcome Expand(string text)
     {
-        StringBuilder expanded = new(text.Length);
+        StringBuilder expanded = new(Math.Min(text.Length, ReferenceText.MaxFollowedLength));
         int position = 0;
         while (position < text.Length)
         {
             int referenceStart = text.IndexOf(ReferenceStart, position, StringComparison.Ordinal);
+            int literalEnd = referenceStart < 0 ? text.Length : referenceStart;
+            if (!TryAppend(expanded, text.AsSpan(position, literalEnd - position)))
+            {
+                return TooLong();
+            }
+
             if (referenceStart < 0)
             {
-                expanded.Append(text, position, text.Length - position);
                 break;
             }
 
-            expanded.Append(text, position, referenceStart - position);
-            Result<string> replacement = ReplacementAt(text, referenceStart, out int referenceEnd);
-            if (!replacement.TryGetValue(out string? replacementText))
+            ExpansionOutcome replacement = ReplacementAt(text, referenceStart, out int referenceEnd);
+            if (replacement.Text is null)
             {
                 return replacement;
             }
 
-            expanded.Append(replacementText);
+            if (!TryAppend(expanded, replacement.Text))
+            {
+                return TooLong();
+            }
+
             position = referenceEnd + 1;
         }
 
-        return Result.Success(expanded.ToString());
+        return ExpansionOutcome.Expanded(expanded.ToString());
     }
 
-    private Result<string> ReplacementAt(string text, int referenceStart, out int referenceEnd)
+    /// <summary>
+    /// Appends a piece only when the result stays within the limit. The check comes first, so an over-long piece is never
+    /// copied into the builder.
+    /// </summary>
+    private static bool TryAppend(StringBuilder expanded, ReadOnlySpan<char> piece)
+    {
+        if (expanded.Length + piece.Length > ReferenceText.MaxFollowedLength)
+        {
+            return false;
+        }
+
+        expanded.Append(piece);
+        return true;
+    }
+
+    private static ExpansionOutcome TooLong()
+    {
+        return ExpansionOutcome.Failed(
+            UnresolvedReferenceKind.TooLong,
+            $"the reference is longer than {ReferenceText.MaxFollowedLength} characters after property expansion");
+    }
+
+    private ExpansionOutcome ReplacementAt(string text, int referenceStart, out int referenceEnd)
     {
         referenceEnd = text.IndexOf(ReferenceEnd, referenceStart);
         if (referenceEnd < 0)
         {
-            return Failure("property reference is not closed with ')'");
+            return Undefined("property reference is not closed with ')'");
         }
 
         string name = text[(referenceStart + ReferenceStart.Length)..referenceEnd];
         return ValueOf(name);
     }
 
-    private Result<string> ValueOf(string name)
+    private ExpansionOutcome ValueOf(string name)
     {
         if (string.Equals(name, ThisFileDirectoryName, StringComparison.OrdinalIgnoreCase))
         {
-            return Result.Success(projectDirectory.Value + "/");
+            return ExpansionOutcome.Expanded(projectDirectory.Value + "/");
         }
 
         if (string.Equals(name, ProjectDirectoryName, StringComparison.OrdinalIgnoreCase))
         {
-            return Result.Success(projectDirectory.Value);
+            return ExpansionOutcome.Expanded(projectDirectory.Value);
         }
 
         if (userProperties.TryGetValue(name, out string? userValue))
         {
-            return Result.Success(userValue);
+            return ExpansionOutcome.Expanded(userValue);
         }
 
-        return Failure($"property '{name}' is not defined");
+        return Undefined($"property '{ReferenceText.Shorten(name)}' is not defined");
     }
 
-    private static Result<string> Failure(string reason)
+    private static ExpansionOutcome Undefined(string reason)
     {
-        return Result.Failure<string>(new Error(ErrorCode.ProjectUnreadable, reason));
+        return ExpansionOutcome.Failed(UnresolvedReferenceKind.UndefinedProperty, reason);
     }
 }

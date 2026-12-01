@@ -1,5 +1,4 @@
 using SlnfGen.Domain.Projects;
-using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Infrastructure.Projects;
 
@@ -38,12 +37,13 @@ internal sealed class ReferenceResolver(
             return SkipAs(include, UnresolvedReferenceKind.Wildcard, "wildcards are not expanded");
         }
 
-        Result<string> expansion = expander.Expand(include);
-        if (!expansion.TryGetValue(out string? expanded))
+        ExpansionOutcome expansion = expander.Expand(include);
+        if (expansion.FailureKind is UnresolvedReferenceKind failureKind)
         {
-            expansion.TryGetError(out Error expansionError);
-            return SkipAs(include, UnresolvedReferenceKind.UndefinedProperty, expansionError.Message);
+            return SkipAs(include, failureKind, expansion.Reason);
         }
+
+        string expanded = expansion.Text!;
 
         ProjectPath absoluteTarget = AbsoluteTargetOf(expanded, projectDirectory);
         return ReferenceResolution.Resolved(ProjectPath.Relative(solutionDirectory, absoluteTarget));

@@ -1,3 +1,4 @@
+using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Infrastructure.ErrorMapping;
@@ -19,6 +20,9 @@ internal sealed record BoundaryFailure(ErrorCode Code, string Path, string Descr
     /// <returns>A failed result with this failure's code and path.</returns>
     public Result<T> Fail<T>(string detail)
     {
-        return Result.Failure<T>(new Error(Code: Code, Message: $"{Description} '{Path}' {detail}", Path: Path));
+        return Result.Failure<T>(new Error(
+            Code: Code,
+            Message: $"{Description} '{ReferenceText.Shorten(Path)}' {detail}",
+            Path: Path));
     }
 }

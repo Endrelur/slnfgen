@@ -74,6 +74,31 @@ public sealed class SolutionFindingsTests
     }
 
     [Fact]
+    public void UnresolvedReferenceIn_LongReferenceText_MessageShowsNoMoreThanTheEchoLimit()
+    {
+        string longText = new('a', ReferenceText.MaxEchoLength + 1);
+        UnresolvedReference reference = new(
+            Include: longText,
+            Reason: "the reference is longer than 4096 characters after property expansion",
+            Kind: UnresolvedReferenceKind.TooLong,
+            Line: 3);
+
+        Finding finding = SolutionFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Message.ShouldNotContain(longText);
+    }
+
+    [Fact]
+    public void ReferenceOutsideSolution_LongProjectPath_MessageShowsNoMoreThanTheEchoLimit()
+    {
+        string longPath = new string('p', ReferenceText.MaxEchoLength + 1) + "/App.csproj";
+
+        Finding finding = SolutionFindings.ReferenceOutsideSolution(ProjectPath.From(longPath), ProjectPath.From("Lib/Lib.csproj"));
+
+        finding.Message.ShouldNotContain(new string('p', ReferenceText.MaxEchoLength + 1));
+    }
+
+    [Fact]
     public void UnresolvedReferenceIn_UndefinedProperty_HintStillSaysGenerationSkippedTheReference()
     {
         UnresolvedReference reference = new(

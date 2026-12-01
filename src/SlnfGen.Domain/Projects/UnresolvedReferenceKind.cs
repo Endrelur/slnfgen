@@ -40,4 +40,9 @@ public enum UnresolvedReferenceKind
     /// The reference has no usable Include, because the attribute is missing or empty.
     /// </summary>
     MissingInclude,
+    /// <summary>
+    /// The reference is longer than <see cref="ReferenceText.MaxFollowedLength"/> after property expansion, so it is not
+    /// followed.
+    /// </summary>
+    TooLong,
 }

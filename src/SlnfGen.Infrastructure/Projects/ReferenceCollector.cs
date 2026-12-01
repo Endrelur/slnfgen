@@ -28,10 +28,14 @@ internal sealed class ReferenceCollector
     /// <summary>
     /// Records a reference that could not be turned into an edge.
     /// </summary>
-    /// <param name="reference">The reference, with its kind and the reason it was skipped.</param>
+    /// <param name="reference">The reference, with its kind and the reason it was skipped. Its text is shortened to the echo limit.</param>
     public void AddUnresolved(UnresolvedReference reference)
     {
-        unresolved.Add(reference);
+        // The text is shortened here, so that a project with many long references keeps only what a message can show.
+        unresolved.Add(reference with
+        {
+            Include = ReferenceText.Shorten(reference.Include),
+        });
     }
 
     /// <summary>

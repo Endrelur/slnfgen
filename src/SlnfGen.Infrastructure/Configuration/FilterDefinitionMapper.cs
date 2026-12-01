@@ -1,4 +1,5 @@
 using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Infrastructure.Configuration;
@@ -74,8 +75,9 @@ internal static class FilterDefinitionMapper
         if (problem is not null)
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter name '{name}' at {namePath} is not a plain name: it {problem}. A name must not contain '/', "
-                + "'\\', ':', control characters or Unicode format characters, and must not be '.', '..' or a rooted "
+                $"Filter name '{Shown(name)}' at {namePath} is not a plain name: it {problem}. "
+                + "A name must not contain '/', '\\', ':', control characters or Unicode format characters, "
+                + "and must not be '.', '..' or a rooted "
                 + "path. The name is also the default file name.",
                 configPath);
         }
@@ -124,8 +126,8 @@ internal static class FilterDefinitionMapper
             if (PlainNameRules.IsWindowsDeviceFileName(defaultFileName))
             {
                 return ConfigErrors.Invalid<OutputSpec>(
-                    $"Filter name '{filterName}' at $.filters[{index}].name gives the default file name "
-                    + $"'{defaultFileName}', which is a Windows device name. Give the filter another name, "
+                    $"Filter name '{Shown(filterName)}' at $.filters[{index}].name gives the default file name "
+                    + $"'{Shown(defaultFileName)}', which is a Windows device name. Give the filter another name, "
                     + "or set output.fileName.",
                     configPath);
             }
@@ -143,7 +145,8 @@ internal static class FilterDefinitionMapper
         if (fileName.IndexOfAny(PathSeparators) >= 0)
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} with a path separator. "
+                $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath} "
+                + "with a path separator. "
                 + "Put the folder in output.directory instead.",
                 configPath);
         }
@@ -152,7 +155,8 @@ internal static class FilterDefinitionMapper
         if (forbidden is not null)
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} that contains {forbidden}. "
+                $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath} "
+                + $"that contains {forbidden}. "
                 + "A file name must not contain ':', control characters or Unicode format characters.",
                 configPath);
         }
@@ -160,7 +164,7 @@ internal static class FilterDefinitionMapper
         if (!fileName.EndsWith(SlnfExtension, StringComparison.OrdinalIgnoreCase))
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} "
+                $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath} "
                 + $"that does not end in {SlnfExtension}.",
                 configPath);
         }
@@ -168,7 +172,8 @@ internal static class FilterDefinitionMapper
         if (PlainNameRules.IsWindowsDeviceFileName(fileName))
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath}, whose base name is a "
+                $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath}, "
+                + "whose base name is a "
                 + "Windows device name (CON, PRN, AUX, NUL, COM1 to COM9 or LPT1 to LPT9). Choose another file name.",
                 configPath);
         }
@@ -190,14 +195,15 @@ internal static class FilterDefinitionMapper
             if (entry is null)
             {
                 return ConfigErrors.Invalid<IReadOnlyList<SelectionRule>>(
-                    $"Filter '{filterName}' has a null entry at {listPath}[{index}]. Remove it, or give it a 'project'.",
+                    $"Filter '{Shown(filterName)}' has a null entry at {listPath}[{index}]. Remove "
+                    + "it, or give it a 'project'.",
                     configPath);
             }
 
             if (string.IsNullOrWhiteSpace(entry.Project))
             {
                 return ConfigErrors.Invalid<IReadOnlyList<SelectionRule>>(
-                    $"Filter '{filterName}' has a blank 'project' at {listPath}[{index}].",
+                    $"Filter '{Shown(filterName)}' has a blank 'project' at {listPath}[{index}].",
                     configPath);
             }
 
@@ -205,6 +211,14 @@ internal static class FilterDefinitionMapper
         }
 
         return Result.Success<IReadOnlyList<SelectionRule>>(rules);
+    }
+
+    /// <summary>
+    /// Shortens a name taken from the file for a message, so that a long name cannot flood the output.
+    /// </summary>
+    private static string Shown(string text)
+    {
+        return ReferenceText.Shorten(text);
     }
 
     private static string? NullIfBlank(string? value)

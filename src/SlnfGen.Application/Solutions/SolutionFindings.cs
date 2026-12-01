@@ -20,7 +20,8 @@ internal static class SolutionFindings
         return new Finding(
             Id: "GEN001",
             Severity: Severity.Warning,
-            Message: $"Project '{source}' references '{target}', which is not in the solution.",
+            Message: $"Project '{ReferenceText.Shorten(source.Value)}' references '{ReferenceText.Shorten(target.Value)}', "
+                + "which is not in the solution.",
             Hint: "A filter can only list projects of its solution. Add the referenced project to the solution.");
     }
 
@@ -34,7 +35,8 @@ internal static class SolutionFindings
     public static Finding UnresolvedReferenceIn(ProjectPath project, UnresolvedReference reference)
     {
         string location = reference.Line > 0 ? $" (line {reference.Line})" : string.Empty;
-        string subject = $"Reference '{reference.Include}' in '{project}'{location}";
+        string subject = $"Reference '{ReferenceText.Shorten(reference.Include)}' in "
+            + $"'{ReferenceText.Shorten(project.Value)}'{location}";
         return new Finding(
             Id: "GEN002",
             Severity: SeverityOf(reference.Kind),
@@ -90,7 +92,7 @@ internal static class SolutionFindings
         return new Finding(
             Id: "GEN003",
             Severity: Severity.Error,
-            Message: $"Project '{project}' could not be read: {error.Message}",
+            Message: $"Project '{ReferenceText.Shorten(project.Value)}' could not be read: {error.Message}",
             Hint: "Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.");
     }
 }

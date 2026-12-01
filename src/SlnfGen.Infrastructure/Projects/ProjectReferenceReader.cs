@@ -26,7 +26,7 @@ internal sealed class ProjectReferenceReader : IProjectReferenceReader
         {
             return Result.Failure<ProjectReferences>(new Error(
                 Code: ErrorCode.ProjectUnreadable,
-                Message: $"Project file '{projectFile.Value}' does not exist. "
+                Message: $"Project file '{ReferenceText.Shorten(projectFile.Value)}' does not exist. "
                     + "Check the solution, or remove the project from the filter.",
                 Path: projectFile.Value));
         }
