@@ -141,6 +141,7 @@ class Program
 
 # Writes a zip with the given entries. The value of each entry is its bytes.
 function New-ReleaseArchive([string]$Path, [hashtable]$Entries) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     if (Test-Path -LiteralPath $Path) {
         Remove-Item -LiteralPath $Path -Force

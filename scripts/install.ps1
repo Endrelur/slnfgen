@@ -311,6 +311,7 @@ function Assert-FileDigest([string]$Path, [string]$ExpectedDigest, [string]$Name
 # The archive holds slnfgen.exe, LICENSE and README.md, as package-release.sh writes it. Each name may appear once, and no
 # other name may appear. The check runs before anything is extracted.
 function Assert-ArchiveMembers([string]$Path) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $allowed = @('slnfgen.exe', 'LICENSE', 'README.md')
     $zip = [System.IO.Compression.ZipFile]::OpenRead($Path)
@@ -341,6 +342,7 @@ function Assert-ArchiveMembers([string]$Path) {
 }
 
 function Copy-ExecutableFromArchive([string]$ArchivePath, [string]$Destination, [long]$Limit) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($ArchivePath)
     try {
