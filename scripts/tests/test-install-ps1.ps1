@@ -433,7 +433,8 @@ function Test-RefusesAVersionThatIsNotExact {
     $bin = Join-Path $script:CurrentFolder 'bin'
     $result = Invoke-Installer @('-Version', '1.2', '-Dir', $bin)
     Assert-Equal 1 $result.ExitCode 'exit code'
-    Assert-Contains 'does not match' $result.Output 'the message'
+    # The console wraps long messages, so the line breaks are folded before the text is looked up.
+    Assert-Contains 'does not match' ($result.Output -replace '\s+', ' ') 'the message'
     Assert-Missing $bin
 }
 
@@ -561,6 +562,10 @@ function Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse {
 
 # Copy-Bounded stops at the limit even when the source has more bytes than it. The file keeps at most the limit.
 function Test-CopyBoundedStopsAtTheLimit {
+    # install.ps1 runs the installer when it is dot-sourced, so the function is lifted out of the script with the parser.
+    $parsed = [System.Management.Automation.Language.Parser]::ParseFile($script:Installer, [ref]$null, [ref]$null)
+    $definition = $parsed.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Copy-Bounded' }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
     $source = New-Object System.IO.MemoryStream
     $source.SetLength(2MB)
     $destination = Join-Path $script:Scratch 'bounded.bin'
