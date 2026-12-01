@@ -1,10 +1,10 @@
-using System.Formats.Tar;
 using Shouldly;
 using SlnfGen.Contracts.Files;
 using SlnfGen.Domain.Releases;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Releases;
 using SlnfGen.TestSupport;
+using System.Formats.Tar;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Releases;

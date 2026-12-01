@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Shouldly;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Releases;
@@ -7,6 +6,7 @@ using SlnfGen.Domain.Versions;
 using SlnfGen.Infrastructure.Releases;
 using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
+using System.Security.Cryptography;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Releases;

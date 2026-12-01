@@ -1,5 +1,5 @@
-using System.Runtime.InteropServices;
 using SlnfGen.Infrastructure.Install;
+using System.Runtime.InteropServices;
 
 namespace SlnfGen.Infrastructure.Tests.Install;
 

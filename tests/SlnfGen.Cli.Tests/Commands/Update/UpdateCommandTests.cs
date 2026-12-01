@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Shouldly;
 using SlnfGen.Cli.Composition;
 using SlnfGen.Cli.Tests.Support;
@@ -6,6 +5,7 @@ using SlnfGen.Contracts.Update;
 using SlnfGen.Domain.Results;
 using SlnfGen.Domain.Versions;
 using SlnfGen.TestSupport;
+using System.Text.Json;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.Commands.Update;
