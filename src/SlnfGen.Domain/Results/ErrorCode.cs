@@ -54,4 +54,9 @@ public enum ErrorCode
     /// An unexpected condition occurred that no more specific category describes.
     /// </summary>
     Unexpected,
+
+    /// <summary>
+    /// The user cancelled the run before it finished.
+    /// </summary>
+    Cancelled,
 }

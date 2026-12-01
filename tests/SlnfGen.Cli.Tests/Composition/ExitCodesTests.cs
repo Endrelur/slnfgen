@@ -87,4 +87,11 @@ public sealed class ExitCodesTests
             : [];
         return new GenerationReport(Filters: filters, Findings: [finding], HasDrift: hasDrift);
     }
+
+    [Fact]
+    public void ForError_Cancelled_ExitsWith130()
+    {
+        ExitCodes.ForError(ErrorCode.Cancelled).ShouldBe(ExitCodes.Cancelled);
+        ExitCodes.Cancelled.ShouldBe(130);
+    }
 }

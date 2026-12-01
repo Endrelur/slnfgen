@@ -19,7 +19,7 @@ public sealed class GenerateInterruptionTests
         var host = CliTestHost.WithSubstitutes();
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
-        host.UseCases.Generate.Returns(Result.Failure<GenerationReport>(new Error(ErrorCode.Unexpected, "Cancelled", Path: null)));
+        host.UseCases.Generate.Returns(Result.Failure<GenerationReport>(new Error(ErrorCode.Cancelled, "Cancelled", Path: null)));
 
         CliRunResult result = await host.RunAsync(cancellation.Token, "generate");
 

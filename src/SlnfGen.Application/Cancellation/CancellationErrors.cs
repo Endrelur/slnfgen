@@ -10,9 +10,9 @@ internal static class CancellationErrors
     /// <summary>
     /// Creates the failure returned when the user cancelled the run.
     /// </summary>
-    /// <returns>An unexpected failure with the message "Cancelled".</returns>
+    /// <returns>A failure with the code <see cref="ErrorCode.Cancelled"/> and the message "Cancelled".</returns>
     public static Error Cancelled()
     {
-        return new Error(Code: ErrorCode.Unexpected, Message: "Cancelled", Path: null);
+        return new Error(Code: ErrorCode.Cancelled, Message: "Cancelled", Path: null);
     }
 }

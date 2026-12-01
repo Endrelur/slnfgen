@@ -43,7 +43,7 @@ internal static class ResultAssertions
     public static void ShouldBeCancelled<T>(this Result<T> result)
     {
         Error error = ErrorOf(result);
-        error.Code.ShouldBe(ErrorCode.Unexpected);
+        error.Code.ShouldBe(ErrorCode.Cancelled);
         error.Message.ShouldBe("Cancelled");
     }
 

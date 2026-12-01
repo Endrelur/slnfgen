@@ -11,22 +11,22 @@ namespace SlnfGen.Domain.Results;
 /// </remarks>
 public sealed class Result
 {
-    private readonly Error? error;
+    private readonly Error? storedError;
 
     private Result(Error? error)
     {
-        this.error = error;
+        storedError = error;
     }
 
     /// <summary>
     /// Gets a value that is true when the operation succeeded.
     /// </summary>
-    public bool IsSuccess => error is null;
+    public bool IsSuccess => storedError is null;
 
     /// <summary>
     /// Gets a value that is true when the operation failed.
     /// </summary>
-    public bool IsFailure => error is not null;
+    public bool IsFailure => storedError is not null;
 
     /// <summary>
     /// Creates a successful result for an operation that returns nothing.
@@ -70,17 +70,6 @@ public sealed class Result
     }
 
     /// <summary>
-    /// Creates a result from a value. A null value becomes an <see cref="ErrorCode.Unexpected"/> failure.
-    /// </summary>
-    /// <typeparam name="T">The type of the value.</typeparam>
-    /// <param name="value">The value.</param>
-    /// <returns>A successful result, or a failure when the value is null.</returns>
-    public static Result<T> FromValue<T>(T value)
-    {
-        return Result<T>.CreateSuccess(value);
-    }
-
-    /// <summary>
     /// Creates a failed result from an error. Use this where the implicit conversion from <see cref="Error"/> is
     /// not wanted.
     /// </summary>
@@ -94,17 +83,17 @@ public sealed class Result
     /// <summary>
     /// Gets the error when the operation failed.
     /// </summary>
-    /// <param name="failure">The error on failure; the default value on success.</param>
+    /// <param name="error">The error on failure; the default value on success.</param>
     /// <returns>True when the operation failed.</returns>
-    public bool TryGetError([MaybeNullWhen(false)] out Error failure)
+    public bool TryGetError([MaybeNullWhen(false)] out Error error)
     {
-        if (error is Error existingError)
+        if (storedError is Error existingError)
         {
-            failure = existingError;
+            error = existingError;
             return true;
         }
 
-        failure = default;
+        error = default;
         return false;
     }
 
@@ -117,7 +106,7 @@ public sealed class Result
     /// <returns>The value produced by the branch that ran.</returns>
     public TOut Match<TOut>(Func<TOut> onSuccess, Func<Error, TOut> onFailure)
     {
-        if (error is Error existingError)
+        if (storedError is Error existingError)
         {
             return onFailure(existingError);
         }
@@ -132,7 +121,7 @@ public sealed class Result
     /// <returns>The result of <paramref name="next"/>, or this failure.</returns>
     public Result Bind(Func<Result> next)
     {
-        if (error is Error existingError)
+        if (storedError is Error existingError)
         {
             return Failure(existingError);
         }

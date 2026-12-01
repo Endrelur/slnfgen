@@ -276,18 +276,18 @@ public sealed class ResultTests
     }
 
     [Fact]
-    public void FromValue_Value_IsSuccessWithThatValue()
+    public void Success_Value_IsSuccessWithThatValue()
     {
-        var result = Result.FromValue(5);
+        var result = Result.Success(5);
 
         result.TryGetValue(out int value).ShouldBeTrue();
         value.ShouldBe(5);
     }
 
     [Fact]
-    public void FromValue_NullString_BecomesUnexpectedFailure()
+    public void Success_NullString_BecomesUnexpectedFailure()
     {
-        var result = Result.FromValue<string>(null!);
+        var result = Result.Success<string>(null!);
 
         result.TryGetError(out Error error).ShouldBeTrue();
         error.Code.ShouldBe(ErrorCode.Unexpected);

@@ -84,6 +84,11 @@ internal static class ExitCodes
             return InputError;
         }
 
+        if (code == ErrorCode.Cancelled)
+        {
+            return Cancelled;
+        }
+
         if (code == ErrorCode.OutputWriteFailed)
         {
             return OutputError;
