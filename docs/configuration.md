@@ -36,7 +36,14 @@ The config file says which projects each solution filter lists.
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
 | `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. |
+| `followImports` | boolean | no | `false` | Whether `ProjectReference` items in imported files are followed. In this version the setting is read and checked, and the references are not followed whatever its value. Each one is reported as `GEN005`. See [Imported files](#imported-files). |
 | `filters` | array | yes, at least one | none | The filters to generate. |
+
+## Imported files
+
+slnfgen reads the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project. It also reads the files that those files and the project import with a plain literal path (an `<Import Project="..." />` with no `Condition` and no `Sdk`). A `ProjectReference` in one of those files is not followed yet: slnfgen reports it as `GEN005` (a warning, once per file), with the file and the line, and adds no edge. A file that cannot be read, a cycle, or a walk that goes deeper than 16 levels or reaches more than 64 files is reported as `GEN006`. None of these findings changes the exit code.
+
+Add a `ProjectReference` to the project file for each project that a filter needs. `followImports` is accepted now so that a config can be written for the next release. Its value does not change the output in this version.
 
 ## Filter fields
 
@@ -214,5 +221,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` finding: a warning for a condition, a wildcard, an item transform or an `Update` or `Remove` item, and information for an import, which shows with `-v`. See [architecture](architecture.md).
+- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` finding: a warning for a condition, a wildcard, an item transform or an `Update` or `Remove` item, and information for an import, which shows with `-v`. A plain literal import is also read for `GEN005` and `GEN006`; see [Imported files](#imported-files). See [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

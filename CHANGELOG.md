@@ -2,6 +2,20 @@
 
 All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Imported build files are read, and a project reference that they declare is reported, instead of going unnoticed. No edge is added yet, so the output of `generate` is the same as in 0.1.1 except for the new warnings.
+
+### Added
+
+- `generate` and `doctor` report `GEN005` (warning) for each `ProjectReference` outside a `Target` in an imported file: the `Directory.Build.props` and `Directory.Build.targets` above a project, and the plain literal imports of these files and of the project. The message names the file, the number of items and the line of the first one. It is reported once per file and solution. For example, garnet's `Directory.Build.targets` (line 9) references `Garnet.Diagnostics`, which a filter for `Garnet.common` does not list.
+- `GEN006` (warning) for an imported file that cannot be read (missing, not a regular file, larger than 100 MB, malformed XML, or with a DTD), for an import cycle, and for a walk that stops at 16 levels of imports or 64 files. The run continues and the exit code does not change.
+- The config field `followImports` (boolean, default `false` in this version). It is validated. The config writer omits it unless it is `true`. In this version it does not change the output: the references are reported and not followed.
+
+### Changed
+
+- The `Import` finding, `GEN002` with the info severity, now says that a plain literal import is read for `GEN005` and `GEN006`. Its id and severity are unchanged.
+
 ## [0.1.1] - 2026-12-01
 
 A fix release for the Windows install line, and for a rare crash of the progress display.
