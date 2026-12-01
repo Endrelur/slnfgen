@@ -26,7 +26,7 @@ internal static class BoundedFileReader
     {
         return FileShapeProbe.Describe(fullPath, failure)
             .Bind(shape => RequireRegularWithin(shape, limitBytes, failure))
-            .Bind(_ => OpenAndRead(fullPath, failure, read));
+            .Bind(_ => OpenAndRead(fullPath, limitBytes, failure, read));
     }
 
     /// <summary>
@@ -53,6 +53,35 @@ internal static class BoundedFileReader
         return Read<byte[]>(fullPath, limitBytes, failure, ReadAllBytes);
     }
 
+    /// <summary>
+    /// Runs a read on a stream, with the same size rule that <see cref="Read{T}"/> applies to a file. The stream is read
+    /// only up to the limit plus one byte.
+    /// </summary>
+    /// <typeparam name="T">The type that the read produces.</typeparam>
+    /// <param name="source">The stream to read, from its start.</param>
+    /// <param name="limitBytes">The largest number of bytes that the read may accept.</param>
+    /// <param name="failure">Describes the file and the code to report when the read fails.</param>
+    /// <param name="read">Reads the stream to its end.</param>
+    /// <returns>The value of the read, or the failure that names the path and the limit.</returns>
+    internal static Result<T> ReadWithin<T>(
+        Stream source,
+        long limitBytes,
+        BoundaryFailure failure,
+        Func<Stream, T?> read)
+    {
+        using LimitedReadStream limited = new(source, limitBytes);
+        Result<T> value = BoundaryGuard.Run(failure, () => read(limited));
+
+        // A file that grew past the limit is cut off at one byte over it, so the read may have failed on the cut text.
+        // The size is the reason, so it is reported before the read's own result.
+        if (limited.LimitExceeded)
+        {
+            return failure.Fail<T>($"grew past {LimitText(limitBytes)} while it was read.");
+        }
+
+        return value;
+    }
+
     private static Result<FileShape> RequireRegularWithin(FileShape shape, long limitBytes, BoundaryFailure failure)
     {
         if (shape.Kind != FileKind.Regular)
@@ -62,36 +91,59 @@ internal static class BoundedFileReader
 
         if (shape.Length > limitBytes)
         {
-            return failure.Fail<FileShape>(
-                $"is {shape.Length} bytes, which is larger than the limit of {limitBytes / OneMegabyte} MB "
-                + $"({limitBytes} bytes).");
+            return failure.Fail<FileShape>($"is {shape.Length} bytes, which is larger than {LimitText(limitBytes)}.");
         }
 
         return Result.Success(shape);
     }
 
-    private static Result<T> OpenAndRead<T>(string fullPath, BoundaryFailure failure, Func<Stream, T?> read)
+    private static Result<T> OpenAndRead<T>(
+        string fullPath,
+        long limitBytes,
+        BoundaryFailure failure,
+        Func<Stream, T?> read)
     {
-        return BoundaryGuard.Run(failure, () =>
+        Result<FileStream> opened = BoundaryGuard.Run(failure, () => new FileStream(
+            fullPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            ReadBufferBytes,
+            FileOptions.SequentialScan));
+        if (!opened.TryGetValue(out FileStream? stream))
         {
-            using FileStream stream = new(
-                fullPath,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.Read,
-                ReadBufferBytes,
-                FileOptions.SequentialScan);
-            return read(stream);
-        });
+            opened.TryGetError(out Error openError);
+            return Result.Failure<T>(openError);
+        }
+
+        using (stream)
+        {
+            return ReadWithin(stream, limitBytes, failure, read);
+        }
     }
 
-    private static string ReadAllText(Stream stream)
+    private static string LimitText(long limitBytes)
+    {
+        return $"the limit of {limitBytes / OneMegabyte} MB ({limitBytes} bytes)";
+    }
+
+    /// <summary>
+    /// Reads a stream to its end as text, honouring a byte order mark.
+    /// </summary>
+    /// <param name="stream">The stream to read.</param>
+    /// <returns>The text.</returns>
+    internal static string ReadAllText(Stream stream)
     {
         using StreamReader reader = new(stream, detectEncodingFromByteOrderMarks: true);
         return reader.ReadToEnd();
     }
 
-    private static byte[] ReadAllBytes(Stream stream)
+    /// <summary>
+    /// Reads a stream to its end as bytes.
+    /// </summary>
+    /// <param name="stream">The stream to read.</param>
+    /// <returns>The bytes.</returns>
+    internal static byte[] ReadAllBytes(Stream stream)
     {
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);
