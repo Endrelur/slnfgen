@@ -308,6 +308,17 @@ The install scripts, `scripts/install.sh` and `scripts/install.ps1`, are describ
 - Open a pull request to `main` when the branch is ready. Describe what changed and how you checked it.
 - CI runs on every pull request: build with warnings as errors, format check, central package check, unit, architecture and CLI tests, the sdk integration test, unit tests on Windows, workflow lint and a secrets scan (`.github/workflows/ci.yml`). Dependabot pull requests for NuGet and GitHub Actions go through the same checks. The heavy integration run for roslyn and aspnetcore is started by hand (`.github/workflows/integration-heavy.yml`).
 
+### Branch rules for `main`
+
+`main` is protected by a repository ruleset. The ruleset is kept in [`.github/rulesets/main.json`](.github/rulesets/main.json) so that it can be reviewed and imported again.
+
+- Every change reaches `main` through a pull request. Nobody pushes to `main`, deletes it or force-pushes it.
+- All seven CI checks must succeed, and the branch must be up to date with `main` before it merges: build and sdk integration (Linux), unit tests (Windows), workflow and script lint, secrets scan, and the install and update end-to-end job on Ubuntu, macOS and Windows.
+- No approving review is required, because a project with one maintainer cannot approve its own pull request. Raise `required_approving_review_count` in the file when a second maintainer joins.
+- The release workflow is not a required check. It runs only when release files change.
+- If a check is renamed in `.github/workflows/ci.yml`, change its name in the ruleset in the same pull request, or merging stops.
+- To apply or change the ruleset: repository Settings, Rules, Rulesets, then New ruleset, Import a ruleset, and choose the file.
+
 ## Pull request checklist
 
 - [ ] The tests were written first, and they pass with the unit test command.
