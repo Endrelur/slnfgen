@@ -34,6 +34,63 @@ internal sealed class ProjectPatternMatcher(string pattern)
         return pathMatcher.Match(CandidatePaths(path)).HasMatches;
     }
 
+    /// <summary>
+    /// Finds every project of a graph that matches the pattern. A glob is matched in one call over all candidate paths,
+    /// because a call per project spends most of its time setting up the matcher (measured in docs/performance.md).
+    /// </summary>
+    /// <param name="graph">The graph whose projects are matched.</param>
+    /// <returns>The ids of the projects that match, the same ones that <see cref="Matches"/> would select one by one.</returns>
+    public ProjectSet MatchAll(ProjectGraph graph)
+    {
+        if (matchesByName)
+        {
+            return MatchByName(graph);
+        }
+
+        return MatchByGlob(graph);
+    }
+
+    private ProjectSet MatchByName(ProjectGraph graph)
+    {
+        ProjectSet matched = new(graph.Count);
+        for (int projectId = 0; projectId < graph.Count; projectId++)
+        {
+            if (Matches(graph.PathOf(projectId)))
+            {
+                matched.Add(projectId);
+            }
+        }
+
+        return matched;
+    }
+
+    private ProjectSet MatchByGlob(ProjectGraph graph)
+    {
+        string[] fullPaths = new string[graph.Count];
+        string[] pathsWithoutExtension = new string[graph.Count];
+        for (int projectId = 0; projectId < graph.Count; projectId++)
+        {
+            ProjectPath path = graph.PathOf(projectId);
+            fullPaths[projectId] = path.Value;
+            pathsWithoutExtension[projectId] = path.Directory.Combine(path.NameWithoutExtension).Value;
+        }
+
+        string[] candidates = [.. fullPaths, .. pathsWithoutExtension];
+        HashSet<string> matchingCandidates = [.. pathMatcher.Match(candidates).Files.Select(match => match.Path)];
+        ProjectSet matched = new(graph.Count);
+        for (int projectId = 0; projectId < graph.Count; projectId++)
+        {
+            bool matchesFullPath = matchingCandidates.Contains(fullPaths[projectId]);
+            bool matchesWithoutExtension = matchingCandidates.Contains(pathsWithoutExtension[projectId]);
+            if (matchesFullPath || matchesWithoutExtension)
+            {
+                matched.Add(projectId);
+            }
+        }
+
+        return matched;
+    }
+
     private static string NormalizeSeparators(string rawPattern)
     {
         return rawPattern.Replace(WindowsSeparator, Separator);

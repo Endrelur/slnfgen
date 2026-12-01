@@ -92,7 +92,7 @@ public class SelectionBenchmarks
     }
 
     /// <summary>
-    /// Matches one glob against every project path, which is the per-project cost of a glob rule.
+    /// Matches one glob against every project path, one call per project, which is how the selection worked before the batch match.
     /// </summary>
     /// <returns>The number of matching projects.</returns>
     [Benchmark]
@@ -109,6 +109,17 @@ public class SelectionBenchmarks
         }
 
         return matches;
+    }
+
+    /// <summary>
+    /// Matches the same glob against every project in one batch, which is what the selection does now.
+    /// </summary>
+    /// <returns>The number of matching projects.</returns>
+    [Benchmark]
+    public int GlobMatchAllProjects()
+    {
+        var matcher = new ProjectPatternMatcher(TestExclusionGlob);
+        return matcher.MatchAll(loaded.Graph).Count;
     }
 
     private static FilterSpec Filter(

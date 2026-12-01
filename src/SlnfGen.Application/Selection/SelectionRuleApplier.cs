@@ -41,16 +41,7 @@ internal sealed class SelectionRuleApplier(ProjectGraph graph)
 
     private ProjectSet MatchProjects(string pattern)
     {
-        ProjectPatternMatcher matcher = new(pattern);
-        ProjectSet matched = new(graph.Count);
-        for (int projectId = 0; projectId < graph.Count; projectId++)
-        {
-            if (matcher.Matches(graph.PathOf(projectId)))
-            {
-                matched.Add(projectId);
-            }
-        }
-
-        return matched;
+        var matcher = new ProjectPatternMatcher(pattern);
+        return matcher.MatchAll(graph);
     }
 }
