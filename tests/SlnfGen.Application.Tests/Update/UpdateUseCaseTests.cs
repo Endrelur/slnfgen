@@ -168,6 +168,18 @@ public sealed class UpdateUseCaseTests
         error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
     }
 
+    // A lower requested version must not match a higher listed one: the feed would install a version the user did not ask for.
+    [Fact]
+    public void FeedInvalid_WhenALowerRequestedVersionIsListedAsAHigherOne_AndNothingIsDownloaded()
+    {
+        var scenario = new UpdateScenario();
+
+        Error error = ResultAssertions.ErrorOf(Run(scenario, current: "0.3.0", target: "0.1.0"));
+
+        error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+        scenario.Feed.DidNotReceiveWithAnyArgs().DownloadArchive(default!, default!, default, default!, TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public void ChecksumMismatch_ChangesNothingAndRemovesTheDownload()
     {

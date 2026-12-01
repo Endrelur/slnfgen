@@ -104,6 +104,15 @@ public sealed class ReleaseSelectorTests
     }
 
     [Fact]
+    public void Select_FailsWhenTheRequestedVersionIsLowerThanTheListedOne()
+    {
+        IReadOnlyList<ChecksumEntry> entries = Entries("slnfgen-0.2.0-linux-x64.tar.gz");
+        SemanticVersion requested = ResultAssertions.ValueOf(SemanticVersion.Parse("0.1.0"));
+
+        ResultAssertions.ErrorOf(ReleaseSelector.Select(entries, Linux, requested)).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
+    [Fact]
     public void Select_FailsWhenTheRequestedVersionHasNoArchiveForThePlatform()
     {
         IReadOnlyList<ChecksumEntry> entries = Entries("slnfgen-0.3.0-win-x64.zip");
