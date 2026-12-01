@@ -6,4 +6,5 @@ namespace SlnfGen.IntegrationTests.Support;
 /// </summary>
 /// <param name="Observed">The per-filter project counts and the finding counts that the tool produced.</param>
 /// <param name="Oracle">The counts that scripts/oracle_closure.py computed from the project files.</param>
-internal sealed record FixtureExpectations(ObservedNumbers Observed, OracleNumbers Oracle);
+/// <param name="DoctorExitCode">The exit code that doctor returns on the pinned commit: 0 when it reports no error, 3 when it reports one.</param>
+internal sealed record FixtureExpectations(ObservedNumbers Observed, OracleNumbers Oracle, int DoctorExitCode);

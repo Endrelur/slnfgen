@@ -94,8 +94,14 @@ public abstract class RepositoryIntegrationTests(string repositoryName)
     }
 
     [Fact]
-    public void Doctor_ExitsZeroOrThree_AndPrintsOneJsonDocument()
+    public void Doctor_ExitsWithTheRecordedCode_AndPrintsOneJsonDocument()
     {
-        RunChecks.DoctorExitsWithZeroOrThreeAndPrintsOneJsonDocument(repositoryName);
+        RunChecks.DoctorExitsWithTheRecordedCodeAndPrintsOneJsonDocument(repositoryName);
+    }
+
+    [Fact]
+    public void Diff_IsNewOrUnchangedBeforeAndUnchangedAfterGenerate()
+    {
+        DiffChecks.DiffIsNewOrUnchangedBeforeAndUnchangedAfterGenerate(repositoryName);
     }
 }

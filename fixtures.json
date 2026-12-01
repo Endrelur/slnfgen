@@ -39,7 +39,8 @@
         "updateOrRemoveReferences": 0,
         "missingIncludeReferences": 0,
         "referencesWithCaseOnlyMismatch": 0
-      }
+      },
+      "doctorExitCode": 0
     },
     "centralProject": "dotnet",
     "performance": {
@@ -88,7 +89,8 @@
         "updateOrRemoveReferences": 25,
         "missingIncludeReferences": 0,
         "referencesWithCaseOnlyMismatch": 0
-      }
+      },
+      "doctorExitCode": 0
     },
     "centralProject": "Microsoft.CodeAnalysis.LanguageServer",
     "performance": {
@@ -139,7 +141,8 @@
         "updateOrRemoveReferences": 2,
         "missingIncludeReferences": 0,
         "referencesWithCaseOnlyMismatch": 0
-      }
+      },
+      "doctorExitCode": 0
     },
     "centralProject": "Microsoft.AspNetCore",
     "performance": {

@@ -46,17 +46,18 @@ internal static class RunChecks
     }
 
     /// <summary>
-    /// Checks that doctor exits with zero or three, prints one JSON document, and that the exit code agrees with the document.
+    /// Checks that doctor exits with the code recorded for the fixture on its pinned commit, prints one JSON document, and
+    /// that the exit code agrees with the document.
     /// </summary>
     /// <param name="repositoryName">The fixture to run against.</param>
-    public static void DoctorExitsWithZeroOrThreeAndPrintsOneJsonDocument(string repositoryName)
+    public static void DoctorExitsWithTheRecordedCodeAndPrintsOneJsonDocument(string repositoryName)
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         scenario.GenerateJson();
 
         CliRun doctor = scenario.RunWithConfig("doctor", "--format", "json", "--no-animation");
 
-        doctor.ExitCode.ShouldBeOneOf(ToolExitCodes.Success, ToolExitCodes.DoctorErrors);
+        doctor.ExitCode.ShouldBe(scenario.Pin.Expectations.DoctorExitCode, "the exit code recorded in fixtures.json");
         DoctorReport report = JsonReport.Read<DoctorReport>(doctor.StandardOutput);
         (doctor.ExitCode == ToolExitCodes.DoctorErrors).ShouldBe(report.HasErrors);
     }
