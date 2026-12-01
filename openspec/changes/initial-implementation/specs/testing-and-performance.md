@@ -16,7 +16,7 @@
 
 Assertions (from the failure-mode research):
 
-1. aspnetcore: every `$(RepoRoot)` project reference resolves to an existing file when `properties.RepoRoot` is set; no resolved path is malformed.
+1. aspnetcore: with `properties.RepoRoot` set, the `$(RepoRoot)` project references resolve. The dependency closure, the references outside the solution and the excluded references agree with the oracle (`scripts/oracle_closure.py`). Paths are not checked against the file system.
 2. roslyn: `Update`-only `ProjectReference` elements add no edges; aspnetcore `Remove` entries remove none silently.
 3. References coming from imported `.props` or `.targets` files are reported as unresolved or unscanned, never lost without a warning.
 4. Conditioned references are handled as documented (the condition is ignored, and the reference is listed in a warning).
