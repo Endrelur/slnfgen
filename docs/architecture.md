@@ -105,10 +105,12 @@ A full evaluation mode (`--evaluate`) is a later change. It is not built.
 - **The `.slnf` JSON is written by our own code.** No SDK is needed at run time. The `dotnet sln` command was not used because its behaviour differed between SDK versions.
 - **One file holds several filters.** A repository with many small filters needs one config, not one config per filter.
 - **Results, not exceptions.** Every failure is visible in the code path that produces it, and tests can check it without catching an exception.
+- **Two readers for solution files.** A `.slnx` file is read by slnfgen's own streaming reader, which lists the Path of each project and skips the rest. The Microsoft library reads only `.sln`. The library refused a `.slnx` project with an unknown extension and no `Type`, which made the whole solution unreadable. The own reader is checked against the library in the agreement tests and on the three fixtures.
 - **Contracts only.** Consumers depend on interfaces. Tests can replace any collaborator, and decorators can wrap any service. Implementations are internal, so no other assembly can depend on them.
 
 ## Known limits
 
 - The architecture tests enforce the layer, internal-implementation, registration, summary, primary-constructor and no-throw rules. Rules that only a person can judge, such as readability, are kept by review.
 - Decorators (`Decorate<TService, TDecorator>`) are used for timing only.
+- The own `.slnx` reader lists the projects under the `Solution` element and under its direct `Folder` elements. A project in a folder nested inside another folder is not listed, as the library does not list it. The `.sln` reader is the library's.
 - Speed and memory numbers, and the regression guard, are in [performance.md](performance.md).

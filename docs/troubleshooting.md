@@ -26,7 +26,9 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 | Id | Severity | Means | Usual cause | Fix |
 |---|---|---|---|---|
 | DOC020 | info | The solution loads. It says how many projects it lists. | None. | None. |
-| DOC020 | error | The solution could not be read. | Wrong `solution` path, a file that is not a valid `.sln` or `.slnx`, or two projects with the same name in one solution folder (`Project name 'Util' already exists`). | Fix the `solution` path. Relative paths start from the config folder. Rename one of the projects. |
+| DOC020 | error | The solution could not be read. The message gives the file, the reason and the line when it is known. | Wrong `solution` path, a file that is not a valid `.sln` or `.slnx`, a `.slnx` with a DTD, a `Project` without a `Path`, a folder name that is not a path such as `/Libs/`, or two projects with the same file name in one solution folder, whatever their extensions. | Fix the `solution` path. Relative paths start from the config folder. Rename one of the projects, or move it to another solution folder. |
+
+A `.slnx` project with an extension that the Microsoft library does not know, such as `.proj` or `.pyproj`, and no `Type` attribute is listed like any other. Its file is then read as an MSBuild project: a file that is not XML is reported as GEN003, and the run continues. A `.sln` file is read by the Microsoft library, which lists a project of any extension, and a classic `.sln` with an unknown project type GUID is listed too.
 | DOC021 | info | Every project listed in the solution exists on disk. | None. | None. |
 | DOC021 | error | A project is listed in the solution but its file is missing. | The project was deleted or moved and the solution was not updated. | Remove the project from the solution, or restore the file. |
 

@@ -2,6 +2,17 @@
 
 All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- `.slnx` files are read by slnfgen's own streaming reader, and `.sln` files by the Microsoft library, as before. A `.slnx` file is streamed, not loaded into a string.
+
+### Fixed
+
+- A `.slnx` project with no `Type` attribute and an extension that the Microsoft library does not know, such as `.proj` or `.pyproj`, no longer makes the whole solution unreadable. The project is listed, and its file is read as an MSBuild project.
+- Reading a large `.slnx` file is no longer quadratic. A 50,000-project synthetic solution took 375 s with the library and 3 s with the own reader on the machine in [docs/performance.md](docs/performance.md).
+
 ## [0.1.0]
 
 The first release. It is distributed through GitHub Releases only. It is not on NuGet.
@@ -29,8 +40,7 @@ The first release. It is distributed through GitHub Releases only. It is not on 
 ### Known limits
 
 - MSBuild is not evaluated. Conditions, imports (`<Import>`), wildcards in `Include`, and `Update` and `Remove` items are reported as warnings and not applied. A project reference that comes only from an import is not followed.
-- Parsing a `.sln` file is quadratic in the number of projects. At tens of thousands of projects in one solution, a run is slow.
-- A `.slnx` entry whose project type is unknown and has no `Type` attribute makes the whole solution read fail.
+- Parsing a `.sln` file is quadratic in the number of projects, according to the review's measurement. At tens of thousands of projects in one `.sln` solution, a run is slow. A `.slnx` file is not affected.
 - macOS binaries are not signed or notarized. A file downloaded with a browser gets a Gatekeeper warning.
 - Linux binaries target glibc. musl (Alpine) is not supported.
 - The Windows build was not run by hand. The Windows unit tests run in CI. The integration tests run on Linux only.

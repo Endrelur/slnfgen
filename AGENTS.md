@@ -70,6 +70,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 
 ## Verified pitfalls
 
+- **Solution readers.** `.slnx` is read by `Infrastructure/Solutions/SlnxProjectReader`, an XML reader that refuses DTDs with the line and applies the library's project-name and folder rules. The Microsoft library is used only for `.sln`, in `SolutionDocumentOpener`. The `SlnxLibraryAgreementTests` and the fixture reading check compare the own reader with the library.
 - **Test filters.** `dotnet test <project> --filter "FullyQualifiedName~X"` works on SDK 10.0.403 with xUnit v3. The trait filter is a runner option after `--`: `-- --filter-trait "Category=Integration"` and `-- --filter-not-trait "Category=Integration"`.
 - **Exit code 8** is "zero tests ran" in one project. Solution-level runs need `--ignore-exit-code 8`, or the Integration project fails the run.
 - **Spectre wraps text when the output is not a terminal.** `ConsoleProfile.Prepare` widens the console to 32767 columns. A test that checks one-line output relies on this.

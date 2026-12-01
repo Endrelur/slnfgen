@@ -136,9 +136,24 @@ layers of 1,000 projects; each project references five projects of the next laye
 50-filter case gives each filter one layer-0 project with its dependencies and excludes the layer-3 folder, so each
 selection has references to excluded projects, which produces SEL002 findings.
 
-Measured for this page: Release build of this commit and of `fb999cc` (the commit before the findings cap), the same
-machine, `generate --format json --no-animation`, the filter folder removed before each run, `/usr/bin/time -v` for wall
-time and peak resident memory.
+Measured for this change: Release builds of `ac9660a` (the library reader for `.slnx`, the commit before the own reader)
+and of `74e1729` (the own `.slnx` reader), on the same machine, `generate --format json --no-animation` with one filter,
+the filter folder removed before each run, `/usr/bin/time -v` for wall time and peak resident memory. The solutions were
+written by `scripts/make-layered-solution.py --projects N --filters 1`. The machine is an AMD Ryzen 7 2700X (8 cores, 16
+threads), 30 GiB RAM, Linux 7.0, .NET SDK 10.0.403. Another process ran on the same machine during the runs (load average
+4 to 7), so the wall times carry noise.
+
+| Case | Library reader (`ac9660a`): wall, peak RSS | Own reader (`74e1729`): wall, peak RSS |
+|---|---:|---:|
+| 10,000 projects, 1 filter (3 runs each) | median 13.2 s (13.3, 13.2, 11.6 s), 103 to 104 MB | median 0.89 s (0.89, 0.89, 0.91 s), 85 to 86 MB |
+| 50,000 projects, 1 filter (1 run each) | 374.9 s (6 min 15 s), 208 MB | 2.9 s, 166 MB |
+
+The 50,000-project run with the library reader finished within the 900 s limit that the run was given. The JSON report of
+each size is byte-identical between the two builds (the sha256 of the 10,000-project report is the same for all six
+runs, and the 50,000-project report too).
+
+Earlier measurement with the library reader, before the findings cap and before the own reader, kept because it counts the
+SEL002 findings that the cap changes. It was measured on `fb999cc` and on the commit with the cap, the same machine:
 
 | Case | Before the cap: wall, peak RSS, SEL002, report | After the cap: wall, peak RSS, SEL002, report |
 |---|---:|---:|
@@ -149,14 +164,16 @@ time and peak resident memory.
 Filter files total 6.6 KB (10k), 183 KB (50k, one filter) and 9.1 MB (50 filters). The report is the JSON document.
 
 What the cap changes: 26 SEL002 findings per filter instead of 45 (25 plus one summary). It does not change the time,
-which goes into reading the solution file: the same for one filter and for 50.
+which went into reading the solution file: the same for one filter and for 50. The 50-filter case was not measured with the
+own reader.
 
 Where the time goes. The review timed the solution file parse in `Microsoft.VisualStudio.SolutionPersistence` 1.0.52
-with in-process timers: 1.8 s at 5,000 projects, 4.5 s at 10,000, 20 s at 20,000, 130 s at 50,000, which is 98% of a
-50,000-project run, and quadratic in growth. Project reading (0.46 s at 10,000) and graph building (35 ms) are linear.
-The 366 s run here fits a parse that dominates, but it was not timed again. The real repositories (206 to 608 projects)
-are not affected. A streaming reader for `.slnx` would avoid the quadratic parse; it is a possible future change, and
-the parse should be reported upstream, since the slowdown is in the package and not in slnfgen.
+with in-process timers (the review's numbers, not repeated here): 1.8 s at 5,000 projects, 4.5 s at 10,000, 20 s at
+20,000, 130 s at 50,000, which is 98% of a 50,000-project run, and quadratic in growth. Project reading (0.46 s at
+10,000) and graph building (35 ms) are linear. For `.slnx` the parse is no longer the library's: the own reader takes the
+time shown in the table above, and the quadratic parse does not apply. For `.sln`, which is still read by the library,
+the review's growth figures stand as measured by the review, and the parse should be reported upstream, since the slowdown
+is in the package and not in slnfgen. The real repositories (206 to 608 projects) are not affected by either.
 
 ## Open questions
 
