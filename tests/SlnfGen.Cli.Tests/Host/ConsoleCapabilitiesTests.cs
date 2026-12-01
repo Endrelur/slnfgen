@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Host;
+using SlnfGen.Cli.Progress;
 using SlnfGen.Cli.Tests.Support;
 using Spectre.Console.Testing;
 using Xunit;
@@ -47,7 +48,11 @@ public sealed class ConsoleCapabilitiesTests
         var capabilities = new ConsoleCapabilities(console, environment);
 
         capabilities
-            .AllowsAnimation(noAnimationFlag: noAnimationFlag, jsonOutput: jsonOutput, quiet: quiet)
+            .AllowsAnimation(new ProgressOptions(
+                NoAnimationFlag: noAnimationFlag,
+                JsonOutput: jsonOutput,
+                Quiet: quiet,
+                Verbose: false))
             .ShouldBe(expectedAllowed);
     }
 

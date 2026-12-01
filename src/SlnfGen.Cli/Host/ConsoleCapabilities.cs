@@ -1,3 +1,4 @@
+using SlnfGen.Cli.Progress;
 using Spectre.Console;
 
 namespace SlnfGen.Cli.Host;
@@ -13,13 +14,11 @@ internal sealed class ConsoleCapabilities(IAnsiConsole console, ICliEnvironment 
     /// <summary>
     /// Decides whether spinners and progress bars may be drawn.
     /// </summary>
-    /// <param name="noAnimationFlag">True when the user passed --no-animation.</param>
-    /// <param name="jsonOutput">True when the output format is JSON.</param>
-    /// <param name="quiet">True when the user passed --quiet.</param>
+    /// <param name="options">The options of the run, whose flags decide the answer.</param>
     /// <returns>True only for an interactive, ANSI-capable console without CI or NO_COLOR set.</returns>
-    public bool AllowsAnimation(bool noAnimationFlag, bool jsonOutput, bool quiet)
+    public bool AllowsAnimation(ProgressOptions options)
     {
-        if (noAnimationFlag || jsonOutput || quiet)
+        if (options.NoAnimationFlag || options.JsonOutput || options.Quiet)
         {
             return false;
         }

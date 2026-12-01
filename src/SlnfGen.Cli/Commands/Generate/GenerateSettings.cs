@@ -69,6 +69,8 @@ internal sealed class GenerateSettings : CommonCommandSettings
         set;
     } = new();
 
+    private WorkerCountReading? parsedWorkerCount;
+
     /// <summary>
     /// Gets the options of the report: the diff is shown when asked for or implied by the check.
     /// </summary>
@@ -113,12 +115,13 @@ internal sealed class GenerateSettings : CommonCommandSettings
             return ValidationResult.Success();
         }
 
-        if (!TryReadWorkerCount(Parallel.Value, out int workers))
+        WorkerCountReading reading = ReadWorkerCount();
+        if (!reading.IsWholeNumber)
         {
             return ValidationResult.Error("--parallel expects a whole number, for example --parallel 4");
         }
 
-        return workers < 0
+        return reading.Workers < 0
             ? ValidationResult.Error("--parallel cannot be negative. Use 0 or no number for the processor count.")
             : ValidationResult.Success();
     }
@@ -130,8 +133,23 @@ internal sealed class GenerateSettings : CommonCommandSettings
             return 1;
         }
 
-        bool hasWorkerCount = TryReadWorkerCount(Parallel.Value, out int workers);
-        return hasWorkerCount && workers > 0 ? workers : processorCount;
+        WorkerCountReading reading = ReadWorkerCount();
+        return reading.IsWholeNumber && reading.Workers > 0 ? reading.Workers : processorCount;
+    }
+
+    /// <summary>
+    /// Reads the number after --parallel. The text is parsed once per run, so validation and the request agree on it.
+    /// </summary>
+    /// <returns>The reading of the text.</returns>
+    private WorkerCountReading ReadWorkerCount()
+    {
+        if (parsedWorkerCount is null)
+        {
+            bool isWholeNumber = TryReadWorkerCount(Parallel.Value, out int workers);
+            parsedWorkerCount = new WorkerCountReading(IsWholeNumber: isWholeNumber, Workers: workers);
+        }
+
+        return parsedWorkerCount;
     }
 
     private static bool TryReadWorkerCount(string? text, out int workers)

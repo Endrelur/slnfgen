@@ -34,7 +34,11 @@ internal static class FilterDefinitionMapper
         }
 
         Result<IReadOnlyList<SelectionRule>> includeResult =
-            RulesOf(document.Include, $"{filterPath}.include", name, configPath);
+            RulesOf(
+                documents: document.Include,
+                listPath: $"{filterPath}.include",
+                filterName: name,
+                configPath: configPath);
         if (!includeResult.TryGetValue(out IReadOnlyList<SelectionRule>? include))
         {
             includeResult.TryGetError(out Error includeError);
@@ -42,7 +46,11 @@ internal static class FilterDefinitionMapper
         }
 
         Result<IReadOnlyList<SelectionRule>> excludeResult =
-            RulesOf(document.Exclude, $"{filterPath}.exclude", name, configPath);
+            RulesOf(
+                documents: document.Exclude,
+                listPath: $"{filterPath}.exclude",
+                filterName: name,
+                configPath: configPath);
         if (!excludeResult.TryGetValue(out IReadOnlyList<SelectionRule>? exclude))
         {
             excludeResult.TryGetError(out Error excludeError);

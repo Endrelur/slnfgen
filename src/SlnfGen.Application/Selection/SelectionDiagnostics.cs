@@ -48,7 +48,7 @@ internal sealed class SelectionDiagnostics(ProjectGraph graph)
             {
                 if (removed.Contains(targetId))
                 {
-                    findings.Add(ExcludedReference(filterName, sourceId, targetId));
+                    findings.Add(ExcludedReference(filterName: filterName, sourceId: sourceId, targetId: targetId));
                 }
             }
         }
