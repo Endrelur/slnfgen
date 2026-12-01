@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <!-- The tests run the real CLI as a process, found by path. The reference also gives the performance guard the same composition
+             as the program, through the CLI friend assembly grant. -->
+        <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../Shared/RepositoryFiles.cs" Link="Support/RepositoryFiles.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+        <PackageReference Include="Shouldly" />
+        <PackageReference Include="xunit.v3" />
+    </ItemGroup>
+
+</Project>

@@ -1,0 +1,74 @@
+using SlnfGen.Contracts.Configuration;
+using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Projects;
+
+namespace SlnfGen.Application.Solutions;
+
+/// <summary>
+/// Works out where each filter reads its solution from and where its filter file is written, so that the relative
+/// paths stored in the filter file always point at the solution.
+/// </summary>
+internal sealed class ConfigPathResolver(SlnfGenConfig config)
+{
+    private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
+    private readonly IReadOnlyDictionary<string, string> resolvedProperties =
+        PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties);
+
+    /// <summary>
+    /// Gets the property values that project references substitute, with every path resolved against the folder of the
+    /// configuration file. Generate and doctor both read them from here. They are resolved once, when the resolver is
+    /// created, because every solution of a run uses the same values.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ResolvedProperties => resolvedProperties;
+
+    /// <summary>
+    /// Gets the full path of the solution a filter uses.
+    /// </summary>
+    /// <param name="filter">The filter whose solution is wanted.</param>
+    /// <returns>The solution path, resolved against the configuration directory.</returns>
+    public ProjectPath SolutionPathOf(FilterSpec filter)
+    {
+        string solutionText = filter.Solution ?? config.Solution;
+        return configDirectory.Combine(solutionText);
+    }
+
+    /// <summary>
+    /// Gets the full path of every solution the filters use, in filter order, with repeats.
+    /// </summary>
+    /// <param name="filters">The filters of the configuration.</param>
+    /// <returns>One solution path per filter.</returns>
+    public List<ProjectPath> SolutionPathsOf(IReadOnlyList<FilterSpec> filters)
+    {
+        return filters.Select(SolutionPathOf).ToList();
+    }
+
+    /// <summary>
+    /// Gets the full path of every solution the filters use, each once, in the order the filters first name them.
+    /// </summary>
+    /// <returns>One solution path per distinct solution.</returns>
+    public List<ProjectPath> DistinctSolutionPaths()
+    {
+        return SolutionPathsOf(config.Filters).Distinct().ToList();
+    }
+
+    /// <summary>
+    /// Gets the full path of the filter file a filter is written to.
+    /// </summary>
+    /// <param name="filter">The filter whose output is wanted.</param>
+    /// <returns>The output path, resolved against the configuration directory.</returns>
+    public ProjectPath OutputPathOf(FilterSpec filter)
+    {
+        return filter.Output.PathIn(configDirectory, filter.Name);
+    }
+
+    /// <summary>
+    /// Expresses the solution path of a filter relative to the folder of the filter file, as the filter file stores it.
+    /// </summary>
+    /// <param name="filter">The filter whose solution path is wanted.</param>
+    /// <returns>The relative path with forward slashes.</returns>
+    public string SolutionPathInFilter(FilterSpec filter)
+    {
+        ProjectPath outputDirectory = OutputPathOf(filter).Directory;
+        return ProjectPath.Relative(fromDirectory: outputDirectory, toPath: SolutionPathOf(filter)).Value;
+    }
+}

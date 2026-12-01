@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Schema reference that editors use for completion. The tool ignores it."
+    },
+    "solution": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The .sln or .slnx file that filters use unless a filter names its own. Relative to this file."
+    },
+    "properties": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Property values used to resolve $(Name) in ProjectReference paths."
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Unique name of the filter, compared ignoring case. Also the default file name."
+          },
+          "solution": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solution for this filter only. Overrides the top-level solution."
+          },
+          "output": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "directory": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Folder of the .slnf file, relative to the configuration file. Created when missing."
+              },
+              "fileName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "File name of the .slnf file. Must end in .slnf and must not contain a path separator."
+              }
+            },
+            "additionalProperties": false,
+            "description": "Where the generated .slnf file is written."
+          },
+          "include": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "project": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Project name, such as MyApp.Api, or a path or glob such as src/Shared/**."
+                },
+                "withDependencies": {
+                  "type": "boolean",
+                  "description": "When true, the transitive project references of the matched projects are included too."
+                }
+              },
+              "required": [
+                "project"
+              ],
+              "additionalProperties": false,
+              "description": "A project pattern in include or exclude."
+            },
+            "description": "Projects that start the filter. When empty, every project in the solution is included."
+          },
+          "exclude": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/properties/filters/items/properties/include/items",
+              "description": "A project pattern in include or exclude."
+            },
+            "description": "Projects removed from the filter. Exclusion always wins over inclusion."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "description": "One solution filter that slnfgen generates."
+      },
+      "description": "The filters to generate. At least one is required."
+    }
+  },
+  "required": [
+    "filters"
+  ],
+  "additionalProperties": false,
+  "description": "Configuration for slnfgen: which projects each solution filter lists."
+}

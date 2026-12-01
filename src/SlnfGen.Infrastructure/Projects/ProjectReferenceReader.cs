@@ -1,0 +1,46 @@
+using SlnfGen.Contracts.Projects;
+using SlnfGen.Domain.Projects;
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
+
+namespace SlnfGen.Infrastructure.Projects;
+
+/// <summary>
+/// Reads the references of one project file without evaluating MSBuild.
+/// </summary>
+internal sealed class ProjectReferenceReader : IProjectReferenceReader
+{
+    private const string ProjectDescription = "Project file";
+
+    /// <summary>
+    /// Reads the references of the project described by a request.
+    /// </summary>
+    /// <param name="request">The project to read and the properties needed to resolve its references.</param>
+    /// <returns>The references, or a failure when the project file is missing, malformed or contains a DTD.</returns>
+    public Result<ProjectReferences> Read(ProjectReadRequest request)
+    {
+        var solutionDirectory = ProjectPath.From(request.SolutionDirectory);
+        ProjectPath projectFile = solutionDirectory.Combine(request.Project.Value);
+        if (!File.Exists(projectFile.Value) && !Directory.Exists(projectFile.Value))
+        {
+            return Result.Failure<ProjectReferences>(new Error(
+                Code: ErrorCode.ProjectUnreadable,
+                Message: $"Project file '{ReferenceText.Shorten(projectFile.Value)}' does not exist. "
+                    + "Check the solution, or remove the project from the filter.",
+                Path: projectFile.Value));
+        }
+
+        ReferenceResolver resolver = new(
+            projectDirectory: projectFile.Directory,
+            solutionDirectory: solutionDirectory,
+            userProperties: request.Properties);
+        ProjectFileScanner scanner = new(resolver);
+        BoundaryFailure failure = new(ErrorCode.ProjectUnreadable, projectFile.Value, ProjectDescription);
+        return BoundedFileReader.Read(
+            projectFile.Value,
+            FileSizeLimits.SolutionAndProjectBytes,
+            failure,
+            stream => ProjectXmlFile.Scan(stream, request.Project, scanner));
+    }
+}

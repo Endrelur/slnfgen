@@ -45,3 +45,9 @@ artifacts/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Integration test fixtures (cloned by scripts/fetch-fixtures.sh)
+.fixtures/
+
+# Python bytecode from the oracle script
+__pycache__/

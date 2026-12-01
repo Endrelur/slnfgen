@@ -1,0 +1,3 @@
+# Method_Scenario_Expected naming is intentional in tests.
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none

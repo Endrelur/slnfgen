@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+
+    <ItemGroup>
+        <Compile Include="../Shared/TempDirectory.cs" Link="Support/TempDirectory.cs" />
+        <Compile Include="../Shared/ResultAssertions.cs" Link="Support/ResultAssertions.cs" />
+        <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Compile Include="../Shared/RepositoryFiles.cs" Link="Support/RepositoryFiles.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="NSubstitute" />
+        <PackageReference Include="Shouldly" />
+        <PackageReference Include="Spectre.Console.Cli.Testing" />
+        <PackageReference Include="Spectre.Console.Testing" />
+        <PackageReference Include="xunit.v3" />
+    </ItemGroup>
+
+</Project>

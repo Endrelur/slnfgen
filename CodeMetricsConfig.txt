@@ -1,0 +1,9 @@
+# Thresholds for the code metrics rules that .editorconfig enables as warnings.
+# CA1502 reports a method whose cyclomatic complexity is above this value. Roslyn default: 25.
+CA1502: 10
+# CA1505 reports a maintainability index below this value. Roslyn default: 10, which reports only the lowest band.
+CA1505: 20
+# CA1506 reports a type or member coupled with more than this many types. Roslyn defaults: 95 for types, 40 for members.
+# Chosen 40 (owner approved, rev 16): the rule counts framework types too, and a lower value forced tiny forwarding
+# classes. A class is still split along a real responsibility, not only to stay under this value.
+CA1506: 40

@@ -1,0 +1,129 @@
+using Shouldly;
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.Install;
+using SlnfGen.TestSupport;
+using Xunit;
+
+namespace SlnfGen.Infrastructure.Tests.Install;
+
+/// <summary>
+/// Runs real small programs through the version probe, so that the process start, the time limit, the output limit and the
+/// closed input are checked against the operating system. The programs are POSIX shell scripts, so the tests run on Linux
+/// and macOS only.
+/// </summary>
+public sealed class ProgramVersionProbeTests
+{
+    private static readonly ProbeLimits ShortLimits = new(Timeout: TimeSpan.FromSeconds(1), MaxOutputBytes: 4096);
+
+    [Fact]
+    public void PrintsTheVersion_ReturnsTheTrimmedText()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = WriteScript(temp, "echo 0.2.0");
+
+        string output = ResultAssertions.ValueOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        output.ShouldBe("0.2.0");
+    }
+
+    [Fact]
+    public void ExitsWithAnError_IsAFailureThatNamesTheExitCode()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = WriteScript(temp, "echo 0.2.0\nexit 1");
+
+        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("exited with code 1");
+    }
+
+    [Fact]
+    public void Hangs_IsStoppedAtTheTimeLimit()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = WriteScript(temp, "sleep 30");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        error.Message.ShouldContain("did not finish before the time limit");
+    }
+
+    [Fact]
+    public void PrintsMoreThanTheOutputLimit_IsAFailure()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = WriteScript(temp, "head -c 1048576 /dev/zero | tr '\\0' 'x'");
+
+        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("more than 4096 bytes");
+    }
+
+    [Fact]
+    public void ReadsNoInput_BecauseItsInputIsClosed()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = WriteScript(temp, "if read line; then echo \"input: $line\"; else echo \"no input\"; fi");
+
+        string output = ResultAssertions.ValueOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        output.ShouldBe("no input");
+    }
+
+    [Fact]
+    public void NotExecutable_IsAFailureThatDoesNotStartTheProgram()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string program = temp.WriteText("slnfgen", "#!/bin/sh\necho 0.2.0\n");
+
+        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("could not be started");
+    }
+
+    private static string WriteScript(TempDirectory temp, string body)
+    {
+        string path = temp.WriteText("slnfgen", $"#!/bin/sh\n{body}\n");
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        return path;
+    }
+}

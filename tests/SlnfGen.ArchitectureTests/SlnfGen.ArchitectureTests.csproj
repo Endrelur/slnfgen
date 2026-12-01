@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <Compile Include="../Shared/RepositoryFiles.cs" Link="Support/RepositoryFiles.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../../src/SlnfGen.Application/SlnfGen.Application.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Contracts/SlnfGen.Contracts.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Domain/SlnfGen.Domain.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Infrastructure/SlnfGen.Infrastructure.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+        <PackageReference Include="Shouldly" />
+        <PackageReference Include="xunit.v3" />
+    </ItemGroup>
+
+</Project>

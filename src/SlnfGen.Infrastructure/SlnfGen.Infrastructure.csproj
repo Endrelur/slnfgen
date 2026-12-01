@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="SlnfGen.Infrastructure.Tests" />
+        <InternalsVisibleTo Include="SlnfGen.Benchmarks" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="../SlnfGen.Contracts/SlnfGen.Contracts.csproj" />
+        <ProjectReference Include="../SlnfGen.Domain/SlnfGen.Domain.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+        <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" />
+    </ItemGroup>
+
+</Project>
