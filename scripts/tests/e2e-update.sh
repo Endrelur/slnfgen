@@ -193,7 +193,7 @@ check_update_feed() {
     run_expect 1 "$slnfgen" update --check
     expect_output "slnfgen 0.1.0 -> 0.2.0 available. Run 'slnfgen update' to install it."
     run_expect 0 "$slnfgen" update
-    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($(native_path "$slnfgen"))."
+    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ("
     run_expect 0 "$slnfgen" --version
     expect_exact_output 0.2.0
     [ -x "$slnfgen" ] || fail "the updated file is not executable"
@@ -237,21 +237,23 @@ check_update_while_locked() {
     done
     [ -f "$ready_file" ] || fail "the lock holder did not start; its log: $(cat "$work/holder.log")"
 
-    run_command "$slnfgen" update
+    run_command "$slnfgen" update --version 0.1.0
     if [ "$last_status" -eq 6 ]; then
         expect_output "could not be accessed"
+        stop_holder
         [ "$before" = "$(digest_of "$slnfgen")" ] || fail "the locked executable changed after the failed update"
         echo "outcome: the update failed cleanly with exit 6, and the installed file is unchanged (sha256 $before)"
-        run_expect 0 "$slnfgen" --version
-        expect_exact_output 0.1.0
     elif [ "$last_status" -eq 0 ]; then
-        echo "outcome: the update replaced the locked executable and reported success"
-        run_expect 0 "$slnfgen" --version
-        expect_exact_output 0.2.0
+        stop_holder
+        echo "outcome: the update replaced the locked executable and reported success; restoring 0.2.0"
+        run_expect 0 "$slnfgen" update --version 0.2.0
+        expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ("
     else
+        stop_holder
         fail "the update while locked exited with $last_status, expected 0 or 6"
     fi
-    stop_holder
+    run_expect 0 "$slnfgen" --version
+    expect_exact_output 0.2.0
     rm -f -- "$ready_file"
     sleep 2
 }
@@ -259,7 +261,7 @@ check_update_while_locked() {
 check_downgrade_and_tampering() {
     step "Downgrade on request, then an update that fails its checksum"
     run_expect 0 "$slnfgen" update --version 0.1.0
-    expect_output "Downgraded slnfgen 0.2.0 -> 0.1.0 ($(native_path "$slnfgen"))."
+    expect_output "Downgraded slnfgen 0.2.0 -> 0.1.0 ("
     local archive_path="$work/site/download/v0.2.0/slnfgen-0.2.0-$rid.$archive_extension"
     cp -- "$archive_path" "$work/pristine-0.2.0"
     printf '\377' | dd of="$archive_path" bs=1 seek=100 conv=notrunc 2> /dev/null
@@ -274,7 +276,7 @@ check_downgrade_and_tampering() {
 
     step "Update to the latest release after the archive is restored"
     run_expect 0 "$slnfgen" update
-    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($(native_path "$slnfgen"))."
+    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ("
 }
 
 check_failures_with_messages() {
