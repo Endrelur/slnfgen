@@ -435,3 +435,19 @@ test_install_sh_parses_as_posix_sh()
         assert_status 0
     fi
 }
+
+# The archive names are written by package-release.sh and parsed by install.sh. This test builds all three platforms with the
+# packager, then checks that the checksum list holds the names the packager wrote and that the installer requests the one for
+# this platform by exactly that name. A change to one side alone fails here.
+test_install_sh_reads_the_archive_names_that_package_release_writes()
+{
+    build_standard_site
+    serve_site
+    local written
+    written="$(cd "$SCRATCH/site/download/v0.2.0" && ls slnfgen-0.2.0-*)"
+    assert_eq $'slnfgen-0.2.0-linux-x64.tar.gz\nslnfgen-0.2.0-osx-arm64.tar.gz\nslnfgen-0.2.0-win-x64.zip' "$written"
+    assert_eq "$written" "$(cut -c 67- "$SCRATCH/site/download/v0.2.0/SHA256SUMS")"
+    run_install --dir "$SCRATCH/bin"
+    assert_status 0
+    assert_contains "GET /download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz" "$(cat "$SCRATCH/site.server.log")"
+}
