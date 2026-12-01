@@ -11,8 +11,11 @@ namespace SlnfGen.Contracts.Configuration;
 /// <param name="Solution">The default solution path for filters that do not name their own.</param>
 /// <param name="Properties">MSBuild-style property values used to resolve references such as <c>$(Name)</c>.</param>
 /// <param name="Filters">The filters to generate, in the order they were written.</param>
+/// <param name="FollowImports">Whether project references in imported files are followed. False in this version, so they
+/// are reported and not followed.</param>
 public sealed record SlnfGenConfig(
     string ConfigDirectory,
     string Solution,
     IReadOnlyDictionary<string, string> Properties,
-    IReadOnlyList<FilterSpec> Filters);
+    IReadOnlyList<FilterSpec> Filters,
+    bool FollowImports = false);

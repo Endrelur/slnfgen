@@ -21,6 +21,7 @@ internal static class ConfigDocumentFactory
             Schema = schemaReference,
             Solution = NullIfEmpty(config.Solution),
             Properties = new Dictionary<string, string>(config.Properties, StringComparer.Ordinal),
+            FollowImports = config.FollowImports ? true : null,
             Filters = config.Filters.Select(FilterFrom).ToList(),
         };
     }
