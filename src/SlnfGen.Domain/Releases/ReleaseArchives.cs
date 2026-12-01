@@ -37,7 +37,14 @@ public static class ReleaseArchives
                 continue;
             }
 
-            string versionText = fileName[Prefix.Length..^suffix.Length];
+            // A name that is shorter than the prefix and the suffix together has no room for a version.
+            int versionLength = fileName.Length - Prefix.Length - suffix.Length;
+            if (versionLength <= 0)
+            {
+                return Result.Failure<ReleaseArchive>(InvalidName(fileName));
+            }
+
+            string versionText = fileName.Substring(Prefix.Length, versionLength);
             Result<SemanticVersion> version = SemanticVersion.Parse(versionText);
             if (version.TryGetValue(out SemanticVersion? value))
             {

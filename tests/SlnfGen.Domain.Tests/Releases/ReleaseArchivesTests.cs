@@ -39,6 +39,17 @@ public sealed class ReleaseArchivesTests
     }
 
     [Theory]
+    [InlineData("slnfgen-linux-x64.tar.gz")]
+    [InlineData("slnfgen-win-x64.zip")]
+    [InlineData("slnfgen--linux-x64.tar.gz")]
+    public void Parse_RejectsAShortNameAsAnInvalidFeedWithoutThrowing(string fileName)
+    {
+        Result<ReleaseArchive> result = ReleaseArchives.Parse(fileName);
+
+        ResultAssertions.ErrorOf(result).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
+    [Theory]
     [InlineData("slnfgen-0.2.0-linux-x64.tar.gz", true)]
     [InlineData("slnfgen-0.2.0-win-x64.zip", true)]
     [InlineData("SHA256SUMS", false)]

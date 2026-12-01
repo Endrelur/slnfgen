@@ -112,6 +112,17 @@ public sealed class ReleaseSelectorTests
         ResultAssertions.ErrorOf(ReleaseSelector.Select(entries, Linux, requested)).Code.ShouldBe(ErrorCode.UpdateAssetMissing);
     }
 
+    [Theory]
+    [InlineData("slnfgen-linux-x64.tar.gz")]
+    [InlineData("slnfgen-linux-x64.tar.gz.zip")]
+    public void Select_FailsWithAnInvalidFeedWhenTheArchiveNameIsTooShort(string fileName)
+    {
+        IReadOnlyList<ChecksumEntry> entries = Entries(fileName);
+
+        ResultAssertions.ErrorOf(ReleaseSelector.Select(entries, Linux, requested: null)).Code
+            .ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
     private static List<ChecksumEntry> Entries(params string[] fileNames)
     {
         return fileNames.Select(fileName => new ChecksumEntry(FileName: fileName, Sha256Hex: Digest)).ToList();

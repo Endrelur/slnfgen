@@ -60,6 +60,18 @@ public sealed class ReleaseChecksumsTests
         ResultAssertions.ErrorOf(result).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
     }
 
+    [Theory]
+    [InlineData("a/slnfgen-0.2.0-linux-x64.tar.gz")]
+    [InlineData("a\\slnfgen-0.2.0-win-x64.zip")]
+    [InlineData("../slnfgen-0.2.0-linux-x64.tar.gz")]
+    [InlineData("..\\slnfgen-0.2.0-win-x64.zip")]
+    public void Parse_RefusesAFileNameWithAFolderPartAsAMalformedLine(string fileName)
+    {
+        string text = $"{Digest}  {fileName}\n";
+
+        ResultAssertions.ErrorOf(ReleaseChecksums.Parse(text)).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
     [Fact]
     public void Parse_RejectsAFileWithTheSameNameTwice()
     {
