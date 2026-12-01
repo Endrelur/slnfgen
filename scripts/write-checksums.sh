@@ -54,8 +54,8 @@ main() {
     local temp_file="$dir/.SHA256SUMS.tmp.$$"
     (
         cd -- "$dir"
-        hash_files "${sorted_names[@]}" > "$temp_file"
-    )
+        hash_files "${sorted_names[@]}"
+    ) > "$temp_file"
     mv -f -- "$temp_file" "$dir/SHA256SUMS"
     echo "write-checksums: wrote $dir/SHA256SUMS with ${#sorted_names[@]} entries"
 }

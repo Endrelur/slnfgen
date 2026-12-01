@@ -70,3 +70,11 @@ test_write_checksums_refuses_a_folder_without_archives()
     assert_contains "no slnfgen-*.tar.gz or slnfgen-*.zip archive" "$CAPTURED_OUT"
     assert_no_file "$SCRATCH/empty/SHA256SUMS"
 }
+
+test_write_checksums_accepts_a_relative_folder()
+{
+    make_archives
+    capture bash -c "cd '$SCRATCH' && bash '$scripts_dir/write-checksums.sh' dist"
+    assert_status 0
+    assert_file "$SCRATCH/dist/SHA256SUMS"
+}
