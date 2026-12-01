@@ -23,8 +23,8 @@ The folder to install into. The default is slnfgen\bin in %LOCALAPPDATA%. The fo
 .NOTES
 The environment variable SLNFGEN_RELEASE_BASE_URL replaces the release base, for a mirror. It must start with https://, or be
 http://127.0.0.1 or http://localhost, which the tests use. A failure names its cause. Run as a file, a failure ends the script
-with exit code 1. Run in a session (the scriptblock form, or Get-Content | Invoke-Expression), it is an error message, and
-the session stays open. The archive layout and the file names are described in docs/releasing.md.
+with exit code 1. Run in a session (the scriptblock form, or Get-Content | Invoke-Expression), it is an error in that session,
+which stays open. The archive layout and the file names are described in docs/releasing.md.
 #>
 param(
     # The version is checked in Install-Slnfgen, not here. A [ValidatePattern] attribute on this block breaks the raw form:
@@ -479,33 +479,39 @@ function Write-PathHint([string]$FolderPath) {
     Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$FolderPath', 'User')"
 }
 
-# A script that runs as a file has its own scope, and its variables and functions end with it. Otherwise the script was run
-# in the user's session (Invoke-Expression, or the scriptblock form), and the names below are removed when it ends, so that
-# a user's own variables and functions are not left changed. A user variable named Version or Dir, or a function with one
-# of these names, is replaced at the start and cannot be restored: that is the price of the raw form. The finally block
-# runs after a failure too, and the failure is still reported.
+# A script that runs as a file has its own scope, and its variables and functions end with it. A failure is then the exit code
+# of the process, so that a caller can tell. Otherwise the script was run in the user's session (Invoke-Expression, or the
+# scriptblock form): the names below are removed when it ends, so that a user's own variables and functions are not left
+# changed, and a failure is an error in the session, which stays open. An exit there would close the terminal window. A user
+# variable named Version or Dir, or a function with one of these names, is replaced at the start and cannot be restored: that
+# is the price of the raw form.
 $runFromFile = -not [string]::IsNullOrEmpty($PSCommandPath)
-$installFailed = $false
+$failureMessage = $null
 try {
     Install-Slnfgen -RequestedVersion $Version -TargetFolder $Dir
 }
 catch {
-    $installFailed = $true
-    $Host.UI.WriteErrorLine($_.Exception.Message)
-}
-finally {
-    if (-not $runFromFile) {
-        foreach ($name in @('Version', 'Dir', 'runFromFile', 'installFailed')) {
-            Remove-Variable -Name $name -ErrorAction SilentlyContinue
-        }
-        foreach ($name in @('Install-Slnfgen', 'Get-PrintableText', 'Get-ReleaseBase', 'Resolve-InstallFolder', 'New-HttpClient', 'Save-Download', 'Copy-Bounded', 'Assert-AddressAllowed', 'Read-ChecksumList', 'Split-ArchiveName', 'Assert-FileDigest', 'Assert-ArchiveMembers', 'Copy-ExecutableFromArchive', 'Assert-ReportedVersion', 'Invoke-Program', 'Test-ExecutableRunning', 'Put-Executable', 'Write-PathHint')) {
-            Remove-Item -LiteralPath "Function:\$name" -ErrorAction SilentlyContinue
-        }
-    }
+    $failureMessage = $_.Exception.Message
 }
 
-# Started as a file, a failure is the exit code of the process, so that a caller can tell. In the user's own session the
-# error above is all that is shown: an exit there would close the terminal window.
-if ($installFailed -and $runFromFile) {
-    exit 1
+if ($runFromFile) {
+    if ($failureMessage) {
+        $Host.UI.WriteErrorLine($failureMessage)
+        exit 1
+    }
+    return
+}
+
+try {
+    if ($failureMessage) {
+        throw $failureMessage
+    }
+}
+finally {
+    foreach ($name in @('Version', 'Dir', 'runFromFile', 'failureMessage')) {
+        Remove-Variable -Name $name -ErrorAction SilentlyContinue
+    }
+    foreach ($name in @('Install-Slnfgen', 'Get-PrintableText', 'Get-ReleaseBase', 'Resolve-InstallFolder', 'New-HttpClient', 'Save-Download', 'Copy-Bounded', 'Assert-AddressAllowed', 'Read-ChecksumList', 'Split-ArchiveName', 'Assert-FileDigest', 'Assert-ArchiveMembers', 'Copy-ExecutableFromArchive', 'Assert-ReportedVersion', 'Invoke-Program', 'Test-ExecutableRunning', 'Put-Executable', 'Write-PathHint')) {
+        Remove-Item -LiteralPath "Function:\$name" -ErrorAction SilentlyContinue
+    }
 }

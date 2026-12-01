@@ -36,8 +36,11 @@ function Assert-Equal($Expected, $Actual, [string]$Message) {
     }
 }
 
+# A console may break a long message across lines, so the comparison treats every run of white space as one space.
 function Assert-Contains([string]$Needle, [string]$Haystack, [string]$Message) {
-    if (-not $Haystack.Contains($Needle)) {
+    $flatNeedle = [regex]::Replace($Needle, '\s+', ' ')
+    $flatHaystack = [regex]::Replace($Haystack, '\s+', ' ')
+    if (-not $flatHaystack.Contains($flatNeedle)) {
         throw "${Message}: expected the output to contain [$Needle], got [$Haystack]"
     }
 }
