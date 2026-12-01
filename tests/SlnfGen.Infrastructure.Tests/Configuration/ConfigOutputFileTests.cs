@@ -81,6 +81,21 @@ public sealed class ConfigOutputFileTests : IDisposable
     }
 
     [Fact]
+    public void Load_BackslashFolderThatIsTheDefaultFolder_FailsNamingBothFilters()
+    {
+        // The JSON text holds sub\\.. which reads as sub\.., and a backslash separates folder segments.
+        string configPath = WriteTwoFilters(
+            first: ("alpha", "same.slnf", "sub\\\\.."),
+            second: ("beta", "same.slnf", null));
+
+        Error error = ResultAssertions.ErrorOf(new JsonConfigLoader().Load(configPath));
+
+        error.Code.ShouldBe(ErrorCode.ConfigInvalid);
+        error.Message.ShouldContain("alpha");
+        error.Message.ShouldContain("beta");
+    }
+
+    [Fact]
     public void Load_SameFileNameInDifferentFolders_Loads()
     {
         string configPath = WriteTwoFilters(

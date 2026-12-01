@@ -9,8 +9,6 @@ namespace SlnfGen.Infrastructure.Configuration;
 /// </summary>
 internal static class FilterDefinitionMapper
 {
-    private const string SlnfExtension = ".slnf";
-
     /// <summary>
     /// Maps one filter, checking its name, output file name and rules.
     /// </summary>
@@ -121,7 +119,7 @@ internal static class FilterDefinitionMapper
         if (fileName is null)
         {
             // The default file name is the filter name with the extension, so it gets the same device check.
-            string defaultFileName = filterName + SlnfExtension;
+            string defaultFileName = filterName + OutputSpec.Extension;
             if (PlainNameRules.IsWindowsDeviceFileName(defaultFileName))
             {
                 return ConfigErrors.Invalid<OutputSpec>(
@@ -160,11 +158,11 @@ internal static class FilterDefinitionMapper
                 configPath);
         }
 
-        if (!fileName.EndsWith(SlnfExtension, StringComparison.OrdinalIgnoreCase))
+        if (!fileName.EndsWith(OutputSpec.Extension, StringComparison.OrdinalIgnoreCase))
         {
             return ConfigErrors.Invalid<string>(
                 $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath} "
-                + $"that does not end in {SlnfExtension}.",
+                + $"that does not end in {OutputSpec.Extension}.",
                 configPath);
         }
 

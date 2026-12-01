@@ -58,8 +58,7 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     /// <returns>The output path, resolved against the configuration directory.</returns>
     public ProjectPath OutputPathOf(FilterSpec filter)
     {
-        string fileName = filter.Output.FileName ?? $"{filter.Name}.slnf";
-        return OutputDirectoryOf(filter).Combine(fileName);
+        return filter.Output.PathIn(configDirectory, filter.Name);
     }
 
     /// <summary>
@@ -71,15 +70,5 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     {
         ProjectPath outputDirectory = OutputPathOf(filter).Directory;
         return ProjectPath.Relative(fromDirectory: outputDirectory, toPath: SolutionPathOf(filter)).Value;
-    }
-
-    private ProjectPath OutputDirectoryOf(FilterSpec filter)
-    {
-        if (filter.Output.Directory is null)
-        {
-            return configDirectory;
-        }
-
-        return configDirectory.Combine(filter.Output.Directory);
     }
 }

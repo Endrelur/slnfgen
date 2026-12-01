@@ -1,4 +1,5 @@
 using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 
@@ -10,8 +11,6 @@ namespace SlnfGen.Infrastructure.Configuration;
 /// </summary>
 internal static class ConfigOutputFiles
 {
-    private const string DefaultExtension = ".slnf";
-
     /// <summary>
     /// Checks that no two filters resolve to the same output file, comparing the full paths ignoring case.
     /// </summary>
@@ -24,11 +23,12 @@ internal static class ConfigOutputFiles
         string configDirectory,
         string configPath)
     {
-        Dictionary<string, string> filterNameByFile = new(StringComparer.OrdinalIgnoreCase);
+        var configFolder = ProjectPath.From(configDirectory);
+        Dictionary<ProjectPath, string> filterNameByFile = [];
         foreach (FilterSpec filter in filters)
         {
-            Result<string> outputFile = OutputFileOf(filter, configDirectory);
-            if (!outputFile.TryGetValue(out string? fullPath))
+            Result<ProjectPath> outputFile = OutputFileOf(filter, configDirectory, configFolder);
+            if (!outputFile.TryGetValue(out ProjectPath fullPath))
             {
                 return Result.Failure<IReadOnlyList<FilterSpec>>(ErrorOf(outputFile));
             }
@@ -48,15 +48,20 @@ internal static class ConfigOutputFiles
         return Result.Success(filters);
     }
 
-    private static Result<string> OutputFileOf(FilterSpec filter, string configDirectory)
+    private static Result<ProjectPath> OutputFileOf(FilterSpec filter, string configDirectory, ProjectPath configFolder)
     {
+        // A path the file system cannot hold is a configuration error. The path that is compared is the one that the
+        // write uses, so this probe only refuses; it never decides whether two filters collide.
         string directory = filter.Output.Directory ?? string.Empty;
-        string fileName = filter.Output.FileName ?? $"{filter.Name}{DefaultExtension}";
+        string fileName = filter.Output.FileNameFor(filter.Name);
         BoundaryFailure failure = new(
             ErrorCode.ConfigInvalid,
             Path: directory,
             Description: $"Output folder of filter '{filter.Name}'");
-        return BoundaryGuard.Run(failure, () => Path.GetFullPath(Path.Combine(configDirectory, directory, fileName)));
+        Result<string> holdable = BoundaryGuard.Run(
+            failure,
+            () => Path.GetFullPath(Path.Combine(configDirectory, directory, fileName)));
+        return holdable.Map(_ => filter.Output.PathIn(configFolder, filter.Name));
     }
 
     private static Error ErrorOf<T>(Result<T> result)
