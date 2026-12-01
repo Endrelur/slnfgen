@@ -313,7 +313,8 @@ The install scripts, `scripts/install.sh` and `scripts/install.ps1`, are describ
 `main` is protected by a repository ruleset. The ruleset is kept in [`.github/rulesets/main.json`](.github/rulesets/main.json) so that it can be reviewed and imported again.
 
 - Every change reaches `main` through a pull request. Nobody pushes to `main`, deletes it or force-pushes it.
-- All seven CI checks must succeed, and the branch must be up to date with `main` before it merges: build and sdk integration (Linux), unit tests (Windows), workflow and script lint, secrets scan, and the install and update end-to-end job on Ubuntu, macOS and Windows.
+- All six required CI checks must succeed, and the branch must be up to date with `main` before it merges: build and sdk integration (Linux), unit tests (Windows), workflow and script lint, secrets scan, and the install and update end-to-end job on Ubuntu and Windows.
+- The install and update end-to-end job on macOS still runs on every pull request, but it is not required. GitHub's macOS runners queue for 10 to 15 minutes at times, and a required check that never starts would block every merge. Look at its result before you merge a change to the installer or the updater.
 - No approving review is required, because a project with one maintainer cannot approve its own pull request. Raise `required_approving_review_count` in the file when a second maintainer joins.
 - The release workflow is not a required check. It runs only when release files change.
 - If a check is renamed in `.github/workflows/ci.yml`, change its name in the ruleset in the same pull request, or merging stops.
