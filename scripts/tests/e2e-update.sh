@@ -295,8 +295,16 @@ check_downgrade_and_tampering() {
     cp -- "$work/pristine-0.2.0" "$archive_path"
 
     step "Update to the latest release after the archive is restored"
+    local aside_before aside_after
+    aside_before="$(aside_digest)"
     run_expect 0 "$slnfgen" update
     expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ("
+    if [ "$is_windows" = yes ] && [ -n "$aside_before" ]; then
+        # The file left by the previous update is removed or replaced by this one: the next update cleans up the last.
+        aside_after="$(aside_digest)"
+        [ "$aside_before" != "$aside_after" ] || fail "the $executable_name.old left by the previous update was not removed or replaced"
+        echo "stale $executable_name.old replaced: sha256 $aside_before -> ${aside_after:-removed}"
+    fi
 }
 
 # Publishes 0.3.0, which is not the latest release, with a program that prints 'not a program' instead of its version. On
@@ -327,7 +335,31 @@ check_broken_program_is_refused() {
     echo "installed file sha256 before and after the refused update: $after"
     run_expect 0 "$slnfgen" --version
     expect_exact_output 0.2.0
-    [ "$(ls -A -- "$install_dir")" = "$executable_name" ] || fail "the install folder holds files other than $executable_name: $(ls -A -- "$install_dir")"
+    check_install_folder_holds_only_the_program
+}
+
+# The install folder holds the program. On Windows an update renames the running program to $executable_name.old, and the
+# next update removes it, so that name is allowed there, and only there. The listing is printed on failure.
+check_install_folder_holds_only_the_program() {
+    local listing name
+    listing="$(ls -A -- "$install_dir")"
+    while IFS= read -r name; do
+        case "$name" in
+            "$executable_name") ;;
+            "$executable_name.old")
+                [ "$is_windows" = yes ] || fail "the install folder holds files other than $executable_name: [$listing]"
+                ;;
+            *) fail "the install folder holds files other than $executable_name: [$listing]" ;;
+        esac
+    done <<< "$listing"
+    [ -f "$slnfgen" ] || fail "the install folder does not hold $executable_name: [$listing]"
+}
+
+# Prints the digest of the file that a Windows update leaves beside the installed program, or nothing when there is none.
+aside_digest() {
+    if [ -f "$slnfgen.old" ]; then
+        digest_of "$slnfgen.old"
+    fi
 }
 
 check_failures_with_messages() {
