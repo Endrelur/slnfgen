@@ -57,7 +57,7 @@ Default file name: `slnfgen.json`, discovered in the current directory when no p
 
 ## Validation of the config file
 
-- `output.fileName` is a plain file name that ends in `.slnf`. It must not contain a path separator, `:`, a control character or a Unicode format character (such as a right-to-left override), and its base name must not be a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, case-insensitive, with any extension). A filter `name` follows the same character rules.
+- `output.fileName` is a plain file name that ends in `.slnf`. It must not contain a path separator, `:`, a control character or a Unicode format character (such as a right-to-left override), and its base name must not be a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, case-insensitive, with any extension). A filter `name` follows the same character rules, and the default file name `<name>.slnf` is checked like an explicit `fileName` (a filter named `CON` needs an explicit `output.fileName`).
 - A key that appears twice in the same JSON object is an error (exit 2, with the JSON path). It is never resolved by letting the last one win.
 - A reference path that is longer than 4096 characters after property expansion is reported as an unresolved reference (`GEN002`, with a shortened text) and is not followed. Messages that echo a path or reference show at most 200 characters.
 - A filter `name` is a plain name: it must not contain `/`, `\`, `..` as a segment, a rooted path or control characters. (It becomes the default file name, so a path in it would write outside the output directory.)
