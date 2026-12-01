@@ -31,7 +31,7 @@ internal static class SolutionLoader
         var solutionDirectory = ProjectPath.From(model.Directory);
         IReadOnlyDictionary<string, string> properties =
             PropertyValueResolver.ResolveAll(solutionDirectory, fixture.Properties);
-        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create();
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false);
         List<Result<ProjectReferences>> reads = [];
         foreach (ProjectPath project in model.Projects)
         {

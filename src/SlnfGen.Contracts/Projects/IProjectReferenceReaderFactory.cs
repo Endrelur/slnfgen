@@ -7,8 +7,11 @@ namespace SlnfGen.Contracts.Projects;
 public interface IProjectReferenceReaderFactory
 {
     /// <summary>
-    /// Creates a reader with an empty cache of imported files.
+    /// Creates a reader with an empty cache of imported files, for a run whose configuration says whether imported files
+    /// are followed.
     /// </summary>
+    /// <param name="followImports">True to evaluate the imported files and follow the references they hold. False to read
+    /// only the project files and report the references in imported files.</param>
     /// <returns>A new reader for one run.</returns>
-    IProjectReferenceReader Create();
+    IProjectReferenceReader Create(bool followImports);
 }

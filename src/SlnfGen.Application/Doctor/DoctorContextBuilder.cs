@@ -42,7 +42,10 @@ internal sealed class DoctorContextBuilder(
         }
 
         ConfigPathResolver paths = new(loadedConfig);
-        var graphLoader = new SolutionGraphLoader(solutionReader, projectReaderFactory.Create(), SilentProgress);
+        var graphLoader = new SolutionGraphLoader(
+            solutionReader,
+            projectReaderFactory.Create(followImports: loadedConfig.FollowImports),
+            SilentProgress);
         List<DoctorSolution> solutions = [];
         foreach (ProjectPath solutionPath in paths.DistinctSolutionPaths())
         {

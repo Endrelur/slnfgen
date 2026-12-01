@@ -23,7 +23,7 @@ internal static class ProjectReads
         string projectPath,
         IReadOnlyDictionary<string, string>? properties = null)
     {
-        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create();
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false);
         var request = new ProjectReadRequest(
             SolutionDirectory: solutionDirectory.FullPath,
             Project: ProjectPath.From(projectPath),

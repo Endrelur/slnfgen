@@ -32,7 +32,7 @@ public class ProjectReadingBenchmarks
     public void Setup()
     {
         LoadedSolution loaded = SolutionLoader.Load(Repo);
-        reader = new ProjectReferenceReaderFactory().Create();
+        reader = new ProjectReferenceReaderFactory().Create(followImports: false);
         requests = loaded.RequestsForEveryProject();
         largestRequest = loaded.RequestForLargestProject();
     }
