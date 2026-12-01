@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace SlnfGen.Domain.Projects;
 
 /// <summary>
@@ -13,6 +15,7 @@ public readonly record struct ProjectPath
     private const char Separator = '/';
     private const char WindowsSeparator = '\\';
     private const char DriveSeparator = ':';
+    private const string ParentSegment = "..";
 
     private readonly string? value;
 
@@ -84,6 +87,11 @@ public readonly record struct ProjectPath
     /// <summary>
     /// Resolves a path relative to this directory, applying <c>..</c> segments.
     /// </summary>
+    /// <remarks>
+    /// This is called once per project reference, so it works on spans and builds the result in one buffer. The list
+    /// version allocated about 1.3 KB and took 0.6 us per call; this one allocates about 0.7 KB and takes 0.3 us
+    /// (BenchmarkDotNet, docs/performance.md).
+    /// </remarks>
     /// <param name="relative">A relative path, or an absolute path that replaces this directory.</param>
     /// <returns>The resolved path.</returns>
     public ProjectPath Combine(string relative)
@@ -95,33 +103,42 @@ public readonly record struct ProjectPath
         }
 
         bool isRooted = Text.StartsWith(Separator);
-        List<string> resolved = [];
-        AppendResolvingParents(resolved, isRooted, SplitSegments(Text));
-        AppendResolvingParents(resolved, isRooted, SplitSegments(forwardSlashes));
+        var resolved = new ResolvedSegments(capacity: Text.Length + forwardSlashes.Length);
+        resolved.AppendResolvingParents(new SegmentCursor(Text), isRooted);
+        resolved.AppendResolvingParents(new SegmentCursor(forwardSlashes), isRooted);
 
-        return new ProjectPath(Join(isRooted, resolved));
+        return new ProjectPath(resolved.ToText(isRooted));
     }
 
     /// <summary>
     /// Expresses a path as relative to a directory, so the result can be written into a file that lives there.
     /// </summary>
+    /// <remarks>
+    /// Called once per project reference and once per filter entry, so it avoids the per-segment strings. The list version
+    /// allocated about 2.3 KB and took 1.1 us per call; this one allocates about 1 KB and takes 0.5 us (docs/performance.md).
+    /// </remarks>
     /// <param name="fromDirectory">The directory the result is relative to.</param>
     /// <param name="toPath">The path to express.</param>
     /// <returns>The relative path, using <c>..</c> to climb out of the directory.</returns>
     public static ProjectPath Relative(ProjectPath fromDirectory, ProjectPath toPath)
     {
-        List<string> fromSegments = SplitSegments(fromDirectory.Text);
-        List<string> toSegments = SplitSegments(toPath.Text);
+        int commonCount = CountCommonLeadingSegments(fromDirectory.Text, toPath.Text);
+        int fromCount = new SegmentCursor(fromDirectory.Text).CountRemaining();
+        var remainingTo = new SegmentCursor(toPath.Text);
+        remainingTo.SkipSegments(commonCount);
 
-        int commonCount = CountCommonLeadingSegments(fromSegments, toSegments);
-        List<string> relativeSegments = [];
-        for (int climb = commonCount; climb < fromSegments.Count; climb++)
+        var relative = new StringBuilder();
+        for (int climb = commonCount; climb < fromCount; climb++)
         {
-            relativeSegments.Add("..");
+            AppendSegment(relative, "..");
         }
 
-        relativeSegments.AddRange(toSegments.Skip(commonCount));
-        return new ProjectPath(Join(isRooted: false, relativeSegments));
+        while (remainingTo.TryNext(out ReadOnlySpan<char> segment))
+        {
+            AppendSegment(relative, segment);
+        }
+
+        return new ProjectPath(relative.ToString());
     }
 
     /// <summary>
@@ -174,34 +191,14 @@ public readonly record struct ProjectPath
         return segments;
     }
 
-    private static void AppendResolvingParents(List<string> resolved, bool isRooted, List<string> segments)
+    private static int CountCommonLeadingSegments(string first, string second)
     {
-        foreach (string segment in segments)
-        {
-            if (!string.Equals(segment, "..", StringComparison.Ordinal))
-            {
-                resolved.Add(segment);
-                continue;
-            }
-
-            bool canRemoveSegment = resolved.Count > 0 && !string.Equals(resolved[^1], "..", StringComparison.Ordinal);
-            if (canRemoveSegment)
-            {
-                resolved.RemoveAt(resolved.Count - 1);
-            }
-            else if (!isRooted)
-            {
-                resolved.Add(segment);
-            }
-        }
-    }
-
-    private static int CountCommonLeadingSegments(List<string> first, List<string> second)
-    {
+        var firstSegments = new SegmentCursor(first);
+        var secondSegments = new SegmentCursor(second);
         int commonCount = 0;
-        while (commonCount < first.Count
-            && commonCount < second.Count
-            && string.Equals(first[commonCount], second[commonCount], StringComparison.OrdinalIgnoreCase))
+        while (firstSegments.TryNext(out ReadOnlySpan<char> firstSegment)
+            && secondSegments.TryNext(out ReadOnlySpan<char> secondSegment)
+            && firstSegment.Equals(secondSegment, StringComparison.OrdinalIgnoreCase))
         {
             commonCount++;
         }
@@ -209,9 +206,150 @@ public readonly record struct ProjectPath
         return commonCount;
     }
 
+    private static void AppendSegment(StringBuilder text, ReadOnlySpan<char> segment)
+    {
+        if (text.Length > 0)
+        {
+            text.Append(Separator);
+        }
+
+        text.Append(segment);
+    }
+
     private static string Join(bool isRooted, List<string> segments)
     {
         string joined = string.Join(Separator, segments);
         return isRooted ? Separator + joined : joined;
     }
+
+    /// <summary>
+    /// Walks the segments of a path text as spans, skipping empty segments and <c>.</c>, without allocating for each segment.
+    /// </summary>
+    private struct SegmentCursor(string text)
+    {
+        private int position;
+
+        /// <summary>
+        /// Moves to the next segment that a path keeps.
+        /// </summary>
+        /// <param name="segment">The segment text, valid while the source text lives.</param>
+        /// <returns>False when no segment is left.</returns>
+        public bool TryNext(out ReadOnlySpan<char> segment)
+        {
+            while (position < text.Length)
+            {
+                int end = text.IndexOf(Separator, position);
+                if (end < 0)
+                {
+                    end = text.Length;
+                }
+
+                ReadOnlySpan<char> candidate = text.AsSpan(position, end - position);
+                position = end + 1;
+                if (candidate.Length > 0 && !candidate.Equals(".", StringComparison.Ordinal))
+                {
+                    segment = candidate;
+                    return true;
+                }
+            }
+
+            segment = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Moves past a number of segments.
+        /// </summary>
+        /// <param name="count">The number of segments to skip.</param>
+        public void SkipSegments(int count)
+        {
+            for (int skipped = 0; skipped < count && TryNext(out _); skipped++)
+            {
+            }
+        }
+
+        /// <summary>
+        /// Counts the segments that remain from the current position, on a copy so that this cursor does not move.
+        /// </summary>
+        /// <returns>The number of remaining segments.</returns>
+        public readonly int CountRemaining()
+        {
+            SegmentCursor counting = this;
+            int count = 0;
+            while (counting.TryNext(out _))
+            {
+                count++;
+            }
+
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Collects the segments of a combined path while <c>..</c> segments remove the segment before them, so that a
+    /// combined path is built in one text buffer.
+    /// </summary>
+    private sealed class ResolvedSegments(int capacity)
+    {
+        private readonly StringBuilder text = new(capacity);
+        private readonly List<ResolvedSegment> segments = [];
+
+        /// <summary>
+        /// Adds the segments of one path text, applying each <c>..</c> to the segment before it.
+        /// </summary>
+        /// <param name="source">The segments to add, in order.</param>
+        /// <param name="isRooted">True when the combined path starts at a separator, so <c>..</c> cannot climb past the root.</param>
+        public void AppendResolvingParents(SegmentCursor source, bool isRooted)
+        {
+            while (source.TryNext(out ReadOnlySpan<char> segment))
+            {
+                if (!segment.Equals(ParentSegment, StringComparison.Ordinal))
+                {
+                    Push(segment, isParent: false);
+                    continue;
+                }
+
+                bool canRemoveSegment = segments.Count > 0 && !segments[^1].IsParent;
+                if (canRemoveSegment)
+                {
+                    RemoveLast();
+                }
+                else if (!isRooted)
+                {
+                    Push(segment, isParent: true);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Produces the combined text, with a leading separator when the path is rooted.
+        /// </summary>
+        /// <param name="isRooted">True when the path starts at a separator.</param>
+        /// <returns>The text of the combined path.</returns>
+        public string ToText(bool isRooted)
+        {
+            return isRooted ? Separator + text.ToString() : text.ToString();
+        }
+
+        private void Push(ReadOnlySpan<char> segment, bool isParent)
+        {
+            int start = text.Length;
+            AppendSegment(text, segment);
+            segments.Add(new ResolvedSegment(Start: segments.Count > 0 ? start + 1 : start, IsParent: isParent));
+        }
+
+        private void RemoveLast()
+        {
+            ResolvedSegment last = segments[^1];
+            segments.RemoveAt(segments.Count - 1);
+            text.Length = segments.Count > 0 ? last.Start - 1 : 0;
+        }
+    }
+
+    /// <summary>
+    /// Records where one segment starts in the combined text, and whether it is a <c>..</c> step that a later segment may remove.
+    /// </summary>
+    /// <param name="Start">The index of the segment's first character in the combined text.</param>
+    /// <param name="IsParent">True when the segment is <c>..</c>.</param>
+    private readonly record struct ResolvedSegment(int Start, bool IsParent);
 }
