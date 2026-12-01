@@ -45,15 +45,26 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
 
     private static Result<IReadOnlyList<string>> ReadStream(Stream stream, BoundaryFailure failure)
     {
-        using var xml = XmlReader.Create(stream, UntrustedXmlSettings.Create());
+        using var xml = XmlReader.Create(stream, CreateSettings());
         return new SlnxProjectReader(xml, failure).ReadSolution();
+    }
+
+    // The DTD is parsed far enough to show its DOCTYPE node, and the reader refuses it there, with its line. The parser's
+    // own refusal names no line. Nothing after the DOCTYPE is read, so no entity is declared or expanded, and the resolver
+    // is null, so no file outside the solution is opened.
+    private static XmlReaderSettings CreateSettings()
+    {
+        XmlReaderSettings settings = UntrustedXmlSettings.Create();
+        settings.DtdProcessing = DtdProcessing.Parse;
+        return settings;
     }
 
     private Result<IReadOnlyList<string>> ReadSolution()
     {
-        if (!MoveToRootElement())
+        Result root = MoveToRootElement();
+        if (root.TryGetError(out Error rootError))
         {
-            return failure.Fail<IReadOnlyList<string>>("has no root element.");
+            return Result.Failure<IReadOnlyList<string>>(rootError);
         }
 
         if (!IsNamed(RootElement))
@@ -71,17 +82,25 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
         return Result.Success<IReadOnlyList<string>>(projectPaths);
     }
 
-    private bool MoveToRootElement()
+    /// <summary>
+    /// Moves the reader to the root element. A DTD before it is a failure, and so is a document with no element.
+    /// </summary>
+    private Result MoveToRootElement()
     {
         while (reader.Read())
         {
+            if (reader.NodeType == XmlNodeType.DocumentType)
+            {
+                return Result.Failure(failure.ErrorFor($"has a DTD on line {LineOf()}, which is not allowed."));
+            }
+
             if (reader.NodeType == XmlNodeType.Element)
             {
-                return true;
+                return Result.Success();
             }
         }
 
-        return false;
+        return Result.Failure(failure.ErrorFor("has no root element."));
     }
 
     /// <summary>
@@ -141,8 +160,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
                 $"has a {ProjectElement} without a {PathAttribute} attribute on line {line}."));
         }
 
-        // The same comparison as the library's duplicate check: separators and letter case do not make two paths differ.
-        if (!listedPaths.Add(ProjectPath.From(path)))
+        if (!listedPaths.Add(KeyOf(path)))
         {
             return Result.Failure(failure.ErrorFor(
                 $"lists '{path}' more than once; the second listing is on line {line}."));
@@ -184,6 +202,16 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     private Result Truncated()
     {
         return Result.Failure(failure.ErrorFor("ends before its Solution element is closed."));
+    }
+
+    /// <summary>
+    /// Gets the identity of a listed project, which the library's duplicate check compares: separators, letter case and
+    /// <c>..</c> segments do not make two listings differ. The path is resolved from the solution folder, so it is the
+    /// same key that the solution folder rule gives.
+    /// </summary>
+    private static ProjectPath KeyOf(string path)
+    {
+        return ProjectPath.From(string.Empty).Combine(path);
     }
 
     private bool IsNamed(string name)

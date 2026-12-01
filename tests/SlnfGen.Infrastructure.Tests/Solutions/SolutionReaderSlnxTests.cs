@@ -125,4 +125,134 @@ public sealed class SolutionReaderSlnxTests : IDisposable
 
         error.Code.ShouldBe(ErrorCode.SolutionNotFound);
     }
+
+    [Fact]
+    public void ReadFile_ProjectsInDocumentOrder_ReturnsThePathsAsWritten()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Solution>
+              <Folder Name="/Libs/">
+                <Project Path="libs\B\B.csproj" />
+              </Folder>
+              <Project Path="A/A.csproj" />
+              <Folder Name="/Apps/">
+                <Project Path="Apps/C/C.csproj" />
+              </Folder>
+            </Solution>
+            """);
+
+        IReadOnlyList<string> paths = ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(solutionPath));
+
+        paths.ShouldBe([@"libs\B\B.csproj", "A/A.csproj", "Apps/C/C.csproj"]);
+    }
+
+    [Fact]
+    public void Read_DtdPresent_FailsNamingTheLine()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <?xml version="1.0"?>
+            <!DOCTYPE Solution>
+            <Solution>
+              <Project Path="src/App/App.csproj" />
+            </Solution>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("has a DTD on line 2");
+    }
+
+    [Fact]
+    public void Read_ExternalEntity_FailsAndDoesNotResolveIt()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <!DOCTYPE Solution [
+              <!ENTITY secret SYSTEM "file:///etc/hostname">
+            ]>
+            <Solution>
+              <Project Path="&secret;" />
+            </Solution>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("has a DTD on line 1");
+    }
+
+    [Fact]
+    public void Read_RootIsNotSolution_FailsNamingTheRootAndTheLine()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Root>
+              <Project Path="src/App/App.csproj" />
+            </Root>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("<Root>");
+        error.Message.ShouldContain("on line 1");
+    }
+
+    [Fact]
+    public void Read_ProjectWithoutPath_FailsNamingTheLine()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Solution>
+              <Project Path="src/App/App.csproj" />
+              <Project Type="{00000000-0000-0000-0000-000000000000}" />
+            </Solution>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("without a Path attribute on line 3");
+    }
+
+    [Fact]
+    public void Read_NotWellFormedXml_FailsWithTheLineOfTheError()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Solution>
+              <Project Path="src/App/App.csproj" />
+              <Project Path=
+            </Solution>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("is not valid XML");
+
+        // The parser reports the line where it found the unexpected token, which is the closing tag on line 4.
+        error.Message.ShouldContain("Line 4");
+    }
+
+    [Fact]
+    public void Read_EmptyFile_FailsWithSolutionUnreadable()
+    {
+        string solutionPath = directory.WriteText("App.slnx", string.Empty);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+    }
+
+    [Fact]
+    public void Read_ElementNestedBeyondTheLimit_FailsWithTheLimit()
+    {
+        // A skipped element is read to its end, so its nesting is bounded as well.
+        string deepContent = string.Concat(Enumerable.Repeat("<Level>", 70))
+            + string.Concat(Enumerable.Repeat("</Level>", 70));
+        string solutionPath = directory.WriteText("App.slnx", $"<Solution><Properties>{deepContent}</Properties></Solution>");
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("64 levels deep");
+    }
 }
