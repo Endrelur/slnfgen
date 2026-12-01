@@ -14,6 +14,7 @@ internal sealed class ReleaseTestServer : IDisposable
 {
     private readonly TcpListener listener;
     private readonly ConcurrentDictionary<string, ServedResponse> routes = new(StringComparer.Ordinal);
+    private readonly ConcurrentQueue<string> requests = new();
     private readonly CancellationTokenSource stopping = new();
     private readonly Task acceptLoop;
 
@@ -40,6 +41,12 @@ internal sealed class ReleaseTestServer : IDisposable
     /// Gets the address of the server, which is the value a test gives to SLNFGEN_RELEASE_BASE_URL.
     /// </summary>
     public string BaseUrl => $"http://127.0.0.1:{Port}";
+
+    /// <summary>
+    /// Gets the request paths that the server received, in the order received. A test checks it to prove that a refused
+    /// redirect was never requested.
+    /// </summary>
+    public string[] RequestedPaths => requests.ToArray();
 
     /// <summary>
     /// Serves a response for one request path.
@@ -101,6 +108,7 @@ internal sealed class ReleaseTestServer : IDisposable
             }
 
             string path = requestLine.Split(' ')[1];
+            requests.Enqueue(path);
             ServedResponse response = routes.TryGetValue(path, out ServedResponse? served)
                 ? served
                 : ServedResponse.Status(404, "not found");

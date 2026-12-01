@@ -99,17 +99,22 @@ public sealed class HttpReleaseFeedTests
         error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
     }
 
+    // The redirect names the same server under another host name, so the target would answer if it were followed. The
+    // refusal is checked by the exact message and by the request log: the moved path is never requested.
     [Fact]
-    public void ReadChecksums_RedirectToAnotherHost_IsRefused()
+    public void ReadChecksums_RedirectToAnotherHostOfTheSameServer_IsRefusedWithoutRequestingIt()
     {
         using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
-        harness.Server.Serve("/latest/download/SHA256SUMS", ServedResponse.RedirectTo("http://localhost:1/SHA256SUMS"));
+        string otherHost = $"http://localhost:{harness.Server.Port}/moved/SHA256SUMS";
+        harness.Server.Serve("/latest/download/SHA256SUMS", ServedResponse.RedirectTo(otherHost));
+        harness.Server.Serve("/moved/SHA256SUMS", ServedResponse.Ok(System.Text.Encoding.UTF8.GetBytes("moved  file\n")));
 
         Error error = ResultAssertions.ErrorOf(harness.Feed.ReadChecksums(
             ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
 
         error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
-        error.Message.ShouldContain("refused");
+        error.Message.ShouldBe("A redirect to an address that is not allowed was refused.");
+        harness.Server.RequestedPaths.ShouldBe(["/latest/download/SHA256SUMS"]);
     }
 
     [Fact]
@@ -133,7 +138,7 @@ public sealed class HttpReleaseFeedTests
             ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
 
         error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
-        error.Message.ShouldContain("redirects");
+        error.Message.ShouldBe("The release server sent too many redirects (more than 5).");
     }
 
     [Fact]
