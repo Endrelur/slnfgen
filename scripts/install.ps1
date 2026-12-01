@@ -485,16 +485,27 @@ function Write-PathHint([string]$FolderPath) {
 # of these names, is replaced at the start and cannot be restored: that is the price of the raw form. The finally block
 # runs after a failure too, and the failure is still reported.
 $runFromFile = -not [string]::IsNullOrEmpty($PSCommandPath)
+$installFailed = $false
 try {
     Install-Slnfgen -RequestedVersion $Version -TargetFolder $Dir
 }
+catch {
+    $installFailed = $true
+    Write-Error -Message $_.Exception.Message -ErrorAction Continue
+}
 finally {
     if (-not $runFromFile) {
-        foreach ($name in @('Version', 'Dir', 'runFromFile')) {
+        foreach ($name in @('Version', 'Dir', 'runFromFile', 'installFailed')) {
             Remove-Variable -Name $name -ErrorAction SilentlyContinue
         }
         foreach ($name in @('Install-Slnfgen', 'Get-PrintableText', 'Get-ReleaseBase', 'Resolve-InstallFolder', 'New-HttpClient', 'Save-Download', 'Copy-Bounded', 'Assert-AddressAllowed', 'Read-ChecksumList', 'Split-ArchiveName', 'Assert-FileDigest', 'Assert-ArchiveMembers', 'Copy-ExecutableFromArchive', 'Assert-ReportedVersion', 'Invoke-Program', 'Test-ExecutableRunning', 'Put-Executable', 'Write-PathHint')) {
             Remove-Item -LiteralPath "Function:\$name" -ErrorAction SilentlyContinue
         }
     }
+}
+
+# Started as a file, a failure is the exit code of the process, so that a caller can tell. In the user's own session the
+# error above is all that is shown: an exit there would close the terminal window.
+if ($installFailed -and $runFromFile) {
+    exit 1
 }

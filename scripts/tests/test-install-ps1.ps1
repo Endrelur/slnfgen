@@ -607,7 +607,7 @@ function Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse {
     Write-Checksums $folder
     Publish-Latest -Site $site -Version '0.2.0'
     $result = Invoke-Installer @('-Dir', $bin)
-    Assert-Equal 1 $result.ExitCode 'exit code'
+    Assert-Equal 1 $result.ExitCode "exit code (the output was: $($result.Output))"
     Assert-Missing (Join-Path $bin 'slnfgen.exe')
 }
 
