@@ -1,25 +1,41 @@
 #!/usr/bin/env bash
-# End-to-end check of `slnfgen update` through the real HTTP feed. It publishes the linux-x64 binary as 0.1.0 and as 0.2.0,
-# packages both, writes SHA256SUMS, serves the release tree on 127.0.0.1, installs 0.1.0, and runs the update against it.
-# It prints every command with its output, so the run can be pasted into a report.
+# End-to-end check of the install scripts and `slnfgen update` through a real HTTP feed on 127.0.0.1. For this machine's
+# platform it publishes the executable as 0.1.0 and as 0.2.0, packages both the way the release workflow does, serves the
+# release tree, installs 0.1.0 with the platform's installer, and runs the update against the server. It prints every
+# command with its output, so that a run can be pasted into a report.
 #
-# Not run by scripts/tests/run.sh: two publishes need the dotnet SDK and take minutes. Run it by hand before a release:
+# It runs on Linux (linux-x64), macOS (osx-arm64) and Windows under Git Bash (win-x64). On Linux and macOS the installer
+# is install.sh, run with sh as the one-line install runs it. On Windows it is install.ps1, run under Windows PowerShell 5.1
+# and under PowerShell 7, and the update is also checked while another process holds the executable open.
+#
+# Not run by scripts/tests/run.sh: two publishes need the dotnet SDK and take minutes. The install-e2e job of CI runs it,
+# and it can be run by hand from the repository root:
 #   scripts/tests/e2e-update.sh
-# Needs dotnet, python3, GNU tar and gzip, and sha256sum or shasum. It works only in a new temporary folder, which is
-# removed at the end.
+# Needs dotnet, Python 3 (python3, or python on Windows), tar and gzip, and sha256sum or shasum. On Windows it also needs zip,
+# powershell and pwsh. macOS needs GNU tar and GNU touch (docs/releasing.md). It works only in a new temporary folder, which
+# is removed at the end.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/slnfgen-e2e-update.XXXXXX")"
-server_pid=""
+# shellcheck source=scripts/tests/site-lib.sh
+source "$repo_root/scripts/tests/site-lib.sh"
+
 checks=0
+last_status=0
 last_output=""
+is_windows=no
+rid=""
+executable_name=""
+archive_extension=""
+slnfgen=""
+install_dir=""
+holder_pid=""
+ready_file=""
 
 cleanup() {
-    if [ -n "$server_pid" ]; then
-        kill "$server_pid" 2> /dev/null || true
-        wait "$server_pid" 2> /dev/null || true
-    fi
+    stop_holder
+    stop_site
     rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -34,25 +50,38 @@ step() {
     echo "== $*"
 }
 
-# Runs a command, prints the command and its output, and fails unless the exit status is the expected one. A stack trace in
-# the output always fails the run, because the command must report errors as messages.
-run_expect() {
-    local expected_status="$1"
-    shift
+# Prints a path the way Windows programs see it, so that a message that contains the path can be matched.
+native_path() {
+    if [ "$is_windows" = yes ] && command -v cygpath > /dev/null 2>&1; then
+        cygpath -w "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
+# Runs a command, prints the command and its output with the exit status, and keeps both for the checks below. A stack
+# trace in the output always fails the run, because the command must report errors as messages.
+run_command() {
     echo
     echo "\$ $*"
-    local status=0
     set +e
     last_output="$("$@" 2>&1)"
-    status=$?
+    last_status=$?
     set -e
     printf '%s\n' "$last_output"
-    echo "[exit $status]"
+    echo "[exit $last_status]"
     checks=$((checks + 1))
-    [ "$status" -eq "$expected_status" ] || fail "expected exit $expected_status, got $status"
     case "$last_output" in
         *"   at "* | *"Unhandled exception"* | *"Unexpected"*) fail "the output has a stack trace or an unexpected error" ;;
     esac
+}
+
+# Runs a command and fails unless its exit status is the expected one.
+run_expect() {
+    local expected_status="$1"
+    shift
+    run_command "$@"
+    [ "$last_status" -eq "$expected_status" ] || fail "expected exit $expected_status, got $last_status"
 }
 
 expect_output() {
@@ -62,93 +91,177 @@ expect_output() {
     esac
 }
 
-expect_no_output() {
-    case "$last_output" in
-        *"$1"*) fail "the output must not contain: $1" ;;
-        *) ;;
+# Checks the whole output, ignoring carriage returns, which a Windows console adds.
+expect_exact_output() {
+    local text
+    text="$(printf '%s' "$last_output" | tr -d '\r')"
+    [ "$text" = "$1" ] || fail "expected the output to be exactly [$1], got [$text]"
+}
+
+detect_platform() {
+    case "$(uname -s)" in
+        Linux)
+            [ "$(uname -m)" = x86_64 ] || fail "this run needs an x86_64 Linux runner, found $(uname -m)"
+            rid=linux-x64
+            executable_name=slnfgen
+            archive_extension=tar.gz
+            ;;
+        Darwin)
+            [ "$(uname -m)" = arm64 ] || fail "this run needs an arm64 Mac, found $(uname -m)"
+            rid=osx-arm64
+            executable_name=slnfgen
+            archive_extension=tar.gz
+            ;;
+        MINGW* | MSYS* | CYGWIN*)
+            is_windows=yes
+            rid=win-x64
+            executable_name=slnfgen.exe
+            archive_extension=zip
+            ;;
+        *)
+            fail "unsupported system $(uname -s)"
+            ;;
     esac
 }
 
 require_tools() {
     local tool
-    for tool in dotnet python3 tar gzip; do
+    for tool in dotnet tar gzip; do
         command -v "$tool" > /dev/null 2>&1 || fail "$tool is not on PATH"
     done
-}
-
-# Prints the SHA-256 digest of a file, with whichever tool the system has.
-digest_of() {
-    if command -v sha256sum > /dev/null 2>&1; then
-        sha256sum -- "$1" | cut -d ' ' -f 1
-    else
-        shasum -a 256 -- "$1" | cut -d ' ' -f 1
+    if [ "$is_windows" = yes ]; then
+        for tool in zip powershell pwsh; do
+            command -v "$tool" > /dev/null 2>&1 || fail "$tool is not on PATH"
+        done
+    fi
+    find_python || fail "no Python 3 interpreter"
+    if ! command -v sha256sum > /dev/null 2>&1 && ! command -v shasum > /dev/null 2>&1; then
+        fail "neither sha256sum nor shasum is installed"
     fi
 }
 
-# Publishes the two versions, packages them into the release tree and writes SHA256SUMS like the release workflow.
+# Publishes the two versions, packages them into the release tree and writes SHA256SUMS, as the release workflow does.
 build_release_tree() {
-    step "Publishing 0.1.0 and 0.2.0 for linux-x64"
-    "$repo_root/scripts/publish-release.sh" linux-x64 "$work/publish/0.1.0"
-    "$repo_root/scripts/publish-release.sh" linux-x64 "$work/publish/0.2.0" 0.2.0
-    run_expect 0 "$work/publish/0.1.0/slnfgen" --version
-    expect_output "0.1.0"
-    run_expect 0 "$work/publish/0.2.0/slnfgen" --version
-    expect_output "0.2.0"
+    step "Publishing 0.1.0 and 0.2.0 for $rid"
+    run_expect 0 "$repo_root/scripts/publish-release.sh" "$rid" "$work/publish/0.1.0" 0.1.0
+    run_expect 0 "$repo_root/scripts/publish-release.sh" "$rid" "$work/publish/0.2.0" 0.2.0
+    run_expect 0 "$work/publish/0.1.0/$executable_name" --version
+    expect_exact_output 0.1.0
+    run_expect 0 "$work/publish/0.2.0/$executable_name" --version
+    expect_exact_output 0.2.0
 
     step "Packaging the release tree"
-    "$repo_root/scripts/package-release.sh" 0.1.0 linux-x64 "$work/publish/0.1.0" "$work/site/download/v0.1.0"
-    "$repo_root/scripts/package-release.sh" 0.2.0 linux-x64 "$work/publish/0.2.0" "$work/site/download/v0.2.0"
-    "$repo_root/scripts/write-checksums.sh" "$work/site/download/v0.1.0"
-    "$repo_root/scripts/write-checksums.sh" "$work/site/download/v0.2.0"
-    mkdir -p -- "$work/site/latest/download"
-    cp -- "$work/site/download/v0.2.0/"* "$work/site/latest/download/"
-}
-
-start_server() {
-    step "Serving the release tree on 127.0.0.1"
-    port="$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')"
-    (cd -- "$work/site" && exec python3 -m http.server --bind 127.0.0.1 "$port") > "$work/server.log" 2>&1 &
-    server_pid=$!
-    local ready=0
-    for _ in $(seq 1 50); do
-        if python3 -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=2)' \
-            "http://127.0.0.1:$port/latest/download/SHA256SUMS" 2> /dev/null; then
-            ready=1
-            break
-        fi
-        sleep 0.2
+    local version
+    for version in 0.1.0 0.2.0; do
+        run_expect 0 "$repo_root/scripts/package-release.sh" "$version" "$rid" "$work/publish/$version" "$work/site/download/v$version"
+        run_expect 0 "$repo_root/scripts/write-checksums.sh" "$work/site/download/v$version"
     done
-    [ "$ready" -eq 1 ] || fail "the local server did not answer on port $port"
-    echo "serving $work/site at http://127.0.0.1:$port"
+    publish_latest "$work/site" 0.2.0
+    run_expect 0 cat "$work/site/latest/download/SHA256SUMS"
 }
 
-main() {
-    require_tools
-    build_release_tree
-    start_server
+start_release_server() {
+    step "Serving the release tree on 127.0.0.1"
+    start_site "$work/site" || fail "the local server did not start"
+    echo "serving $work/site at $site_base"
+}
 
-    local slnfgen="$work/install/slnfgen"
-    local port_base="http://127.0.0.1:$port"
-    mkdir -p -- "$work/install"
-    tar -xzf "$work/site/download/v0.1.0/slnfgen-0.1.0-linux-x64.tar.gz" -C "$work/install" slnfgen
-    export SLNFGEN_RELEASE_BASE_URL="$port_base"
+# Installs 0.1.0 with the platform's installer. On Windows the installer runs under both PowerShell editions, so the second
+# run also replaces an install that the first run made.
+install_first_version() {
+    step "Installing 0.1.0 with the platform installer"
+    export SLNFGEN_RELEASE_BASE_URL="$site_base"
+    install_dir="$work/install"
+    if [ "$is_windows" = yes ]; then
+        local installer
+        installer="$(native_path "$repo_root/scripts/install.ps1")"
+        run_expect 0 powershell -NoProfile -ExecutionPolicy Bypass -File "$installer" -Version 0.1.0 -Dir "$(native_path "$install_dir")"
+        expect_output "Installed slnfgen 0.1.0"
+        run_expect 0 pwsh -NoProfile -ExecutionPolicy Bypass -File "$installer" -Version 0.1.0 -Dir "$(native_path "$install_dir")"
+        expect_output "Installed slnfgen 0.1.0"
+    else
+        run_expect 0 sh "$repo_root/scripts/install.sh" --version 0.1.0 --dir "$install_dir"
+        expect_output "Installed slnfgen 0.1.0 to "
+    fi
+    slnfgen="$install_dir/$executable_name"
+    run_expect 0 "$slnfgen" --version
+    expect_exact_output 0.1.0
+}
 
-    step "Installed 0.1.0, updating to the latest release"
+check_update_feed() {
+    step "Update check, then the update to the latest release"
     run_expect 1 "$slnfgen" update --check
     expect_output "slnfgen 0.1.0 -> 0.2.0 available. Run 'slnfgen update' to install it."
     run_expect 0 "$slnfgen" update
-    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($slnfgen)."
+    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($(native_path "$slnfgen"))."
     run_expect 0 "$slnfgen" --version
-    expect_output "0.2.0"
+    expect_exact_output 0.2.0
     [ -x "$slnfgen" ] || fail "the updated file is not executable"
     run_expect 0 "$slnfgen" update
     expect_output "slnfgen 0.2.0 is up to date."
+}
 
+# Stops the lock holder of check_update_while_locked, if it still runs. On Windows the PID of a native process is found in
+# /proc, and taskkill ends the process itself.
+stop_holder() {
+    if [ -n "$holder_pid" ]; then
+        local winpid
+        winpid="$(cat "/proc/$holder_pid/winpid" 2> /dev/null || true)"
+        if [ -n "$winpid" ]; then
+            taskkill //F //PID "$winpid" > /dev/null 2>&1 || true
+        fi
+        kill "$holder_pid" 2> /dev/null || true
+        wait "$holder_pid" 2> /dev/null || true
+        holder_pid=""
+    fi
+}
+
+# Windows only. The holder opens the executable without the share-delete flag, which keeps the update's rename from
+# succeeding while the handle is open. Two outcomes are clean: the update fails with exit 6 and the installed file is
+# unchanged, or the update succeeds. Anything else fails the run. The output says which outcome happened.
+check_update_while_locked() {
+    step "The update while another process holds the executable open (Windows only)"
+    ready_file="$work/lock-ready"
+    local before
+    before="$(digest_of "$slnfgen")"
+    HOLD_PATH="$(native_path "$slnfgen")" HOLD_READY="$(native_path "$ready_file")" \
+        powershell -NoProfile -NonInteractive -Command \
+        '$stream = [System.IO.File]::Open($env:HOLD_PATH, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read); Set-Content -LiteralPath $env:HOLD_READY -Value locked; Start-Sleep -Seconds 300; $stream.Close()' \
+        > "$work/holder.log" 2>&1 &
+    holder_pid=$!
+    local waited=0
+    while [ ! -f "$ready_file" ] && [ "$waited" -lt 60 ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+    [ -f "$ready_file" ] || fail "the lock holder did not start; its log: $(cat "$work/holder.log")"
+
+    run_command "$slnfgen" update
+    if [ "$last_status" -eq 6 ]; then
+        expect_output "could not be accessed"
+        [ "$before" = "$(digest_of "$slnfgen")" ] || fail "the locked executable changed after the failed update"
+        echo "outcome: the update failed cleanly with exit 6, and the installed file is unchanged (sha256 $before)"
+        run_expect 0 "$slnfgen" --version
+        expect_exact_output 0.1.0
+    elif [ "$last_status" -eq 0 ]; then
+        echo "outcome: the update replaced the locked executable and reported success"
+        run_expect 0 "$slnfgen" --version
+        expect_exact_output 0.2.0
+    else
+        fail "the update while locked exited with $last_status, expected 0 or 6"
+    fi
+    stop_holder
+    rm -f -- "$ready_file"
+    sleep 2
+}
+
+check_downgrade_and_tampering() {
     step "Downgrade on request, then an update that fails its checksum"
     run_expect 0 "$slnfgen" update --version 0.1.0
-    expect_output "Downgraded slnfgen 0.2.0 -> 0.1.0 ($slnfgen)."
-    cp -- "$work/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz" "$work/pristine-0.2.0.tar.gz"
-    printf '\377' | dd of="$work/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz" bs=1 seek=100 conv=notrunc 2> /dev/null
+    expect_output "Downgraded slnfgen 0.2.0 -> 0.1.0 ($(native_path "$slnfgen"))."
+    local archive_path="$work/site/download/v0.2.0/slnfgen-0.2.0-$rid.$archive_extension"
+    cp -- "$archive_path" "$work/pristine-0.2.0"
+    printf '\377' | dd of="$archive_path" bs=1 seek=100 conv=notrunc 2> /dev/null
     local before after
     before="$(digest_of "$slnfgen")"
     run_expect 6 "$slnfgen" update --version 0.2.0
@@ -156,25 +269,45 @@ main() {
     after="$(digest_of "$slnfgen")"
     [ "$before" = "$after" ] || fail "the installed file changed after a failed checksum"
     echo "installed file sha256 before and after the failed update: $after"
-    cp -- "$work/pristine-0.2.0.tar.gz" "$work/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz"
+    cp -- "$work/pristine-0.2.0" "$archive_path"
 
     step "Update to the latest release after the archive is restored"
     run_expect 0 "$slnfgen" update
-    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($slnfgen)."
+    expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ($(native_path "$slnfgen"))."
+}
 
-    step "Failures that must exit 6 with a message"
+check_failures_with_messages() {
+    step "Failures that must exit 6 or 2 with a message"
     run_expect 6 "$slnfgen" update --version 9.9.9
     expect_output "Release 9.9.9 was not found at 127.0.0.1"
     run_expect 2 "$slnfgen" update --version bad
     expect_output "'bad' is not a version"
+}
 
+check_dotnet_copy_cannot_update() {
     step "A copy started through the dotnet host cannot update itself"
-    dotnet build "$repo_root/src/SlnfGen.Cli/SlnfGen.Cli.csproj" --configuration Release --output "$work/dll" --nologo > /dev/null
+    run_expect 0 dotnet build "$repo_root/src/SlnfGen.Cli/SlnfGen.Cli.csproj" --configuration Release --output "$work/dll" --nologo
     run_expect 6 dotnet "$work/dll/slnfgen.dll" update
     expect_output "This copy was started with 'dotnet slnfgen.dll'. Update it the way you installed it, or install the release binary."
+}
+
+main() {
+    detect_platform
+    require_tools
+    echo "e2e-update: platform $rid, executable $executable_name"
+    build_release_tree
+    start_release_server
+    install_first_version
+    check_update_feed
+    if [ "$is_windows" = yes ]; then
+        check_update_while_locked
+    fi
+    check_downgrade_and_tampering
+    check_failures_with_messages
+    check_dotnet_copy_cannot_update
 
     step "Result"
-    echo "e2e-update: $checks checks passed"
+    echo "e2e-update: $checks checks passed on $rid"
 }
 
 main "$@"
