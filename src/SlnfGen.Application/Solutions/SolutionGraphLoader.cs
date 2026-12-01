@@ -5,7 +5,7 @@ using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Loads the solutions that a run needs, each one once, and returns their dependency graphs. The project reading is
@@ -35,7 +35,7 @@ internal sealed class SolutionGraphLoader(
         int parallelism,
         CancellationToken cancellationToken)
     {
-        var distinctPaths = paths.SolutionPathsOf(config.Filters).Distinct().ToList();
+        List<ProjectPath> distinctPaths = paths.DistinctSolutionPaths();
         return modelReader.ReadAll(distinctPaths).Bind(models =>
             BuildWithProgress(distinctPaths, models, paths.ResolvedProperties, parallelism, cancellationToken));
     }

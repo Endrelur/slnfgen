@@ -1,5 +1,6 @@
 using SlnfGen.Application.Diff;
 using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Filters;

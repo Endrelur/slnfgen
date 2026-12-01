@@ -1,6 +1,6 @@
 using SlnfGen.Domain.Projects;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Turns the property values of a configuration into the text that project references substitute. A value that names a

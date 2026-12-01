@@ -1,7 +1,7 @@
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// The dependency graph of each solution a run uses, with the findings made while reading them.

@@ -28,9 +28,24 @@ internal sealed class ExistingFilterReader(IFilterStore filterStore)
         stored.TryGetError(out Error readError);
         if (readError.Code != ErrorCode.FilterNotFound)
         {
-            findings.Add(GenerationFindings.FilterFileUnreadable(path, readError));
+            findings.Add(FilterFileUnreadable(path, readError));
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Creates the warning for a filter file that exists but cannot be read, so it is treated as missing.
+    /// </summary>
+    /// <param name="path">The full path of the filter file.</param>
+    /// <param name="error">The failure the store returned.</param>
+    /// <returns>The finding GEN004.</returns>
+    private static Finding FilterFileUnreadable(string path, Error error)
+    {
+        return new Finding(
+            Id: "GEN004",
+            Severity: Severity.Warning,
+            Message: $"Filter file '{path}' could not be read: {error.Message} It is treated as missing.",
+            Hint: "Writing the filter replaces the file. Keep a copy if the file should not be replaced.");
     }
 }

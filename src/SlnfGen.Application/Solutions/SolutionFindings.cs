@@ -2,12 +2,12 @@ using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
-/// Creates the findings that the generate pipeline reports, each with a stable identifier and a hint for the user.
+/// Creates the findings that loading solutions reports, each with a stable identifier and a hint for the user.
 /// </summary>
-internal static class GenerationFindings
+internal static class SolutionFindings
 {
     /// <summary>
     /// Creates the warning for a project that references a project outside its solution.
@@ -80,20 +80,5 @@ internal static class GenerationFindings
             Severity: Severity.Error,
             Message: $"Project '{project}' could not be read: {error.Message}",
             Hint: "Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.");
-    }
-
-    /// <summary>
-    /// Creates the warning for a filter file that exists but cannot be read, so it is treated as missing.
-    /// </summary>
-    /// <param name="path">The full path of the filter file.</param>
-    /// <param name="error">The failure the store returned.</param>
-    /// <returns>The finding GEN004.</returns>
-    public static Finding FilterFileUnreadable(string path, Error error)
-    {
-        return new Finding(
-            Id: "GEN004",
-            Severity: Severity.Warning,
-            Message: $"Filter file '{path}' could not be read: {error.Message} It is treated as missing.",
-            Hint: "Writing the filter replaces the file. Keep a copy if the file should not be replaced.");
     }
 }

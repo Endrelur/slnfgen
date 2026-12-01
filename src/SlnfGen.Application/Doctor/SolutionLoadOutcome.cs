@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
@@ -12,7 +12,7 @@ namespace SlnfGen.Application.Doctor;
 /// <param name="Model">The projects the solution lists, or the failure that stopped reading it.</param>
 /// <param name="Graph">The dependency graph, or null when it could not be built.</param>
 /// <param name="LoadFindings">The findings made while building the graph.</param>
-internal sealed record SolutionGraphLoad(
+internal sealed record SolutionLoadOutcome(
     Result<SolutionModel> Model,
     ProjectGraph? Graph,
     IReadOnlyList<Finding> LoadFindings)
@@ -25,12 +25,12 @@ internal sealed record SolutionGraphLoad(
     /// <param name="model">The result of reading the solution's projects.</param>
     /// <param name="graphs">The result of building the graph, which fails only when the model was read.</param>
     /// <returns>The outcome of loading the solution.</returns>
-    public static SolutionGraphLoad Create(
+    public static SolutionLoadOutcome Create(
         ProjectPath solutionPath,
         Result<SolutionModel> model,
         Result<SolutionGraphSet> graphs)
     {
-        return new SolutionGraphLoad(
+        return new SolutionLoadOutcome(
             Model: model,
             Graph: GraphOf(solutionPath, graphs),
             LoadFindings: LoadFindingsOf(solutionPath, model, graphs));

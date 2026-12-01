@@ -1,5 +1,5 @@
 using BenchmarkDotNet.Attributes;
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Benchmarks.Support;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;

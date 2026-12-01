@@ -14,4 +14,10 @@ namespace SlnfGen.Contracts.Doctor;
 public sealed record DoctorContext(
     string ConfigPath,
     Result<SlnfGenConfig> Config,
-    IReadOnlyList<DoctorSolution> Solutions);
+    IReadOnlyList<DoctorSolution> Solutions)
+{
+    /// <summary>
+    /// Gets every filter of every solution, in configuration order, so that each filter check walks the same list.
+    /// </summary>
+    public IReadOnlyList<DoctorFilter> AllFilters => [.. Solutions.SelectMany(solution => solution.Filters)];
+}

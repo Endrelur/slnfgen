@@ -1,4 +1,5 @@
 using SlnfGen.Application.Cancellation;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Progress;

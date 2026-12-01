@@ -1,9 +1,9 @@
 using Shouldly;
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Domain.Projects;
 using Xunit;
 
-namespace SlnfGen.Application.Tests.Generate;
+namespace SlnfGen.Application.Tests.Solutions;
 
 /// <summary>
 /// Checks which property values are paths and how each one is turned into the text that the reference reader substitutes.

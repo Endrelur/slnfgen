@@ -2,7 +2,7 @@ using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Reads each distinct solution once, and drops repeated project entries so that a project is identified by its path

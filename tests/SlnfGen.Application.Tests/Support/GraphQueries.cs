@@ -1,5 +1,5 @@
 using Shouldly;
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Domain.Projects;
 
 namespace SlnfGen.Application.Tests.Support;

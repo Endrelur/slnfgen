@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;

@@ -22,7 +22,7 @@ internal sealed class ExclusionImpactCheck : IDoctorCheck
     public IReadOnlyList<Finding> Run(DoctorContext context)
     {
         List<Finding> findings = [];
-        foreach (DoctorFilter filter in DoctorFilters.AllOf(context))
+        foreach (DoctorFilter filter in context.AllFilters)
         {
             if (filter.Selection is not null)
             {

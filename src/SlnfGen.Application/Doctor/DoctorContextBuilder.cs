@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Domain.Projects;
@@ -27,7 +27,7 @@ internal sealed class DoctorContextBuilder(IConfigLoader configLoader, DoctorSol
 
         ConfigPathResolver paths = new(loadedConfig);
         List<DoctorSolution> solutions = [];
-        foreach (ProjectPath solutionPath in paths.SolutionPathsOf(loadedConfig.Filters).Distinct())
+        foreach (ProjectPath solutionPath in paths.DistinctSolutionPaths())
         {
             if (cancellationToken.IsCancellationRequested)
             {

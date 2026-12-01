@@ -32,7 +32,7 @@ internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDocto
 
     private static List<ProjectPath> OutputDirectories(DoctorContext context)
     {
-        return DoctorFilters.AllOf(context)
+        return context.AllFilters
             .Select(filter => ProjectPath.From(filter.OutputPath).Directory)
             .Distinct()
             .ToList();

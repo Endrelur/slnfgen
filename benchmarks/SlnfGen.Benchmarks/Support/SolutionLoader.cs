@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Findings;

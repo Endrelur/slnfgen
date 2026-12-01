@@ -3,7 +3,7 @@ using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Builds the dependency graph of one solution from the read results of its projects, and records a finding for every
@@ -69,13 +69,13 @@ internal sealed class SolutionGraphAssembler(
         if (!read.TryGetValue(out ProjectReferences? references))
         {
             read.TryGetError(out Error readError);
-            findings.Add(GenerationFindings.ProjectUnreadable(source, readError));
+            findings.Add(SolutionFindings.ProjectUnreadable(source, readError));
             return Result.Success();
         }
 
         foreach (UnresolvedReference unresolved in references.Unresolved)
         {
-            findings.Add(GenerationFindings.UnresolvedReferenceIn(source, unresolved));
+            findings.Add(SolutionFindings.UnresolvedReferenceIn(source, unresolved));
         }
 
         foreach (ProjectPath target in references.Resolved)
@@ -94,7 +94,7 @@ internal sealed class SolutionGraphAssembler(
     {
         if (!projectIds.TryGetValue(target, out int targetId))
         {
-            findings.Add(GenerationFindings.ReferenceOutsideSolution(source: source, target: target));
+            findings.Add(SolutionFindings.ReferenceOutsideSolution(source: source, target: target));
             return Result.Success();
         }
 

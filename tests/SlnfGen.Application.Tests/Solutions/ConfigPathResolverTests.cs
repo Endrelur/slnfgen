@@ -1,11 +1,11 @@
 using Shouldly;
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Filters;
 using Xunit;
 
-namespace SlnfGen.Application.Tests.Generate;
+namespace SlnfGen.Application.Tests.Solutions;
 
 public sealed class ConfigPathResolverTests
 {

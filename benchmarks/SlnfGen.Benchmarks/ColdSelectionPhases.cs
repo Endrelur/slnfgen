@@ -1,5 +1,5 @@
-using SlnfGen.Application.Generate;
 using SlnfGen.Application.Selection;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;

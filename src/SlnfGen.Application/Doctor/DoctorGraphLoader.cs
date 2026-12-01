@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Projects;
@@ -24,7 +24,7 @@ internal sealed class DoctorGraphLoader(ISolutionReader solutionReader, IProject
     /// <param name="properties">The property values used to resolve project references.</param>
     /// <param name="cancellationToken">Stops the reading between projects when cancelled.</param>
     /// <returns>The model, the graph when it could be built, and the findings from building it.</returns>
-    public SolutionGraphLoad Load(
+    public SolutionLoadOutcome Load(
         ProjectPath solutionPath,
         IReadOnlyDictionary<string, string> properties,
         CancellationToken cancellationToken)
@@ -38,6 +38,6 @@ internal sealed class DoctorGraphLoader(ISolutionReader solutionReader, IProject
             parallelism: SingleWorker,
             cancellationToken: cancellationToken));
 
-        return SolutionGraphLoad.Create(solutionPath, model, graphs);
+        return SolutionLoadOutcome.Create(solutionPath, model, graphs);
     }
 }

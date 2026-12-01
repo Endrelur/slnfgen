@@ -4,7 +4,7 @@ using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Reads the project files of one solution, either on one thread or on several, and keeps every result in the slot of

@@ -1,4 +1,4 @@
-using SlnfGen.Application.Generate;
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
@@ -35,7 +35,7 @@ internal sealed class DoctorSolutionLoader(
         ProjectPath solutionPath,
         CancellationToken cancellationToken)
     {
-        SolutionGraphLoad graphLoad = graphLoader.Load(solutionPath, paths.ResolvedProperties, cancellationToken);
+        SolutionLoadOutcome graphLoad = graphLoader.Load(solutionPath, paths.ResolvedProperties, cancellationToken);
         return new DoctorSolution(
             SolutionPath: solutionPath.Value,
             Model: graphLoad.Model,

@@ -5,7 +5,7 @@ using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Builds the dependency graph of every solution in a run, reading the project files of each solution in turn.

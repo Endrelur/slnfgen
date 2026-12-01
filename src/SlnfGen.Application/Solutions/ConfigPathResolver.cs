@@ -2,7 +2,7 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;
 
-namespace SlnfGen.Application.Generate;
+namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Works out where each filter reads its solution from and where its filter file is written, so that the relative
@@ -40,6 +40,15 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     public List<ProjectPath> SolutionPathsOf(IReadOnlyList<FilterSpec> filters)
     {
         return filters.Select(SolutionPathOf).ToList();
+    }
+
+    /// <summary>
+    /// Gets the full path of every solution the filters use, each once, in the order the filters first name them.
+    /// </summary>
+    /// <returns>One solution path per distinct solution.</returns>
+    public List<ProjectPath> DistinctSolutionPaths()
+    {
+        return SolutionPathsOf(config.Filters).Distinct().ToList();
     }
 
     /// <summary>
