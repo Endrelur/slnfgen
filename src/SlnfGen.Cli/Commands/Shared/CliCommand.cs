@@ -14,11 +14,6 @@ internal abstract class CliCommand<TSettings>(ICommandRuntime runtime) : Command
     where TSettings : CommonCommandSettings
 {
     /// <summary>
-    /// Gets the services that every command uses at run time.
-    /// </summary>
-    protected ICommandRuntime Runtime => runtime;
-
-    /// <summary>
     /// Records the verbosity of the run, then performs the command.
     /// </summary>
     /// <param name="context">The command context from the framework.</param>

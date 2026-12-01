@@ -18,13 +18,37 @@ internal sealed class ConfigModelBuilder(string configPath)
     /// <returns>The configuration, or a <see cref="ErrorCode.ConfigInvalid"/> failure that names the rule that failed.</returns>
     public Result<SlnfGenConfig> Build(ConfigDocument document, string configDirectory)
     {
-        return ConfigFilterListMapper.Map(document.Filters, configDirectory, configPath).Bind(filters =>
-            ResolveSolution(document.Solution, filters).Bind(solution =>
-                ConfigPropertiesMapper.Map(document.Properties, configPath).Map(properties => new SlnfGenConfig(
-                    ConfigDirectory: configDirectory,
-                    Solution: solution,
-                    Properties: properties,
-                    Filters: filters))));
+        Result<IReadOnlyList<FilterSpec>> filtersResult =
+            ConfigFilterListMapper.Map(document.Filters, configDirectory, configPath);
+        if (!filtersResult.TryGetValue(out IReadOnlyList<FilterSpec>? filters))
+        {
+            return FailureOf(filtersResult);
+        }
+
+        Result<string> solutionResult = ResolveSolution(document.Solution, filters);
+        if (!solutionResult.TryGetValue(out string? solution))
+        {
+            return FailureOf(solutionResult);
+        }
+
+        Result<Dictionary<string, string>> propertiesResult =
+            ConfigPropertiesMapper.Map(document.Properties, configPath);
+        if (!propertiesResult.TryGetValue(out Dictionary<string, string>? properties))
+        {
+            return FailureOf(propertiesResult);
+        }
+
+        return Result.Success(new SlnfGenConfig(
+            ConfigDirectory: configDirectory,
+            Solution: solution,
+            Properties: properties,
+            Filters: filters));
+    }
+
+    private static Result<SlnfGenConfig> FailureOf<T>(Result<T> failed)
+    {
+        failed.TryGetError(out Error error);
+        return Result.Failure<SlnfGenConfig>(error);
     }
 
     private Result<string> ResolveSolution(string? topLevelSolution, IReadOnlyList<FilterSpec> filters)

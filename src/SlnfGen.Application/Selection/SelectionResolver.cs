@@ -44,16 +44,23 @@ internal sealed class SelectionResolver : ISelectionResolver
             unmatchedRules: excluded.UnmatchedRules));
         findings.AddRange(diagnostics.ExcludedReferences(filter.Name, selected, excluded.Projects));
 
-        return diagnostics.CyclesAmong(filter.Name, selected).Map(cycleFindings =>
-        {
-            List<Finding> allFindings = [.. findings, .. cycleFindings];
-            IReadOnlyList<Finding> capped = FindingCap.Limit(
-                findings: allFindings,
-                limit: FindingCap.SelectionLimit,
-                scope: $"filter '{filter.Name}'",
-                summaryHint: SummaryHint);
-            return new SelectionResult(Projects: selected, Findings: capped);
-        });
+        Result<IReadOnlyList<Finding>> cycles = diagnostics.CyclesAmong(filter.Name, selected);
+        return cycles.Map(cycleFindings => WithCappedFindings(filter.Name, selected, findings, cycleFindings));
+    }
+
+    private static SelectionResult WithCappedFindings(
+        string filterName,
+        ProjectSet selected,
+        IReadOnlyList<Finding> findings,
+        IReadOnlyList<Finding> cycleFindings)
+    {
+        List<Finding> allFindings = [.. findings, .. cycleFindings];
+        IReadOnlyList<Finding> capped = FindingCap.Limit(
+            findings: allFindings,
+            limit: FindingCap.SelectionLimit,
+            scope: $"filter '{filterName}'",
+            summaryHint: SummaryHint);
+        return new SelectionResult(Projects: selected, Findings: capped);
     }
 
     private static ProjectSet StartingSet(FilterSpec filter, ProjectGraph graph, RuleApplication included)
