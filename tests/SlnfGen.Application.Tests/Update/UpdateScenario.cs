@@ -22,6 +22,7 @@ internal sealed class UpdateScenario
     public const string ExecutableDirectory = "/opt/slnfgen";
     public const string ExtractedPath = "/opt/slnfgen/.slnfgen-new.tmp";
     public const string DownloadPath = "/tmp/slnfgen-archive.tmp";
+    public const string ReleaseVersionText = "0.2.0";
 
     public UpdateScenario()
     {
@@ -29,6 +30,7 @@ internal sealed class UpdateScenario
         Feed = Substitute.For<IReleaseFeed>();
         Extractor = Substitute.For<IArchiveExtractor>();
         Replacer = Substitute.For<IBinaryReplacer>();
+        Probe = Substitute.For<IBinaryProbe>();
         Progress = Substitute.For<IProgressReporter>();
         Checksums = ChecksumsFor("0.2.0", "linux-x64");
 
@@ -46,6 +48,7 @@ internal sealed class UpdateScenario
             .Returns(_ => Result.Success(Archive()));
         Extractor.ExtractExecutable(Arg.Any<string>(), Arg.Any<ReleasePlatform>(), Arg.Any<string>(), Arg.Any<long>())
             .Returns(_ => Result.Success(ExtractedFile()));
+        Probe.ReadVersionOutput(Arg.Any<string>()).Returns(_ => Result.Success(ReleaseVersionText));
         Replacer.Replace(Arg.Any<string>(), Arg.Any<string>()).Returns(Result.Success());
     }
 
@@ -65,6 +68,11 @@ internal sealed class UpdateScenario
     }
 
     public IBinaryReplacer Replacer
+    {
+        get;
+    }
+
+    public IBinaryProbe Probe
     {
         get;
     }
@@ -107,7 +115,7 @@ internal sealed class UpdateScenario
     /// <returns>The use case.</returns>
     public UpdateUseCase CreateUseCase()
     {
-        return new UpdateUseCase(Inspector, Feed, Extractor, Replacer, Progress);
+        return new UpdateUseCase(Inspector, Feed, Extractor, Probe, Replacer, Progress);
     }
 
     /// <summary>

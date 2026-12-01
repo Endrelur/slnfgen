@@ -40,6 +40,24 @@ public sealed class ArchiveExtractorTests
     }
 
     [Fact]
+    public void TarGz_ExtractedExecutableIsExecutableOnPosix()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        string archive = WriteTarGz(temp, new TarItem("slnfgen", Executable));
+
+        using TemporaryFile extracted = ResultAssertions.ValueOf(Extract(archive, "linux-x64", temp.FullPath));
+
+        File.GetUnixFileMode(extracted.Path).ShouldBe(
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    [Fact]
     public void Zip_ExtractsTheWindowsExecutable()
     {
         using var temp = new TempDirectory();

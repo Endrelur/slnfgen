@@ -46,6 +46,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IArchiveExtractor, ArchiveExtractor>();
         services.AddSingleton<IInstallInspector>(_ => new InstallInspector(new SystemPlatformFacts()));
         services.AddSingleton<IBinaryReplacer>(_ => new FileBinaryReplacer(new SystemReplacementFiles(), new SystemPlatformFacts()));
+        services.AddSingleton<IBinaryProbe>(_ => new ProgramVersionProbe(ProbeLimits.Standard));
         return services;
     }
 }

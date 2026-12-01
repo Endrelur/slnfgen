@@ -20,6 +20,8 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
     private const long Mebibyte = 1024L * 1024L;
     private const string ZipExtension = "zip";
     private const string ArchiveDescription = "Archive";
+    private const UnixFileMode ExecutableMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+        | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
     /// <summary>
     /// Extracts the executable of a platform into a new file in the destination folder.
@@ -208,7 +210,23 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
             return Result.Failure(ExecutableTooLarge(maxBytes));
         }
 
-        return output.Length == 0 ? Result.Failure(EmptyExecutable()) : Result.Success();
+        if (output.Length == 0)
+        {
+            return Result.Failure(EmptyExecutable());
+        }
+
+        MarkExecutable(temporaryPath);
+        return Result.Success();
+    }
+
+    // The file is created with the default permissions, so it is made executable here: the probe runs it, and the
+    // replacement copies these permissions to the installed file. Windows has no such mode; a file there runs by its content.
+    private static void MarkExecutable(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, ExecutableMode);
+        }
     }
 
     private static Error UnsafeEntry()

@@ -17,6 +17,7 @@ internal sealed class UpdateUseCase(
     IInstallInspector inspector,
     IReleaseFeed feed,
     IArchiveExtractor extractor,
+    IBinaryProbe probe,
     IBinaryReplacer replacer,
     IProgressReporter progress) : IUpdateUseCase
 {
@@ -142,6 +143,12 @@ internal sealed class UpdateUseCase(
         UpdateOutcome outcome)
     {
         using TemporaryFile replacement = newExecutable;
+        Result verified = VerifyRuns(replacement.Path, release);
+        if (verified.TryGetError(out Error verifyError))
+        {
+            return Result.Failure<UpdateReport>(verifyError);
+        }
+
         Result replaced = RunPhase(InstallingPhase, () => replacer.Replace(site.Executable.Path, replacement.Path));
         if (replaced.TryGetError(out Error replaceError))
         {
@@ -149,6 +156,30 @@ internal sealed class UpdateUseCase(
         }
 
         return Result.Success(Report(request, release, outcome, replacedPath: site.Executable.Path));
+    }
+
+    /// <summary>
+    /// Runs the new executable with <c>--version</c> and checks that it prints the version of the release. A program that does
+    /// not run, or that prints another version, is never installed.
+    /// </summary>
+    private Result VerifyRuns(string executablePath, SelectedRelease release)
+    {
+        Result<string> printed = probe.ReadVersionOutput(executablePath);
+        if (printed.TryGetError(out Error probeError))
+        {
+            return Result.Failure(UpdateErrors.ProgramDoesNotRun(probeError.Message));
+        }
+
+        printed.TryGetValue(out string? text);
+        string expected = release.Version.ToString();
+        string actual = text ?? string.Empty;
+        if (!string.Equals(actual, expected, StringComparison.Ordinal))
+        {
+            return Result.Failure(UpdateErrors.ProgramDoesNotRun(
+                $"it printed '{UpdateErrors.ShowPrinted(actual)}' instead of {expected}."));
+        }
+
+        return Result.Success();
     }
 
     private static UpdateReport Report(UpdateRequest request, SelectedRelease release, UpdateOutcome outcome, string? replacedPath)

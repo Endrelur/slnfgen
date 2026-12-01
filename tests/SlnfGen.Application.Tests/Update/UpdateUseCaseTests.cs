@@ -91,6 +91,7 @@ public sealed class UpdateUseCaseTests
     {
         var scenario = new UpdateScenario();
         scenario.Checksums = UpdateScenario.ChecksumsFor("0.1.0", "linux-x64");
+        scenario.Probe.ReadVersionOutput(Arg.Any<string>()).Returns(Result.Success("0.1.0"));
 
         UpdateReport report = ResultAssertions.ValueOf(Run(scenario, current: "0.2.0", target: "0.1.0"));
 
@@ -258,6 +259,50 @@ public sealed class UpdateUseCaseTests
         UpdateReport report = ResultAssertions.ValueOf(Run(scenario, current: "0.1.0", checkOnly: true));
 
         report.Outcome.ShouldBe(UpdateOutcome.UpdateAvailable);
+    }
+
+    [Fact]
+    public void Probe_RunsTheExtractedFileBeforeTheReplacement()
+    {
+        var scenario = new UpdateScenario();
+
+        _ = ResultAssertions.ValueOf(Run(scenario, current: "0.1.0"));
+
+        scenario.Probe.Received(1).ReadVersionOutput(UpdateScenario.ExtractedPath);
+        scenario.Replacer.Received(1).Replace(UpdateScenario.ExecutablePath, UpdateScenario.ExtractedPath);
+    }
+
+    [Fact]
+    public void Probe_WhenTheProgramPrintsAnotherVersion_ChangesNothingAndRemovesTheExtractedFile()
+    {
+        var scenario = new UpdateScenario();
+        scenario.Probe.ReadVersionOutput(Arg.Any<string>()).Returns(Result.Success("0.1.0"));
+
+        Error error = ResultAssertions.ErrorOf(Run(scenario, current: "0.1.0"));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("does not run on this machine");
+        error.Message.ShouldContain("instead of 0.2.0");
+        scenario.Replacer.DidNotReceiveWithAnyArgs().Replace(default!, default!);
+        scenario.ExtractedRemovals.ShouldBe(1);
+        scenario.DownloadRemovals.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Probe_WhenTheProgramDoesNotRun_ChangesNothingAndRemovesTheExtractedFile()
+    {
+        var scenario = new UpdateScenario();
+        scenario.Probe.ReadVersionOutput(Arg.Any<string>()).Returns(Result.Failure<string>(new Error(
+            Code: ErrorCode.UpdateArchiveInvalid,
+            Message: "Program '/opt/slnfgen/.slnfgen-new.tmp' exited with code 1",
+            Path: null)));
+
+        Error error = ResultAssertions.ErrorOf(Run(scenario, current: "0.1.0"));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("does not run on this machine: Program");
+        scenario.Replacer.DidNotReceiveWithAnyArgs().Replace(default!, default!);
+        scenario.ExtractedRemovals.ShouldBe(1);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.SolutionPersistence.Model;
 using SlnfGen.Domain.Results;
+using System.ComponentModel;
 using System.Text.Json;
 using System.Xml;
 
@@ -63,7 +64,7 @@ internal static class BoundaryGuard
     {
         return exception is JsonException or XmlException or SolutionException or IOException
             or UnauthorizedAccessException or NotSupportedException or ArgumentException or HttpRequestException
-            or OperationCanceledException or InvalidDataException;
+            or OperationCanceledException or InvalidDataException or Win32Exception;
     }
 
     private static string DescribeFailure(Exception exception)
@@ -83,6 +84,7 @@ internal static class BoundaryGuard
             // The caller tells a user's cancellation apart from a time limit, by looking at its own token.
             OperationCanceledException => TimeLimitDetail,
             InvalidDataException => $"is not a valid archive: {exception.Message}",
+            Win32Exception => $"could not be started: {exception.Message}",
             _ => exception.Message,
         };
     }

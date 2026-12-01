@@ -34,5 +34,6 @@ internal static class ContractServices
         typeof(IArchiveExtractor),
         typeof(IInstallInspector),
         typeof(IBinaryReplacer),
+        typeof(IBinaryProbe),
     ];
 }

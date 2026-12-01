@@ -34,6 +34,31 @@ internal static class UpdateErrors
     }
 
     /// <summary>
+    /// Creates the failure for a new executable that does not run on this machine, or that prints another version. Nothing is
+    /// installed in that case.
+    /// </summary>
+    /// <param name="reason">What went wrong, written as a sentence that follows the words of the message.</param>
+    /// <returns>The failure.</returns>
+    public static Error ProgramDoesNotRun(string reason)
+    {
+        return new Error(
+            Code: ErrorCode.UpdateArchiveInvalid,
+            Message: $"The downloaded program does not run on this machine: {reason} Nothing was changed.",
+            Path: null);
+    }
+
+    /// <summary>
+    /// Shortens the text that a program printed, and replaces its control characters, so that it can be shown in a message.
+    /// </summary>
+    /// <param name="printed">The text that the program printed.</param>
+    /// <returns>The text, at most 80 characters, with each control character written as <c>?</c>.</returns>
+    public static string ShowPrinted(string printed)
+    {
+        const int maxShownCharacters = 80;
+        return new string(printed.Take(maxShownCharacters).Select(character => char.IsControl(character) ? '?' : character).ToArray());
+    }
+
+    /// <summary>
     /// Creates the failure for a download whose digest is not the one the release lists.
     /// </summary>
     /// <param name="fileName">The archive that did not match.</param>

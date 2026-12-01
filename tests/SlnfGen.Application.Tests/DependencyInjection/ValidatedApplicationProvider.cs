@@ -39,6 +39,7 @@ internal static class ValidatedApplicationProvider
         services.AddSingleton(Substitute.For<IReleaseFeed>());
         services.AddSingleton(Substitute.For<IArchiveExtractor>());
         services.AddSingleton(Substitute.For<IBinaryReplacer>());
+        services.AddSingleton(Substitute.For<IBinaryProbe>());
         var options = new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true };
         return services.BuildServiceProvider(options);
     }

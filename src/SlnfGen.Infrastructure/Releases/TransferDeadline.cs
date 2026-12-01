@@ -1,5 +1,5 @@
 using SlnfGen.Domain.Results;
-using System.Globalization;
+using SlnfGen.Infrastructure.ErrorMapping;
 
 namespace SlnfGen.Infrastructure.Releases;
 
@@ -34,7 +34,7 @@ internal sealed class TransferDeadline(TimeSpan limit, CancellationToken runToke
 
         return Result.Failure<T>(new Error(
             Code: ErrorCode.UpdateFeedUnreachable,
-            Message: $"The release download timed out after {DescribeLimit()}. Nothing was changed. Try again.",
+            Message: $"The release download timed out after {TimeLimitText.Describe(timeLimit)}. Nothing was changed. Try again.",
             Path: null));
     }
 
@@ -51,14 +51,5 @@ internal sealed class TransferDeadline(TimeSpan limit, CancellationToken runToke
         var linked = CancellationTokenSource.CreateLinkedTokenSource(runToken);
         linked.CancelAfter(limit);
         return linked;
-    }
-
-    private string DescribeLimit()
-    {
-        long milliseconds = (long)timeLimit.TotalMilliseconds;
-        string seconds = milliseconds % 1000 == 0
-            ? (milliseconds / 1000).ToString(CultureInfo.InvariantCulture)
-            : (milliseconds / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
-        return milliseconds == 1000 ? $"{seconds} second" : $"{seconds} seconds";
     }
 }
