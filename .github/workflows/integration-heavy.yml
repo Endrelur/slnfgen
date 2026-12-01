@@ -29,7 +29,7 @@ jobs:
       repos: ${{ steps.matrix.outputs.repos }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -39,6 +39,7 @@ jobs:
           REQUESTED_REPO: ${{ inputs.repo }}
         run: |
           repos="$(jq -c --arg requested "$REQUESTED_REPO" 'if $requested == "all" then keys else [$requested] end' fixtures.json)"
+          printf '%s' "$repos" | jq -e 'all(type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))' > /dev/null || { echo "fixtures.json has an invalid repository name" >&2; exit 1; }
           echo "repos=$repos" >> "$GITHUB_OUTPUT"
 
   integration:
@@ -52,17 +53,17 @@ jobs:
         repo: ${{ fromJSON(needs.plan.outputs.repos) }}
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up the .NET SDK from global.json
-        uses: actions/setup-dotnet@v6.1.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
 
       - name: Cache NuGet packages
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
@@ -73,10 +74,13 @@ jobs:
         id: pin
         env:
           REPO: ${{ matrix.repo }}
-        run: echo "commit=$(jq -r --arg repo "$REPO" '.[$repo].commit' fixtures.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          commit="$(jq -r --arg repo "$REPO" '.[$repo].commit' fixtures.json)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "fixtures.json has no valid commit for $REPO" >&2; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
 
       - name: Cache the fixture checkout by its pinned commit
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .fixtures/${{ matrix.repo }}
           key: fixture-${{ matrix.repo }}-${{ steps.pin.outputs.commit }}
@@ -96,7 +100,7 @@ jobs:
 
       - name: Upload test logs
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-logs-integration-${{ matrix.repo }}
           path: test-results/
