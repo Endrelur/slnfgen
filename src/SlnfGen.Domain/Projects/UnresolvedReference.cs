@@ -6,4 +6,5 @@ namespace SlnfGen.Domain.Projects;
 /// <param name="Include">The reference text as written in the project file.</param>
 /// <param name="Reason">Why the reference could not be resolved.</param>
 /// <param name="Kind">The kind of reference, which decides the severity of the finding that reports it.</param>
-public sealed record UnresolvedReference(string Include, string Reason, UnresolvedReferenceKind Kind);
+/// <param name="Line">The line of the element in the project file, or 0 when the reader does not know it.</param>
+public sealed record UnresolvedReference(string Include, string Reason, UnresolvedReferenceKind Kind, int Line = 0);

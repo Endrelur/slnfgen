@@ -59,11 +59,13 @@ internal sealed class SelectionDiagnostics(ProjectGraph graph)
     /// <summary>
     /// Finds the reference cycles that exist among the selected projects alone.
     /// </summary>
+    /// <param name="filterName">The name of the filter the projects belong to, so that the warning says where it was found.</param>
     /// <param name="selected">The projects the filter lists.</param>
     /// <returns>One warning per cycle, or a failure when the selected projects cannot be arranged as a graph.</returns>
-    public Result<IReadOnlyList<Finding>> CyclesAmong(ProjectSet selected)
+    public Result<IReadOnlyList<Finding>> CyclesAmong(string filterName, ProjectSet selected)
     {
-        return SelectedSubgraph.Create(graph, selected).Map<IReadOnlyList<Finding>>(CycleFindings);
+        return SelectedSubgraph.Create(graph, selected).Map<IReadOnlyList<Finding>>(subgraph =>
+            CycleFindings(filterName, subgraph));
     }
 
     private static Finding UnmatchedRule(string filterName, string ruleListName, SelectionRule rule)
@@ -86,21 +88,21 @@ internal sealed class SelectionDiagnostics(ProjectGraph graph)
             Hint: $"The filter may not build. Exclude '{source}' too, or stop excluding '{target}'.");
     }
 
-    private IReadOnlyList<Finding> CycleFindings(SelectedSubgraph subgraph)
+    private List<Finding> CycleFindings(string filterName, SelectedSubgraph subgraph)
     {
         IReadOnlyList<IReadOnlyList<int>> cycles = subgraph.Graph.FindCycles();
         return cycles
-            .Select(cycle => CycleFinding(cycle.Select(subgraphId => subgraph.OriginalIds[subgraphId]).ToArray()))
+            .Select(cycle => CycleFinding(filterName, cycle.Select(subgraphId => subgraph.OriginalIds[subgraphId]).ToArray()))
             .ToList();
     }
 
-    private Finding CycleFinding(int[] memberIds)
+    private Finding CycleFinding(string filterName, int[] memberIds)
     {
         string names = string.Join(", ", memberIds.Select(memberId => $"'{graph.PathOf(memberId).Value}'"));
         return new Finding(
             Id: CycleId,
             Severity: Severity.Warning,
-            Message: $"Projects {names} reference each other in a cycle.",
+            Message: $"Filter '{filterName}' selects projects {names} that reference each other in a cycle.",
             Hint: "Remove one of the references in the cycle to break it.");
     }
 }

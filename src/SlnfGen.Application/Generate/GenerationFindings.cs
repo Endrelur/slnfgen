@@ -33,10 +33,11 @@ internal static class GenerationFindings
     /// <returns>The finding GEN002.</returns>
     public static Finding UnresolvedReferenceIn(ProjectPath project, UnresolvedReference reference)
     {
+        string location = reference.Line > 0 ? $" (line {reference.Line})" : string.Empty;
         return new Finding(
             Id: "GEN002",
             Severity: SeverityOf(reference.Kind),
-            Message: $"Reference '{reference.Include}' in '{project}' is not resolved: {reference.Reason}",
+            Message: $"Reference '{reference.Include}' in '{project}'{location} is not resolved: {reference.Reason}",
             Hint: HintOf(reference.Kind));
     }
 
@@ -56,6 +57,11 @@ internal static class GenerationFindings
         {
             return "slnfgen does not read imported files, so a project reference declared there is not in the graph. "
                 + "Reference the project directly if a filter needs it.";
+        }
+
+        if (kind == UnresolvedReferenceKind.Condition)
+        {
+            return "Kept: the condition is not evaluated, so the reference counts even if the condition is false.";
         }
 
         return "Generation skipped this reference, so a filter may lack a dependency. Use a literal path.";

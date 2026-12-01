@@ -36,7 +36,7 @@ internal sealed class SelectionResolver : ISelectionResolver
         findings.AddRange(SelectionDiagnostics.UnmatchedRules(filter.Name, ExcludeListName, excluded.UnmatchedRules));
         findings.AddRange(diagnostics.ExcludedReferences(filter.Name, selected, excluded.Projects));
 
-        return diagnostics.CyclesAmong(selected).Map(cycleFindings =>
+        return diagnostics.CyclesAmong(filter.Name, selected).Map(cycleFindings =>
             new SelectionResult(Projects: selected, Findings: [.. findings, .. cycleFindings]));
     }
 

@@ -1,0 +1,73 @@
+using Shouldly;
+using SlnfGen.Application.Generate;
+using SlnfGen.Domain.Findings;
+using SlnfGen.Domain.Projects;
+using Xunit;
+
+namespace SlnfGen.Application.Tests.Generate;
+
+/// <summary>
+/// Checks the wording of the GEN002 finding: that it names the line of the reference when the line is known, and that
+/// a conditioned reference is described as kept rather than skipped.
+/// </summary>
+public sealed class GenerationFindingsTests
+{
+    private static readonly ProjectPath Project = ProjectPath.From("App/App.csproj");
+
+    [Fact]
+    public void UnresolvedReferenceIn_WithALine_NamesTheLineInTheMessage()
+    {
+        UnresolvedReference reference = new(
+            Include: "Lib\\Lib.csproj",
+            Reason: "property 'Foo' is not defined",
+            Kind: UnresolvedReferenceKind.UndefinedProperty,
+            Line: 4);
+
+        Finding finding = GenerationFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Message.ShouldContain("Reference 'Lib\\Lib.csproj' in ");
+        finding.Message.ShouldContain("(line 4) is not resolved: property 'Foo' is not defined");
+    }
+
+    [Fact]
+    public void UnresolvedReferenceIn_WithoutALine_OmitsTheLine()
+    {
+        UnresolvedReference reference = new(
+            Include: "Lib\\Lib.csproj",
+            Reason: "wildcards are not expanded",
+            Kind: UnresolvedReferenceKind.Wildcard);
+
+        Finding finding = GenerationFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Message.ShouldNotContain("(line");
+    }
+
+    [Fact]
+    public void UnresolvedReferenceIn_Condition_HintSaysTheReferenceIsKept()
+    {
+        UnresolvedReference reference = new(
+            Include: "Lib\\Lib.csproj",
+            Reason: "the Condition attribute is not evaluated",
+            Kind: UnresolvedReferenceKind.Condition,
+            Line: 3);
+
+        Finding finding = GenerationFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Hint.ShouldBe(
+            "Kept: the condition is not evaluated, so the reference counts even if the condition is false.");
+    }
+
+    [Fact]
+    public void UnresolvedReferenceIn_UndefinedProperty_HintStillSaysGenerationSkippedTheReference()
+    {
+        UnresolvedReference reference = new(
+            Include: "$(Foo)\\Lib.csproj",
+            Reason: "property 'Foo' is not defined",
+            Kind: UnresolvedReferenceKind.UndefinedProperty,
+            Line: 3);
+
+        Finding finding = GenerationFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Hint.ShouldNotBeNull().ShouldContain("Generation skipped this reference");
+    }
+}

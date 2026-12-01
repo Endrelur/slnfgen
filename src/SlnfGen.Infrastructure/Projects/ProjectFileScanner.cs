@@ -51,10 +51,11 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
 
     private void ReadProjectReference(XmlReader reader, ReferenceCollector collector)
     {
+        int line = LineOf(reader);
         string? include = reader.GetAttribute("Include");
         if (include is null)
         {
-            ReadItemWithoutInclude(reader, collector);
+            ReadItemWithoutInclude(reader, collector, line);
             return;
         }
 
@@ -63,7 +64,8 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
             var conditioned = new UnresolvedReference(
                 Include: include,
                 Reason: ConditionReason,
-                Kind: UnresolvedReferenceKind.Condition);
+                Kind: UnresolvedReferenceKind.Condition,
+                Line: line);
             collector.AddUnresolved(conditioned);
         }
 
@@ -74,11 +76,22 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
         }
         else if (resolution.Skipped is UnresolvedReference skipped)
         {
-            collector.AddUnresolved(skipped);
+            collector.AddUnresolved(skipped with
+            {
+                Line = line
+            });
         }
     }
 
-    private static void ReadItemWithoutInclude(XmlReader reader, ReferenceCollector collector)
+    /// <summary>
+    /// Gets the line of the element the reader is on, or 0 when the XML reader does not keep line information.
+    /// </summary>
+    private static int LineOf(XmlReader reader)
+    {
+        return reader is IXmlLineInfo lineInfo && lineInfo.HasLineInfo() ? lineInfo.LineNumber : 0;
+    }
+
+    private static void ReadItemWithoutInclude(XmlReader reader, ReferenceCollector collector, int line)
     {
         string? update = reader.GetAttribute("Update");
         string? remove = reader.GetAttribute("Remove");
@@ -87,7 +100,8 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
             var missing = new UnresolvedReference(
                 Include: string.Empty,
                 Reason: MissingIncludeReason,
-                Kind: UnresolvedReferenceKind.MissingInclude);
+                Kind: UnresolvedReferenceKind.MissingInclude,
+                Line: line);
             collector.AddUnresolved(missing);
             return;
         }
@@ -96,7 +110,8 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
         var updateOrRemove = new UnresolvedReference(
             Include: itemText,
             Reason: UpdateOrRemoveReason,
-            Kind: UnresolvedReferenceKind.UpdateOrRemove);
+            Kind: UnresolvedReferenceKind.UpdateOrRemove,
+            Line: line);
         collector.AddUnresolved(updateOrRemove);
     }
 
@@ -108,7 +123,8 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
             var imported = new UnresolvedReference(
                 Include: importedProject,
                 Reason: ImportedFileReason,
-                Kind: UnresolvedReferenceKind.Import);
+                Kind: UnresolvedReferenceKind.Import,
+                Line: LineOf(reader));
             collector.AddUnresolved(imported);
         }
     }

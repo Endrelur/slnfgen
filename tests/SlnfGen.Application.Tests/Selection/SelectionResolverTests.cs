@@ -157,6 +157,41 @@ public sealed class SelectionResolverTests
     }
 
     [Fact]
+    public void Resolve_CycleFound_MessageNamesTheFilter()
+    {
+        ProjectGraph graph = new ProjectGraphFixture()
+            .WithProject(AppPath)
+            .WithProject(LibPath)
+            .WithReference(AppPath, LibPath)
+            .WithReference(LibPath, AppPath)
+            .Build();
+        FilterSpec filter = FilterSpecBuilder.Named("Loop").Build();
+
+        Finding cycle = ResultAssertions.WithId(Resolve(filter, graph).Findings, "SEL003").Single();
+
+        cycle.Message.ShouldContain("Filter 'Loop'");
+    }
+
+    [Fact]
+    public void Resolve_SameCycleInTwoFilters_MessagesNameTheirOwnFilter()
+    {
+        ProjectGraph graph = new ProjectGraphFixture()
+            .WithProject(AppPath)
+            .WithProject(LibPath)
+            .WithReference(AppPath, LibPath)
+            .WithReference(LibPath, AppPath)
+            .Build();
+
+        Finding first = ResultAssertions.WithId(Resolve(FilterSpecBuilder.Named("First").Build(), graph).Findings, "SEL003").Single();
+        Finding second = ResultAssertions.WithId(Resolve(FilterSpecBuilder.Named("Second").Build(), graph).Findings, "SEL003").Single();
+
+        first.Message.ShouldContain("'First'");
+        first.Message.ShouldNotContain("'Second'");
+        second.Message.ShouldContain("'Second'");
+        second.Message.ShouldNotContain("'First'");
+    }
+
+    [Fact]
     public void Resolve_CycleWithExcludedMember_IsNotReportedAsCycle()
     {
         ProjectGraph graph = new ProjectGraphFixture()

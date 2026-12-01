@@ -31,7 +31,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
 
         references.Resolved.ShouldBeEmpty();
         references.Unresolved.ShouldBe([
-            new UnresolvedReference(Include: "$(Foo)\\Lib\\Lib.csproj", Reason: "property 'Foo' is not defined", Kind: UnresolvedReferenceKind.UndefinedProperty),
+            new UnresolvedReference(Include: "$(Foo)\\Lib\\Lib.csproj", Reason: "property 'Foo' is not defined", Kind: UnresolvedReferenceKind.UndefinedProperty, Line: 3),
         ]);
     }
 
@@ -46,7 +46,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
         references.Unresolved.ShouldBe([
             new UnresolvedReference(
                 Include: "@(OtherProjects->'%(FullPath)')",
-                Reason: "item transforms are not evaluated", Kind: UnresolvedReferenceKind.ItemTransform),
+                Reason: "item transforms are not evaluated", Kind: UnresolvedReferenceKind.ItemTransform, Line: 3),
         ]);
     }
 
@@ -60,7 +60,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
         ProjectReferences references = ResultAssertions.ValueOf(ProjectReads.Read(solution, "App/App.csproj"));
 
         references.Resolved.ShouldBeEmpty();
-        references.Unresolved.ShouldBe([new UnresolvedReference(Include: include, Reason: "wildcards are not expanded", Kind: UnresolvedReferenceKind.Wildcard)]);
+        references.Unresolved.ShouldBe([new UnresolvedReference(Include: include, Reason: "wildcards are not expanded", Kind: UnresolvedReferenceKind.Wildcard, Line: 3)]);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
 
         references.Resolved.ShouldBeEmpty();
         references.Unresolved.ShouldBe([
-            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "Update and Remove items are not applied", Kind: UnresolvedReferenceKind.UpdateOrRemove),
+            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "Update and Remove items are not applied", Kind: UnresolvedReferenceKind.UpdateOrRemove, Line: 3),
         ]);
     }
 
@@ -85,7 +85,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
 
         references.Resolved.ShouldBeEmpty();
         references.Unresolved.ShouldBe([
-            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "Update and Remove items are not applied", Kind: UnresolvedReferenceKind.UpdateOrRemove),
+            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "Update and Remove items are not applied", Kind: UnresolvedReferenceKind.UpdateOrRemove, Line: 3),
         ]);
     }
 
@@ -98,7 +98,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
 
         ProjectReads.TextOf(references.Resolved).ShouldBe(["Lib/Lib.csproj"]);
         references.Unresolved.ShouldBe([
-            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "has a Condition that is not evaluated", Kind: UnresolvedReferenceKind.Condition),
+            new UnresolvedReference(Include: "..\\Lib\\Lib.csproj", Reason: "has a Condition that is not evaluated", Kind: UnresolvedReferenceKind.Condition, Line: 3),
         ]);
     }
 
@@ -114,7 +114,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
         references.Unresolved.ShouldBe([
             new UnresolvedReference(
                 Include: "..\\Shared\\shared.props",
-                Reason: "imported file is not scanned for references", Kind: UnresolvedReferenceKind.Import),
+                Reason: "imported file is not scanned for references", Kind: UnresolvedReferenceKind.Import, Line: 3),
         ]);
     }
 
@@ -138,6 +138,18 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
 
         references.Resolved.ShouldBeEmpty();
         references.Unresolved.Single().Kind.ShouldBe(UnresolvedReferenceKind.MissingInclude);
+    }
+
+    [Fact]
+    public void Read_UnresolvedReferenceOnALaterLine_ReportsItsLine()
+    {
+        solution.WriteText(
+            "App/App.csproj",
+            ProjectXml.Document(ProjectXml.Reference("Ok\\Ok.csproj"), ProjectXml.Reference("$(Foo)\\Lib\\Lib.csproj")));
+
+        ProjectReferences references = ResultAssertions.ValueOf(ProjectReads.Read(solution, "App/App.csproj"));
+
+        references.Unresolved.Single().Line.ShouldBe(4);
     }
 
     private void WriteApp(string element)
