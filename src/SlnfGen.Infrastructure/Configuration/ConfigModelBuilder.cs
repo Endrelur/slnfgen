@@ -43,7 +43,7 @@ internal sealed class ConfigModelBuilder(string configPath)
             Solution: solution,
             Properties: properties,
             Filters: filters,
-            FollowImports: document.FollowImports ?? false));
+            FollowImports: document.FollowImports ?? true));
     }
 
     private static Result<SlnfGenConfig> FailureOf<T>(Result<T> failed)

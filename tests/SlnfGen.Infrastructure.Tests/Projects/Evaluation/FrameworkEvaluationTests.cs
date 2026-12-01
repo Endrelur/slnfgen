@@ -56,7 +56,7 @@ public sealed class FrameworkEvaluationTests : IDisposable
     }
 
     [Fact]
-    public void NonLiteralTargetFramework_GivesAnEmptyIdentifierAndListsTargetFramework()
+    public void NonLiteralTargetFramework_MakesTheIdentifierUnknown_KeepsTheEdgeAndReportsTheCondition()
     {
         solution.WriteText("Directory.Build.targets", PlainFile("""
             <ItemGroup Condition="'$(TargetFrameworkIdentifier)' == ''"><ProjectReference Include="Empty.csproj" /></ItemGroup>
@@ -67,7 +67,8 @@ public sealed class FrameworkEvaluationTests : IDisposable
 
         Edges(references).ShouldBeSamePathsAs(["src/A/Empty.csproj"]);
         Findings(references, UnresolvedReferenceKind.UndefinedPropertyEmpty).Select(reference => reference.Include)
-            .ShouldContain("TargetFramework", Comparer);
+            .ShouldContain("DefaultNetCoreTargetFramework", Comparer);
+        Findings(references, UnresolvedReferenceKind.UnknownCondition).ShouldNotBeEmpty();
     }
 
     [Fact]

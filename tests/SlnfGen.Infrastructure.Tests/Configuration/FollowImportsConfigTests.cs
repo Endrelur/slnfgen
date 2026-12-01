@@ -9,8 +9,8 @@ using Xunit;
 namespace SlnfGen.Infrastructure.Tests.Configuration;
 
 /// <summary>
-/// Checks the followImports switch of the configuration file: it is read as a boolean, it is false when omitted, a wrong type
-/// names its JSON path, and a file written with the default does not gain the key.
+/// Checks the followImports switch of the configuration file: it is read as a boolean, it is true when omitted, a wrong type
+/// names its JSON path, and a file written with the default (true) does not gain the key.
 /// </summary>
 public sealed class FollowImportsConfigTests : IDisposable
 {
@@ -37,7 +37,7 @@ public sealed class FollowImportsConfigTests : IDisposable
     }
 
     [Fact]
-    public void Load_FollowImportsOmitted_IsFalse()
+    public void Load_FollowImportsOmitted_IsTrue()
     {
         string configPath = WriteConfig("""
             { "solution": "App.sln", "filters": [ { "name": "all" } ] }
@@ -45,7 +45,7 @@ public sealed class FollowImportsConfigTests : IDisposable
 
         SlnfGenConfig config = ResultAssertions.ValueOf(new JsonConfigLoader().Load(configPath));
 
-        config.FollowImports.ShouldBeFalse();
+        config.FollowImports.ShouldBeTrue();
     }
 
     [Fact]
@@ -62,27 +62,27 @@ public sealed class FollowImportsConfigTests : IDisposable
     }
 
     [Fact]
-    public void Write_FollowImportsTrue_WritesTheKeyAndLoadsBackAsTrue()
-    {
-        SlnfGenConfig original = ConfigFixtures.Rich(directory.FullPath);
-        SlnfGenConfig config = original with
-        {
-            FollowImports = true,
-        };
-        string configPath = directory.PathOf("slnfgen.json");
-        ResultAssertions.ShouldSucceed(new JsonConfigWriter().Write(configPath, config, includeSchemaReference: false));
-
-        File.ReadAllText(configPath).ShouldContain("\"followImports\": true");
-        ResultAssertions.ValueOf(new JsonConfigLoader().Load(configPath)).FollowImports.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void Write_FollowImportsFalse_OmitsTheKey()
+    public void Write_FollowImportsFalse_WritesTheKeyAndLoadsBackAsFalse()
     {
         SlnfGenConfig original = ConfigFixtures.Rich(directory.FullPath);
         SlnfGenConfig config = original with
         {
             FollowImports = false,
+        };
+        string configPath = directory.PathOf("slnfgen.json");
+        ResultAssertions.ShouldSucceed(new JsonConfigWriter().Write(configPath, config, includeSchemaReference: false));
+
+        File.ReadAllText(configPath).ShouldContain("\"followImports\": false");
+        ResultAssertions.ValueOf(new JsonConfigLoader().Load(configPath)).FollowImports.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Write_FollowImportsTrue_OmitsTheKey()
+    {
+        SlnfGenConfig original = ConfigFixtures.Rich(directory.FullPath);
+        SlnfGenConfig config = original with
+        {
+            FollowImports = true,
         };
         string configPath = directory.PathOf("slnfgen.json");
         ResultAssertions.ShouldSucceed(new JsonConfigWriter().Write(configPath, config, includeSchemaReference: false));

@@ -1,3 +1,5 @@
+using SlnfGen.Domain.Projects;
+
 using System.Text;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -52,6 +54,11 @@ internal sealed class TemplateExpander(
             if (!piece.IsKnown)
             {
                 return piece;
+            }
+
+            if (builder.Length + piece.Text!.Length > ReferenceText.MaxFollowedLength)
+            {
+                return ValueOutcome.TooLong();
             }
 
             builder.Append(piece.Text);

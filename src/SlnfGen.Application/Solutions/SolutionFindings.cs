@@ -86,20 +86,24 @@ internal static class SolutionFindings
     /// is reported once per file.
     /// </summary>
     /// <param name="kind">The kind of the unresolved reference.</param>
-    /// <returns>True for the kinds that GEN005 and GEN006 report.</returns>
+    /// <returns>True for the kinds that GEN005, GEN006 and GEN007 report.</returns>
     public static bool IsImportWarning(UnresolvedReferenceKind kind)
     {
         return kind is UnresolvedReferenceKind.UnfollowedImportReference
             or UnresolvedReferenceKind.ImportUnreadable
             or UnresolvedReferenceKind.ImportCycle
-            or UnresolvedReferenceKind.ImportLimit;
+            or UnresolvedReferenceKind.ImportLimit
+            or UnresolvedReferenceKind.ImportUndecided
+            or UnresolvedReferenceKind.UnknownCondition
+            or UnresolvedReferenceKind.UnsupportedConstruct
+            or UnresolvedReferenceKind.UndefinedPropertyEmpty;
     }
 
     /// <summary>
-    /// Creates the warning for an imported file: GEN005 when its references are read but not followed, and GEN006 when the
-    /// file cannot be read or the walk over imports stops.
+    /// Creates the warning for an evaluation finding: GEN005 when an imported file is read but not followed, GEN006 when an
+    /// import or a construct cannot be decided, and GEN007 when a property is used but not defined.
     /// </summary>
-    /// <param name="reference">The imported file and the reason, as the reader reports it.</param>
+    /// <param name="reference">The file, property or construct and the reason, as the reader reports it.</param>
     /// <returns>The finding.</returns>
     public static Finding ImportWarning(UnresolvedReference reference)
     {
@@ -107,8 +111,32 @@ internal static class SolutionFindings
         {
             UnresolvedReferenceKind.UnfollowedImportReference => UnfollowedImport(reference),
             UnresolvedReferenceKind.ImportUnreadable => UnreadableImport(reference),
+            UnresolvedReferenceKind.UndefinedPropertyEmpty => UndefinedProperty(reference),
+            UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct
+                or UnresolvedReferenceKind.ImportUndecided => NotDecided(reference),
             _ => StoppedImport(reference),
         };
+    }
+
+    private static Finding UndefinedProperty(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN007",
+            Severity: Severity.Warning,
+            Message: $"Property '{reference.Include}' is not defined, so it counts as empty ({reference.Reason}).",
+            Hint: "Set the property under 'properties' in the configuration if a reference depends on its value, "
+                + "as the build does with a global property.");
+    }
+
+    private static Finding NotDecided(UnresolvedReference reference)
+    {
+        string location = reference.Line > 0 ? $" line {reference.Line}" : string.Empty;
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"In '{ReferenceText.Shorten(reference.Include)}'{location}: {TrimPeriod(reference.Reason)}.",
+            Hint: "Set the property under 'properties' in the configuration if the condition depends on it, or add the "
+                + "ProjectReference to the project file.");
     }
 
     private static Finding UnfollowedImport(UnresolvedReference reference)

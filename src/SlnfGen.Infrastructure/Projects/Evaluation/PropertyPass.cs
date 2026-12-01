@@ -347,15 +347,26 @@ internal sealed class PropertyPass(ProjectState state)
         }
 
         string text = framework.Text!.Trim();
-        if (text.Length == 0 || !TargetFrameworkTable.TryDerive(text, out string identifier, out string version))
+        if (text.Length == 0)
         {
-            state.Diagnostics.Undefined(FrameworkProperty, state.Project, 0);
-            identifier = string.Empty;
-            version = string.Empty;
+            Unknown("TargetFramework is not set in the files that are read");
+            return;
+        }
+
+        if (!TargetFrameworkTable.TryDerive(text, out string identifier, out string version))
+        {
+            Unknown($"the framework '{text}' is not in the framework table of the evaluator");
+            return;
         }
 
         state.Properties.Assign(IdentifierProperty, ValueOutcome.Known(identifier));
         state.Properties.Assign(VersionProperty, ValueOutcome.Known(version));
+
+        void Unknown(string reason)
+        {
+            state.Properties.Assign(IdentifierProperty, ValueOutcome.Unknown(reason));
+            state.Properties.Assign(VersionProperty, ValueOutcome.Unknown(reason));
+        }
     }
 
     private ValueOutcome FrameworkText()

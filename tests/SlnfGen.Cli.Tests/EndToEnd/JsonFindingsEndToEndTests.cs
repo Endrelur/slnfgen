@@ -12,7 +12,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 /// </summary>
 public sealed class JsonFindingsEndToEndTests : IDisposable
 {
-    private const string UnknownPropertyFindingId = "GEN002";
+    private const string UnknownPropertyFindingId = "GEN007";
 
     private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
@@ -46,8 +46,8 @@ public sealed class JsonFindingsEndToEndTests : IDisposable
 
         result.ExitCode.ShouldBe(0);
         using var document = JsonDocument.Parse(host.RawOutput.Text);
-        FindingIds(document).ShouldBe([UnknownPropertyFindingId]);
-        FindingMessage(document, UnknownPropertyFindingId).ShouldContain("property 'RepoRoot' is not defined");
+        FindingIds(document).ShouldContain(UnknownPropertyFindingId, StringComparer.Ordinal);
+        FindingMessage(document, UnknownPropertyFindingId).ShouldContain("Property 'RepoRoot' is not defined");
         ProjectCountOf(document).ShouldBe(1);
     }
 

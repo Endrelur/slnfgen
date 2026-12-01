@@ -115,7 +115,7 @@ internal sealed class ItemPass(ProjectState state)
         ValueOutcome value = state.Expander.Expand(item.Value!, file, item.Line);
         if (!value.IsKnown)
         {
-            NoteUnsupported(file, item.Line, $"the Include is not decided: {value.Reason}; the reference is not followed");
+            ReportUndecidedInclude(item, file, value);
             return;
         }
 
@@ -146,6 +146,21 @@ internal sealed class ItemPass(ProjectState state)
                 state.References.Add(target);
             }
         }
+    }
+
+    private void ReportUndecidedInclude(ItemStatement item, SourceFile file, ValueOutcome value)
+    {
+        if (value.IsTooLong && state.IsProjectFile(file))
+        {
+            state.Diagnostics.Reference(
+                UnresolvedReferenceKind.TooLong,
+                ReferenceText.Shorten(item.Value!.Raw),
+                value.Reason,
+                item.Line);
+            return;
+        }
+
+        NoteUnsupported(file, item.Line, $"the Include is not decided: {value.Reason}; the reference is not followed");
     }
 
     private HashSet<string>? ExcludedPaths(ItemStatement item, SourceFile file)
