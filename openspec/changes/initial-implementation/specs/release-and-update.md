@@ -42,6 +42,9 @@ Distribution is through GitHub Releases only. Nothing is published to nuget.org 
 - Exit code 6 means the update failed (feed unreachable, no matching asset, checksum, replace). Exit 130 on cancellation. Usage errors exit 2.
 - Output follows `cli-experience.md`: a progress display for the download, plain output when piped, `--format json` for the result, no control characters from remote text.
 - The design is result-driven. The Contracts layer declares the release feed and the binary replacer. The Application layer holds the use case and the version rules. The Infrastructure layer holds the GitHub adapter, the archive reader and the file replacer. Tests use fakes for the feed and the replacer. The Windows rename-aside path is tested through the replacer abstraction.
+- Before the replace, the command runs the staged program with `--version` (10 seconds, at most 4 KiB of output, no input). The output must equal the release version. A failure exits 6 with "does not run on this machine", and nothing is replaced. The install scripts make the same check.
+- Each download has a total time limit: 60 seconds for `SHA256SUMS` and 300 seconds for an archive, whatever the speed of the body. A timeout exits 6.
+- The release base URL must not contain `@`, `?`, `#`, whitespace or control characters. The install scripts extract at most 300 MiB for the executable.
 - The tool does not verify attestations itself. `docs/install.md` shows how a user can check one with the GitHub CLI.
 
 ## Limits (documented)

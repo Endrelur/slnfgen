@@ -11,3 +11,4 @@ How `slnfgen` lists the projects of a solution. It only reads solution files and
 - Scenario: a `.slnx` that is not well-formed XML, has a DTD, has no `Solution` root, or has a `Project` without a `Path` is an input error with the line number (exit 4), never an unhandled exception.
 - The size limit for a solution file stays 100 MB, the file must be a regular file, and the reader refuses DTDs and external entities as the project reader does.
 - Reading cost grows linearly with the number of projects. The 10,000 and 50,000 project synthetic solutions in `docs/performance.md` are re-measured, and the page reports the new numbers.
+- A `.slnx` file may hold at most 200,000 `Project` elements, and a `Path` attribute may be at most 4096 characters. A larger file is an input error (exit 4) naming the limit and the line.
