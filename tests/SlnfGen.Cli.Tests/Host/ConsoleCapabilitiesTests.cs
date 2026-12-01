@@ -46,7 +46,9 @@ public sealed class ConsoleCapabilitiesTests
         SetIfPresent(environment, "NO_COLOR", noColorValue);
         var capabilities = new ConsoleCapabilities(console, environment);
 
-        capabilities.AllowsAnimation(noAnimationFlag, jsonOutput, quiet).ShouldBe(expectedAllowed);
+        capabilities
+            .AllowsAnimation(noAnimationFlag: noAnimationFlag, jsonOutput: jsonOutput, quiet: quiet)
+            .ShouldBe(expectedAllowed);
     }
 
     private static void SetIfPresent(FakeCliEnvironment environment, string name, string? value)

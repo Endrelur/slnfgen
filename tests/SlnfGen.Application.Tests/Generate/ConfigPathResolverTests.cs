@@ -101,4 +101,12 @@ public sealed class ConfigPathResolverTests
             Filters: []);
         return new ConfigPathResolver(config);
     }
+
+    [Fact]
+    public void ResolvedProperties_ReadTwice_ReturnsTheSameValuesWithoutResolvingAgain()
+    {
+        var resolver = new ConfigPathResolver(TestConfig.With());
+
+        resolver.ResolvedProperties.ShouldBeSameAs(resolver.ResolvedProperties);
+    }
 }

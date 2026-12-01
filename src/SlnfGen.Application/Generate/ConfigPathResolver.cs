@@ -11,13 +11,15 @@ namespace SlnfGen.Application.Generate;
 internal sealed class ConfigPathResolver(SlnfGenConfig config)
 {
     private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
+    private readonly IReadOnlyDictionary<string, string> resolvedProperties =
+        PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties);
 
     /// <summary>
     /// Gets the property values that project references substitute, with every path resolved against the folder of the
-    /// configuration file. Generate and doctor both read them from here.
+    /// configuration file. Generate and doctor both read them from here. They are resolved once, when the resolver is
+    /// created, because every solution of a run uses the same values.
     /// </summary>
-    public IReadOnlyDictionary<string, string> ResolvedProperties =>
-        PropertyValueResolver.ResolveAll(configDirectory, config.Properties);
+    public IReadOnlyDictionary<string, string> ResolvedProperties => resolvedProperties;
 
     /// <summary>
     /// Gets the full path of the solution a filter uses.

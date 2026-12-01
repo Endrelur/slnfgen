@@ -22,7 +22,11 @@ internal sealed class ProgressSession(
     /// <returns>The value that the work returned.</returns>
     public TResult Run<TResult>(ProgressOptions options, string label, Func<TResult> work)
     {
-        if (capabilities.AllowsAnimation(options.NoAnimationFlag, options.JsonOutput, options.Quiet))
+        bool animate = capabilities.AllowsAnimation(
+            noAnimationFlag: options.NoAnimationFlag,
+            jsonOutput: options.JsonOutput,
+            quiet: options.Quiet);
+        if (animate)
         {
             var liveDisplay = new LiveProgressDisplay(console, reporter);
             return liveDisplay.Run(label, work);

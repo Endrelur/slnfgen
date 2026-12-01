@@ -34,8 +34,14 @@ internal sealed class SelectionResolver : ISelectionResolver
 
         SelectionDiagnostics diagnostics = new(graph);
         List<Finding> findings = [];
-        findings.AddRange(SelectionDiagnostics.UnmatchedRules(filter.Name, IncludeListName, included.UnmatchedRules));
-        findings.AddRange(SelectionDiagnostics.UnmatchedRules(filter.Name, ExcludeListName, excluded.UnmatchedRules));
+        findings.AddRange(SelectionDiagnostics.UnmatchedRules(
+            filterName: filter.Name,
+            ruleListName: IncludeListName,
+            unmatchedRules: included.UnmatchedRules));
+        findings.AddRange(SelectionDiagnostics.UnmatchedRules(
+            filterName: filter.Name,
+            ruleListName: ExcludeListName,
+            unmatchedRules: excluded.UnmatchedRules));
         findings.AddRange(diagnostics.ExcludedReferences(filter.Name, selected, excluded.Projects));
 
         return diagnostics.CyclesAmong(filter.Name, selected).Map(cycleFindings =>

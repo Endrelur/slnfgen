@@ -80,7 +80,7 @@ internal sealed class SolutionGraphAssembler(
 
         foreach (ProjectPath target in references.Resolved)
         {
-            Result connected = ConnectReference(sourceId, source, target);
+            Result connected = ConnectReference(sourceId: sourceId, source: source, target: target);
             if (connected.IsFailure)
             {
                 return connected;
@@ -94,7 +94,7 @@ internal sealed class SolutionGraphAssembler(
     {
         if (!projectIds.TryGetValue(target, out int targetId))
         {
-            findings.Add(GenerationFindings.ReferenceOutsideSolution(source, target));
+            findings.Add(GenerationFindings.ReferenceOutsideSolution(source: source, target: target));
             return Result.Success();
         }
 

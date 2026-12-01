@@ -21,15 +21,42 @@ internal static class FilterDefinitionMapper
     public static Result<FilterSpec> Map(ConfigFilterDocument document, int index, string configPath)
     {
         string filterPath = $"$.filters[{index}]";
-        return NameOf(document, index, configPath).Bind(name =>
-            OutputOf(document.Output, name, configPath).Bind(output =>
-                RulesOf(document.Include, $"{filterPath}.include", name, configPath).Bind(include =>
-                    RulesOf(document.Exclude, $"{filterPath}.exclude", name, configPath).Map(exclude => new FilterSpec(
-                        Name: name,
-                        Solution: NullIfBlank(document.Solution),
-                        Output: output,
-                        Include: include,
-                        Exclude: exclude)))));
+        Result<string> nameResult = NameOf(document, index, configPath);
+        if (!nameResult.TryGetValue(out string? name))
+        {
+            nameResult.TryGetError(out Error nameError);
+            return Result.Failure<FilterSpec>(nameError);
+        }
+
+        Result<OutputSpec> outputResult = OutputOf(document.Output, name, configPath);
+        if (!outputResult.TryGetValue(out OutputSpec? output))
+        {
+            outputResult.TryGetError(out Error outputError);
+            return Result.Failure<FilterSpec>(outputError);
+        }
+
+        Result<IReadOnlyList<SelectionRule>> includeResult =
+            RulesOf(document.Include, $"{filterPath}.include", name, configPath);
+        if (!includeResult.TryGetValue(out IReadOnlyList<SelectionRule>? include))
+        {
+            includeResult.TryGetError(out Error includeError);
+            return Result.Failure<FilterSpec>(includeError);
+        }
+
+        Result<IReadOnlyList<SelectionRule>> excludeResult =
+            RulesOf(document.Exclude, $"{filterPath}.exclude", name, configPath);
+        if (!excludeResult.TryGetValue(out IReadOnlyList<SelectionRule>? exclude))
+        {
+            excludeResult.TryGetError(out Error excludeError);
+            return Result.Failure<FilterSpec>(excludeError);
+        }
+
+        return Result.Success(new FilterSpec(
+            Name: name,
+            Solution: NullIfBlank(document.Solution),
+            Output: output,
+            Include: include,
+            Exclude: exclude));
     }
 
     private static Result<string> NameOf(ConfigFilterDocument document, int index, string configPath)
