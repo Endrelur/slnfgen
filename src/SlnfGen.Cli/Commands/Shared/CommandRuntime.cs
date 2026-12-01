@@ -8,8 +8,7 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Cli.Commands.Shared;
 
 /// <summary>
-/// Implements the shared run-time behaviour of commands by delegating to the verbosity record, the progress session and
-/// the failure renderers.
+/// Gives every command the same run-time behaviour.
 /// </summary>
 internal sealed class CommandRuntime(
     IRunVerbosity verbosity,

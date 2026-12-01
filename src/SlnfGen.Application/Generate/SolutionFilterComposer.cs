@@ -5,7 +5,7 @@ using SlnfGen.Domain.Projects;
 namespace SlnfGen.Application.Generate;
 
 /// <summary>
-/// Builds the solution filter that a selection describes, listing the selected projects by their paths in the solution.
+/// Turns one selection into the content of a filter file.
 /// </summary>
 internal static class SolutionFilterComposer
 {

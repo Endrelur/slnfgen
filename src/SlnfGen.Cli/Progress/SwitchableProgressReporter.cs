@@ -3,8 +3,7 @@ using SlnfGen.Contracts.Progress;
 namespace SlnfGen.Cli.Progress;
 
 /// <summary>
-/// Forwards progress reports to the display that is attached, and discards them when none is attached. Reports can arrive
-/// from worker threads, so the attached display is read atomically.
+/// Forwards progress to whichever display is attached.
 /// </summary>
 internal sealed class SwitchableProgressReporter : ISwitchableProgressReporter
 {

@@ -5,8 +5,7 @@ using System.Xml;
 namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
-/// Walks the elements of one project file and records each reference it finds. It handles only the elements that can
-/// add edges or need to be reported: project references and imports.
+/// Finds the reference elements that generation needs.
 /// </summary>
 internal sealed class ProjectFileScanner(ReferenceResolver resolver)
 {

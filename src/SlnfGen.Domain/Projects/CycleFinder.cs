@@ -1,8 +1,7 @@
 namespace SlnfGen.Domain.Projects;
 
 /// <summary>
-/// Finds dependency cycles with Tarjan's strongly connected components algorithm. It keeps its own stack instead of
-/// recursing, so a very long dependency chain cannot overflow the call stack.
+/// Finds the reference cycles in a project graph.
 /// </summary>
 internal sealed class CycleFinder(ProjectGraph graph)
 {

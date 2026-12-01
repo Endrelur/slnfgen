@@ -3,8 +3,7 @@ using System.Numerics;
 namespace SlnfGen.Domain.Projects;
 
 /// <summary>
-/// Holds a set of project ids as a bitset, so the closure and selection code can combine sets without allocating
-/// per project.
+/// A set of project ids that selection and closure combine.
 /// </summary>
 /// <remarks>
 /// Ids must be in the range 0 to capacity minus one. Operations on two sets require both to have the same capacity.

@@ -6,8 +6,7 @@ using SlnfGen.Infrastructure.ErrorMapping;
 namespace SlnfGen.Infrastructure.Filters;
 
 /// <summary>
-/// Writes a filter file, skipping the write when the file already holds the same bytes, and otherwise replacing it
-/// atomically in a folder that is created when missing.
+/// Writes a filter file only when its content changed.
 /// </summary>
 internal static class SlnfFileWriter
 {

@@ -5,8 +5,7 @@ using System.Xml;
 namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
-/// Streams the XML of a project file through the scanner. The settings forbid document type declarations and external
-/// entities, which keeps the read safe on untrusted project files.
+/// Opens a project file as a stream that refuses untrusted XML features.
 /// </summary>
 internal static class ProjectXmlFile
 {

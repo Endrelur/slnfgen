@@ -6,8 +6,7 @@ using Spectre.Console;
 namespace SlnfGen.Cli.Progress;
 
 /// <summary>
-/// Prints phase progress as plain lines when verbose output is requested, and prints nothing otherwise. Worker threads may
-/// call Advance, so the step count is incremented atomically.
+/// Prints phase progress as plain lines when verbose output is on.
 /// </summary>
 internal sealed class PlainProgressReporter(IAnsiConsole console, bool verbose) : IProgressReporter
 {

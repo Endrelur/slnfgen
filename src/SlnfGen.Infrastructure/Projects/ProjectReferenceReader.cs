@@ -7,8 +7,7 @@ using SlnfGen.Infrastructure.Files;
 namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
-/// Reads the project references of one project file by streaming its XML, without building a document in memory and
-/// without evaluating MSBuild, so that reading a large solution stays fast and works offline.
+/// Reads the references of one project file without evaluating MSBuild.
 /// </summary>
 internal sealed class ProjectReferenceReader : IProjectReferenceReader
 {

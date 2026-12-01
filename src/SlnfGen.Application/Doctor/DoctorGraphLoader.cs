@@ -7,8 +7,7 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Doctor;
 
 /// <summary>
-/// Reads one solution and builds its dependency graph with the generate loading code, on one thread and without a
-/// progress display. Nothing is written.
+/// Loads one solution's graph for doctor, without progress output or writes.
 /// </summary>
 internal sealed class DoctorGraphLoader(ISolutionReader solutionReader, IProjectReferenceReader projectReader)
 {

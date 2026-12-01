@@ -4,8 +4,7 @@ using SlnfGen.Infrastructure.ErrorMapping;
 namespace SlnfGen.Infrastructure.Filters;
 
 /// <summary>
-/// Replaces a file by writing its new content to a temporary file in the same folder and then moving it over the
-/// target. A reader sees either the old content or the new content, never a partly written file.
+/// Replaces a file so an interrupted write never leaves a partial file.
 /// </summary>
 internal static class AtomicFileWriter
 {

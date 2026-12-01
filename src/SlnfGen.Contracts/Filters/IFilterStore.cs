@@ -4,7 +4,7 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Contracts.Filters;
 
 /// <summary>
-/// Reads and writes solution filter files on disk.
+/// The disk boundary for filter files, so generation and doctor can run without disk.
 /// </summary>
 public interface IFilterStore
 {

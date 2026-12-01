@@ -3,8 +3,7 @@ using Spectre.Console;
 namespace SlnfGen.Cli.Host;
 
 /// <summary>
-/// Reads the console and the environment to decide whether animations may be drawn. Each rule is one line, so that a
-/// reader can check the policy against the specification at a glance.
+/// Decides whether animation may be drawn in this run.
 /// </summary>
 internal sealed class ConsoleCapabilities(IAnsiConsole console, ICliEnvironment environment) : IConsoleCapabilities
 {

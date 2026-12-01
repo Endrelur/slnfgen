@@ -3,7 +3,7 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Contracts.Generate;
 
 /// <summary>
-/// Runs the generate pipeline: load the configuration, read the solution and projects, select, compare and write.
+/// Generates the filters a configuration describes and reports what changed.
 /// </summary>
 public interface IGenerateFiltersUseCase
 {
