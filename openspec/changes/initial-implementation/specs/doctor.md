@@ -40,4 +40,4 @@ Filters:
 - GIVEN an include pattern that matches nothing THEN doctor reports an error naming the filter and pattern.
 - GIVEN an exclusion that breaks a reference THEN doctor reports a warning naming both projects.
 - GIVEN a missing solution file THEN doctor reports one error and skips the checks that depend on it, instead of repeating the error.
-- GIVEN `--format json` THEN the report is a JSON array of `{ id, severity, message, hint }`.
+- GIVEN `--format json` THEN the report is a JSON object `{ "findings": [ { id, severity, message, hint } ], "hasErrors": bool }`. Severity is one of `info`, `ok`, `warning`, `error`.

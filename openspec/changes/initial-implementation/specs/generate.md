@@ -28,7 +28,7 @@ For each filter, in this order:
 - An existing `.slnf` that cannot be read is treated as missing, reported as a warning (GEN004), and overwritten by a normal run.
 - An unresolved reference is reported with the project file, the include text and the line number in the project file.
 - A reference with a `Condition` is kept as an edge, and reported with a hint that says it was kept and that the condition was not evaluated.
-- A reference cycle is reported once per solution cycle, naming the filter where it was found.
+- A reference cycle inside a filter's selection is reported once per filter that contains it (`SEL003`, naming the filter and the projects). Doctor reports each solution cycle once (`DOC030`).
 - To keep output bounded: selection findings (`SEL...`) are capped at 25 per id per filter, and graph findings (`GEN...`, `DOC...` pass-through) at 1000 per id and severity per solution. Findings beyond the cap are replaced by one summary finding with the same id and severity that states how many were left out.
 
 ## Output
@@ -43,7 +43,7 @@ For each filter, in this order:
 
 - `--dry-run`: no file is created or changed. Output says what would be written.
 - `--diff`: for each filter, compare the new project list with the existing `.slnf` and show added and removed projects, `new file`, or `unchanged`. A changed `solution.path` is also shown. Combined with `--dry-run` it is a pure preview. Without `--dry-run` files are written and the diff is shown.
-- `--check`: implies `--dry-run` and `--diff`. Exit code 1 when any filter differs from disk or is missing. Exit code 0 when everything is up to date.
+- `--check`: implies `--diff` and never writes a file. Exit code 1 when any filter differs from disk or is missing. Exit code 0 when everything is up to date.
 - `--parallel [N]`: parse project files with N workers. `--parallel` without a number, or with `0`, uses the processor count. A number of 1 or more is used as given. A negative or non-numeric value is a usage error (exit code 2). Without the flag, everything runs on one thread. Output is identical either way.
 - `--format json`: print one JSON document to stdout, with no animation and no colour.
 
