@@ -13,7 +13,7 @@ Status: the first implementation. Not published to NuGet. There is no release pi
 ```text
 src/SlnfGen.Domain/          results, projects, graph, filters, findings. References nothing.
 src/SlnfGen.Contracts/       public interfaces and request/report types. References Domain.
-src/SlnfGen.Application/     use cases, selection, diff, doctor checks. Internal. References Contracts, Domain.
+src/SlnfGen.Application/     use cases, selection, diff, doctor checks, shared solution loading (Solutions). Internal. References Contracts, Domain.
 src/SlnfGen.Infrastructure/  config, solution and project XML, .slnf store. Internal. References Contracts, Domain.
 src/SlnfGen.Cli/             commands, renderers, progress, exit codes, composition root. Assembly: slnfgen.
 src/SlnfGen.slnx             the solution file (includes tests and benchmarks)
@@ -80,7 +80,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **IDE0290 and internal constructors.** IDE0290 reports simple internal constructors that only assign fields, but it skips some shapes. An architecture test fails on any explicit instance constructor in Application, Infrastructure and Cli, so write a primary constructor by hand.
 - **Root `-v` is version**, on commands `-v` is verbose. Do not reuse `-v` for a new meaning.
 - **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
-- **Relative paths.** Config paths are relative to the config file, and so is a `properties` value that is a path (`.`, `..`, or containing a separator). Other `properties` values are text, substituted as written. `Application/Generate/PropertyValueResolver` does the conversion for generate and doctor.
+- **Relative paths.** Config paths are relative to the config file, and so is a `properties` value that is a path (`.`, `..`, or containing a separator). Other `properties` values are text, substituted as written. `Application/Solutions/PropertyValueResolver` does the conversion for generate and doctor.
 - **generate with an unreadable project** still writes the filters and returns exit 4. Do not assume a non-zero exit means nothing was written.
 - **The starter config** from `init` has one `default` filter with no include and no exclude rules, so `doctor` passes on a solution with no test projects. A pattern that matches nothing is an error from `doctor` (SEL001, exit 3).
 
