@@ -491,7 +491,7 @@ try {
 }
 catch {
     $installFailed = $true
-    Write-Error -Message $_.Exception.Message -ErrorAction Continue
+    $Host.UI.WriteErrorLine($_.Exception.Message)
 }
 finally {
     if (-not $runFromFile) {
