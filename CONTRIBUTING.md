@@ -148,7 +148,7 @@ Each test project mirrors the folder tree of the layer it tests.
 - Shouldly for assertions: `value.ShouldBe(expected)`, `ShouldContain`, `ShouldBeTrue`.
 - NSubstitute to replace a contract in use case tests: `Substitute.For<ISolutionReader>()`.
 - Spectre.Console.Testing and Spectre.Console.Cli.Testing in the Cli tests. `CliTestHost` runs the real command application with a test console.
-- Test helpers live in each project's `Support/` folder, for example `TempDirectory`, `ResultAssertions` and `CliTestHost`. `RepositoryFiles` finds files in the repository from a test.
+- Helpers that more than one test project needs live in `tests/Shared` (`TempDirectory`, `ResultAssertions`, `RepositoryFiles`, namespace `SlnfGen.TestSupport`). Each test project links them with a `Compile Include` line, so there is one copy of each. Helpers for one project, such as `CliTestHost`, stay in that project's `Support/` folder.
 
 ### How to write a test
 
@@ -225,7 +225,7 @@ Example: a `--my-option` flag on `generate`.
 
 1. **Settings.** Add the property to `GenerateSettings` with `[CommandOption("--my-option")]` and a `[Description]`. Describe the option in one short sentence. This text is the help text.
 2. **Request.** Add the value to the request record, `GenerateRequest` in `SlnfGen.Contracts/Generate`, and pass it in `ToRequest`.
-3. **Use case.** Read the request in `GenerateFiltersUseCase` or the step it affects. Keep the logic in the Application layer.
+3. **Use case.** Read the request in `GenerateFiltersUseCase` or the step it affects. Keep the logic in the Application layer. A request option reaches selection only by extending `GenerateRequest` and the `ISelectionResolver.Resolve` signature in `SlnfGen.Contracts/Filters/ISelectionResolver.cs`, passed down from `GenerationPipeline` through `FilterRunner` and `FilterGenerator`. Otherwise the use case reads it. Selection runs once per filter, so a per-filter setting belongs in `FilterSpec`, as in the config field recipe.
 4. **Test the option.** In `tests/SlnfGen.Cli.Tests/Commands/Generate/GenerateOptionTests.cs`, add a test that runs `host.Run("generate", "--my-option")` and checks `host.UseCases.Generate.ReceivedRequest()`.
 5. **Docs.** Add the option to the table in `docs/commands.md` under the command. The `DocsCoverage` test fails until you do.
 
@@ -236,7 +236,7 @@ Example: a `list` command.
 1. **Command class.** Add `Commands/List/ListCommand.cs`. Derive from `CliCommand<TSettings>` when the command prints a report, or from `Command<TSettings>` for a plain one. Add a `[Description]` on the class.
 2. **Settings.** Add `ListSettings` in the same folder. Derive from `CommonCommandSettings` to get `--format`, `-v`, `-q` and `--no-animation`.
 3. **Use case.** Add the interface in `SlnfGen.Contracts`, the implementation in `SlnfGen.Application` as an internal class, and register it in `ApplicationServiceCollectionExtensions.AddApplication` as `services.AddTransient<IListUseCase, ListUseCase>()`.
-4. **Renderers.** Add text and JSON renderers behind an `IReportRenderer` interface, and register them in `CliServiceCollectionExtensions`.
+4. **Renderers.** Add text and JSON renderers behind the command's report renderer interface (`IGenerateReportRenderer`, `IDoctorReportRenderer` or `IInitReportRenderer`, each deriving from `IFormatRenderer`), and register them in `CliServiceCollectionExtensions`.
 5. **Register the command.** Add it in `CommandAppFactory.AddCommands`, with at least one `.WithExample(...)`. The examples are validated when the application starts.
 6. **Tests.** Add the command to `CommandAppConfigurationTests.Commands`, and to the help tests. Then add a test class under `tests/SlnfGen.Cli.Tests/Commands/List/`.
 7. **Docs.** Add a `## list` section to `docs/commands.md`. The `DocsCoverage` test checks for the heading and the options.
