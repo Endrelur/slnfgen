@@ -44,6 +44,20 @@ public sealed class UpdateCommandTests
     }
 
     [Fact]
+    public void Update_CheckWithoutVersion_RequestsCheckOnlyAndExitsWithOne()
+    {
+        var host = CliTestHost.WithSubstitutes();
+        host.UseCases.Update.Returns(Result.Success(Report(UpdateOutcome.UpdateAvailable, target: "0.2.0")));
+
+        CliRunResult result = host.Run("update", "--check");
+
+        UpdateRequest request = host.UseCases.Update.ReceivedRequest();
+        request.TargetVersion.ShouldBeNull();
+        request.CheckOnly.ShouldBeTrue();
+        result.ExitCode.ShouldBe(ExitCodes.UpdateAvailable);
+    }
+
+    [Fact]
     public void Update_UpToDate_PrintsOneLineAndExitsWithZero()
     {
         var host = CliTestHost.WithSubstitutes();
