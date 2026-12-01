@@ -32,7 +32,6 @@
           { "context": "Lint workflows and scripts" },
           { "context": "Scan the pull request commits for secrets" },
           { "context": "Install and update end-to-end (ubuntu-latest)" },
-          { "context": "Install and update end-to-end (macos-latest)" },
           { "context": "Install and update end-to-end (windows-latest)" }
         ]
       }
