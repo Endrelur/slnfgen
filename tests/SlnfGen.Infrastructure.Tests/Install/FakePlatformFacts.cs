@@ -20,7 +20,7 @@ internal sealed record FakePlatformFacts : IPlatformFacts
     /// <summary>
     /// Gets the location of the entry assembly, which is empty for a single-file bundle.
     /// </summary>
-    public string? EntryAssemblyLocation
+    public string? AssemblyBesideProcess
     {
         get;
         init;

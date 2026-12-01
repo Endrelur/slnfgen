@@ -23,7 +23,7 @@ public sealed class InstallInspectorTests
         var facts = new FakePlatformFacts
         {
             ProcessPath = "/usr/share/dotnet/dotnet",
-            EntryAssemblyLocation = "/src/bin/Debug/net10.0/slnfgen.dll",
+            AssemblyBesideProcess = "/src/bin/Debug/net10.0/slnfgen.dll",
             CommandLineArgs = ["slnfgen.dll", "update"],
         };
 
@@ -39,7 +39,7 @@ public sealed class InstallInspectorTests
         var facts = new FakePlatformFacts
         {
             ProcessPath = "/src/bin/Debug/net10.0/slnfgen",
-            EntryAssemblyLocation = "/src/bin/Debug/net10.0/slnfgen.dll",
+            AssemblyBesideProcess = "/src/bin/Debug/net10.0/slnfgen.dll",
         };
 
         ResultAssertions.ErrorOf(new InstallInspector(facts).LocateExecutable()).Code
@@ -58,7 +58,7 @@ public sealed class InstallInspectorTests
     [Fact]
     public void LocateExecutable_ForASingleFileRelease_ReturnsThePathAndTheFolder()
     {
-        var facts = new FakePlatformFacts { ProcessPath = "/home/user/.local/bin/slnfgen", EntryAssemblyLocation = string.Empty };
+        var facts = new FakePlatformFacts { ProcessPath = "/home/user/.local/bin/slnfgen", AssemblyBesideProcess = string.Empty };
 
         InstalledExecutable executable = ResultAssertions.ValueOf(new InstallInspector(facts).LocateExecutable());
 
@@ -72,7 +72,7 @@ public sealed class InstallInspectorTests
         var facts = new FakePlatformFacts
         {
             ProcessPath = "/opt/slnfgen/slnfgen.exe",
-            EntryAssemblyLocation = string.Empty,
+            AssemblyBesideProcess = string.Empty,
             IsLinux = false,
             IsWindows = true,
         };

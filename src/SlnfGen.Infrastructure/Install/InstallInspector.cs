@@ -42,7 +42,7 @@ internal sealed class InstallInspector(IPlatformFacts facts) : IInstallInspector
             return NotSelfContained($"This copy is named '{fileName}', not slnfgen. {HowToFix}");
         }
 
-        string? entryLocation = facts.EntryAssemblyLocation;
+        string? entryLocation = facts.AssemblyBesideProcess;
         if (!string.IsNullOrEmpty(entryLocation))
         {
             return NotSelfContained($"This copy runs from '{entryLocation}', which is not a single-file release binary. {HowToFix}");

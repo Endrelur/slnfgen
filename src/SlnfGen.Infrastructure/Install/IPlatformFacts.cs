@@ -17,9 +17,9 @@ internal interface IPlatformFacts
     }
 
     /// <summary>
-    /// Gets the location of the entry assembly, which is empty for a single-file bundle.
+    /// Gets the managed assembly beside the process, or null. An apphost in a build output has one; a single-file release has none.
     /// </summary>
-    string? EntryAssemblyLocation
+    string? AssemblyBesideProcess
     {
         get;
     }

@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace SlnfGen.Infrastructure.Install;
@@ -8,15 +7,32 @@ namespace SlnfGen.Infrastructure.Install;
 /// </summary>
 internal sealed class SystemPlatformFacts : IPlatformFacts
 {
+    private const string AssemblyFileName = "slnfgen.dll";
+
     /// <summary>
     /// Gets the full path of the running process.
     /// </summary>
     public string? ProcessPath => Environment.ProcessPath;
 
     /// <summary>
-    /// Gets the location of the entry assembly, which is empty for a single-file bundle.
+    /// Gets the managed assembly that sits beside the process, which is the case for an apphost in a build output. A
+    /// single-file release has none, so the result is null for it. Reading the assembly location is not used, because it
+    /// is empty in a single-file app and the trimming analyzer reports it as an error.
     /// </summary>
-    public string? EntryAssemblyLocation => Assembly.GetEntryAssembly()?.Location;
+    public string? AssemblyBesideProcess
+    {
+        get
+        {
+            string? processPath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(processPath))
+            {
+                return null;
+            }
+
+            string candidate = Path.Combine(Path.GetDirectoryName(processPath) ?? string.Empty, AssemblyFileName);
+            return File.Exists(candidate) ? candidate : null;
+        }
+    }
 
     /// <summary>
     /// Gets the command line of the process.
