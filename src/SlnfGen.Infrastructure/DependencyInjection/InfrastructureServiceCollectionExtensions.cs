@@ -3,12 +3,16 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
 using SlnfGen.Contracts.Filters;
+using SlnfGen.Contracts.Install;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Contracts.Releases;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Infrastructure.Configuration;
 using SlnfGen.Infrastructure.Filters;
+using SlnfGen.Infrastructure.Install;
 using SlnfGen.Infrastructure.Probes;
 using SlnfGen.Infrastructure.Projects;
+using SlnfGen.Infrastructure.Releases;
 using SlnfGen.Infrastructure.Solutions;
 
 namespace SlnfGen.Infrastructure.DependencyInjection;
@@ -38,6 +42,10 @@ public static class InfrastructureServiceCollectionExtensions
             host: new SystemHostFacts(),
             variables: new SystemEnvironmentVariables(),
             fileSystem: provider.GetRequiredService<IFileSystemProbe>()));
+        services.AddSingleton<IReleaseFeed>(_ => ReleaseFeeds.CreateSystemFeed());
+        services.AddSingleton<IArchiveExtractor, ArchiveExtractor>();
+        services.AddSingleton<IInstallInspector>(_ => new InstallInspector(new SystemPlatformFacts()));
+        services.AddSingleton<IBinaryReplacer>(_ => new FileBinaryReplacer(new SystemReplacementFiles(), new SystemPlatformFacts()));
         return services;
     }
 }

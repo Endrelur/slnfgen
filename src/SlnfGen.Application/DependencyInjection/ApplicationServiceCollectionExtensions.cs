@@ -4,10 +4,12 @@ using SlnfGen.Application.Doctor;
 using SlnfGen.Application.Generate;
 using SlnfGen.Application.Init;
 using SlnfGen.Application.Selection;
+using SlnfGen.Application.Update;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Init;
+using SlnfGen.Contracts.Update;
 
 namespace SlnfGen.Application.DependencyInjection;
 
@@ -28,6 +30,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddTransient<IGenerateFiltersUseCase, GenerateFiltersUseCase>();
         services.AddTransient<IDoctorUseCase, DoctorUseCase>();
         services.AddTransient<IInitConfigUseCase, InitConfigUseCase>();
+        services.AddTransient<IUpdateUseCase, UpdateUseCase>();
         services.AddSingleton<ISelectionResolver, SelectionResolver>();
         services.AddSingleton<IFilterDiffer, FilterDiffer>();
         services.AddSingleton<IDoctorCheck, EnvironmentCheck>();

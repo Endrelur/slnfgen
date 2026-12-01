@@ -2,7 +2,9 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
 using SlnfGen.Contracts.Filters;
+using SlnfGen.Contracts.Install;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Contracts.Releases;
 using SlnfGen.Contracts.Solutions;
 
 namespace SlnfGen.Infrastructure.Tests.Support;
@@ -28,5 +30,9 @@ internal static class ContractServices
         typeof(IFilterStore),
         typeof(IEnvironmentProbe),
         typeof(IFileSystemProbe),
+        typeof(IReleaseFeed),
+        typeof(IArchiveExtractor),
+        typeof(IInstallInspector),
+        typeof(IBinaryReplacer),
     ];
 }

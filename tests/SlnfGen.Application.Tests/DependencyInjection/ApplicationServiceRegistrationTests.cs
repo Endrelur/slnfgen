@@ -4,6 +4,7 @@ using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Init;
+using SlnfGen.Contracts.Update;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.DependencyInjection;
@@ -31,6 +32,7 @@ public sealed class ApplicationServiceRegistrationTests
             nameof(IGenerateFiltersUseCase),
             nameof(IInitConfigUseCase),
             nameof(ISelectionResolver),
+            nameof(IUpdateUseCase),
         ]);
     }
 
@@ -44,6 +46,8 @@ public sealed class ApplicationServiceRegistrationTests
         services.Single(descriptor => descriptor.ServiceType == typeof(IDoctorUseCase))
             .Lifetime.ShouldBe(ServiceLifetime.Transient);
         services.Single(descriptor => descriptor.ServiceType == typeof(IInitConfigUseCase))
+            .Lifetime.ShouldBe(ServiceLifetime.Transient);
+        services.Single(descriptor => descriptor.ServiceType == typeof(IUpdateUseCase))
             .Lifetime.ShouldBe(ServiceLifetime.Transient);
         services.Single(descriptor => descriptor.ServiceType == typeof(ISelectionResolver))
             .Lifetime.ShouldBe(ServiceLifetime.Singleton);
