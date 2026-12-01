@@ -1,3 +1,5 @@
+using SlnfGen.Domain.Results;
+
 namespace SlnfGen.Infrastructure.ErrorMapping;
 
 /// <summary>
@@ -7,4 +9,16 @@ namespace SlnfGen.Infrastructure.ErrorMapping;
 /// <param name="Code">The category of the failure to report.</param>
 /// <param name="Path">The file or folder the operation works on.</param>
 /// <param name="Description">What the file is, such as "Config file", used at the start of the message.</param>
-internal sealed record BoundaryFailure(Domain.Results.ErrorCode Code, string Path, string Description);
+internal sealed record BoundaryFailure(ErrorCode Code, string Path, string Description)
+{
+    /// <summary>
+    /// Creates a failed result for this file. The message starts with the description and the path, then the detail.
+    /// </summary>
+    /// <typeparam name="T">The type the result would have carried.</typeparam>
+    /// <param name="detail">What went wrong, written so that it follows the path, such as "is not a regular file".</param>
+    /// <returns>A failed result with this failure's code and path.</returns>
+    public Result<T> Fail<T>(string detail)
+    {
+        return Result.Failure<T>(new Error(Code: Code, Message: $"{Description} '{Path}' {detail}", Path: Path));
+    }
+}

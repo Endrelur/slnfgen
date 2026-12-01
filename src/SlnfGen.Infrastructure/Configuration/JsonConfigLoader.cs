@@ -1,6 +1,7 @@
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
 using System.Text.Json;
 
 namespace SlnfGen.Infrastructure.Configuration;
@@ -27,21 +28,16 @@ internal sealed class JsonConfigLoader : IConfigLoader
 
     private static Result<SlnfGenConfig> LoadFullPath(string fullPath)
     {
-        if (!File.Exists(fullPath))
+        if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
         {
             return Result.Failure<SlnfGenConfig>(NotFoundError(fullPath));
         }
 
         BoundaryFailure failure = new(ErrorCode.ConfigInvalid, fullPath, ConfigDescription);
         string configDirectory = Path.GetDirectoryName(fullPath)!;
-        return ReadText(fullPath, failure)
+        return BoundedFileReader.ReadText(fullPath, FileSizeLimits.ConfigAndFilterBytes, failure)
             .Bind(json => ParseDocument(json, failure))
             .Bind(document => new ConfigModelBuilder(fullPath).Build(document, configDirectory));
-    }
-
-    private static Result<string> ReadText(string fullPath, BoundaryFailure failure)
-    {
-        return BoundaryGuard.Run(failure, () => File.ReadAllText(fullPath));
     }
 
     private static Result<ConfigDocument> ParseDocument(string json, BoundaryFailure failure)

@@ -1,6 +1,7 @@
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
 using System.Text.Json.Nodes;
 
 namespace SlnfGen.Infrastructure.Filters;
@@ -29,7 +30,7 @@ internal static class SlnfFileReader
         }
 
         BoundaryFailure failure = new(ErrorCode.FilterUnreadable, fullPath, FileDescription);
-        return BoundaryGuard.Run(failure, () => File.ReadAllText(fullPath))
+        return BoundedFileReader.ReadText(fullPath, FileSizeLimits.ConfigAndFilterBytes, failure)
             .Bind(text => BoundaryGuard.Run(failure, () => JsonNode.Parse(text)))
             .Bind(root => SlnfDocumentFormat.Parse(root, fullPath));
     }

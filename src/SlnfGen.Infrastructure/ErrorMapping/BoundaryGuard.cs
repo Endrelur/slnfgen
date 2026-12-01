@@ -83,7 +83,6 @@ internal static class BoundaryGuard
 
     private static Result<T> Failed<T>(BoundaryFailure failure, string detail)
     {
-        string message = $"{failure.Description} '{failure.Path}' {detail}";
-        return Result.Failure<T>(new Error(Code: failure.Code, Message: message, Path: failure.Path));
+        return failure.Fail<T>(detail);
     }
 }

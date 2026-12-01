@@ -22,7 +22,7 @@ internal static class SlnfFileWriter
     public static Result<WriteOutcome> Write(string fullPath, SolutionFilter filter)
     {
         byte[] content = SlnfDocumentFormat.Serialise(filter);
-        if (HasContent(fullPath, content))
+        if (ExistingFileContent.Matches(fullPath, content))
         {
             return Result.Success(WriteOutcome.Unchanged);
         }
@@ -34,15 +34,5 @@ internal static class SlnfFileWriter
         return written.Match(
             onSuccess: () => Result.Success(WriteOutcome.Written),
             onFailure: error => Result.Failure<WriteOutcome>(error));
-    }
-
-    private static bool HasContent(string fullPath, byte[] content)
-    {
-        BoundaryFailure failure = new(ErrorCode.OutputWriteFailed, fullPath, FileDescription);
-
-        // A file that cannot be read is treated as different. It is then rewritten, and a real problem
-        // (such as a directory at the path) is reported by the write itself.
-        Result<byte[]> existing = BoundaryGuard.Run(failure, () => File.ReadAllBytes(fullPath));
-        return existing.TryGetValue(out byte[]? existingBytes) && existingBytes.AsSpan().SequenceEqual(content);
     }
 }

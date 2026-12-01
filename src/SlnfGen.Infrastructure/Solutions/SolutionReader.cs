@@ -30,7 +30,7 @@ internal sealed class SolutionReader : ISolutionReader
 
     private static Result<SolutionModel> ReadFullPath(string fullPath)
     {
-        if (!File.Exists(fullPath))
+        if (!File.Exists(fullPath) && !Directory.Exists(fullPath))
         {
             return Result.Failure<SolutionModel>(new Error(
                 Code: ErrorCode.SolutionNotFound,

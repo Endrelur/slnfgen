@@ -2,6 +2,7 @@ using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
 
 namespace SlnfGen.Infrastructure.Projects;
 
@@ -22,7 +23,7 @@ internal sealed class ProjectReferenceReader : IProjectReferenceReader
     {
         var solutionDirectory = ProjectPath.From(request.SolutionDirectory);
         ProjectPath projectFile = solutionDirectory.Combine(request.Project.Value);
-        if (!File.Exists(projectFile.Value))
+        if (!File.Exists(projectFile.Value) && !Directory.Exists(projectFile.Value))
         {
             return Result.Failure<ProjectReferences>(new Error(
                 Code: ErrorCode.ProjectUnreadable,
@@ -37,6 +38,10 @@ internal sealed class ProjectReferenceReader : IProjectReferenceReader
             userProperties: request.Properties);
         ProjectFileScanner scanner = new(resolver);
         BoundaryFailure failure = new(ErrorCode.ProjectUnreadable, projectFile.Value, ProjectDescription);
-        return BoundaryGuard.Run(failure, () => ProjectXmlFile.Scan(projectFile, request.Project, scanner));
+        return BoundedFileReader.Read(
+            projectFile.Value,
+            FileSizeLimits.SolutionAndProjectBytes,
+            failure,
+            stream => ProjectXmlFile.Scan(stream, request.Project, scanner));
     }
 }
