@@ -413,6 +413,21 @@ function Test-RefusesAReleaseBaseWithAUserNameAQueryOrAFragment {
     Assert-Missing $bin
 }
 
+# A name in SHA256SUMS that holds an escape and a bell is printed as question marks, so no control character reaches the
+# terminal. The line is valid except for its name, so the message is the one about the name.
+function Test-PrintsNoControlCharactersFromTheReleaseFiles {
+    $site = Start-Scenario -Name 'control' -Versions @('0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
+    $bin = Join-Path $script:CurrentFolder 'bin'
+    $badName = 'slnfgen-' + [char]27 + [char]7 + '.zip'
+    $line = ('0' * 64) + '  ' + $badName + "`n"
+    [System.IO.File]::AppendAllText((Join-Path $site 'latest\download\SHA256SUMS'), $line, (New-Object System.Text.UTF8Encoding $false))
+    $result = Invoke-Installer @('-Dir', $bin)
+    Assert-Equal 1 $result.ExitCode 'exit code'
+    Assert-Contains 'is not a slnfgen archive name' $result.Output 'the message'
+    Assert-NotContains ([string][char]27) $result.Output 'the message holds an escape character'
+    Assert-NotContains ([string][char]7) $result.Output 'the message holds a bell character'
+}
+
 function Test-RefusesAVersionThatIsNotExact {
     $null = Start-Scenario -Name 'version' -Versions @('0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
     $bin = Join-Path $script:CurrentFolder 'bin'
@@ -579,6 +594,7 @@ $tests = @(
     'Test-CopyBoundedStopsAtTheLimit',
     'Test-RefusesAReleaseBaseThatIsNotHttps',
     'Test-RefusesAReleaseBaseWithAUserNameAQueryOrAFragment',
+    'Test-PrintsNoControlCharactersFromTheReleaseFiles',
     'Test-RefusesAVersionThatIsNotExact',
     'Test-PrintsThePathHintOnlyWhenTheFolderIsNotOnPath',
     'Test-RefusesToReplaceARunningExecutable',

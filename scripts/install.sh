@@ -78,6 +78,12 @@ has_command() {
     command -v "$1" > /dev/null 2>&1
 }
 
+# Makes text that came from a release file or from the downloaded program safe to print in a message: each byte outside
+# printable ASCII is shown as '?', so an escape sequence or a bell cannot reach the terminal.
+printable_text() {
+    printf '%s' "$1" | LC_ALL=C tr -c '[:print:]' '?'
+}
+
 # A version is X.Y.Z or X.Y.Z-suffix. The character test runs first, so that a newline cannot slip past the pattern.
 is_release_version() {
     case "$1" in
@@ -247,7 +253,7 @@ read_checksums() {
         entry_name="$(printf '%s' "$line" | cut -c 67-)"
         check_checksum_line_shape
         if printf '%s' "$listed_names" | grep -Fxq -- "$entry_name"; then
-            fail "SHA256SUMS lists $entry_name twice. Nothing was installed."
+            fail "SHA256SUMS lists $(printable_text "$entry_name") twice. Nothing was installed."
         fi
         listed_names="$listed_names$entry_name$NEWLINE"
         entry_count=$((entry_count + 1))
@@ -291,7 +297,7 @@ split_archive_name() {
 
 note_archive_entry() {
     split_archive_name "$entry_name" \
-        || fail "SHA256SUMS lists '$entry_name', which is not a slnfgen archive name for a supported platform. Nothing was installed."
+        || fail "SHA256SUMS lists '$(printable_text "$entry_name")', which is not a slnfgen archive name for a supported platform. Nothing was installed."
     if [ -z "$listed_version" ]; then
         listed_version="$split_version"
     elif [ "$listed_version" != "$split_version" ]; then
@@ -373,7 +379,7 @@ check_archive_members() {
 }
 
 fail_archive_members() {
-    fail "The archive $archive_name must hold slnfgen, LICENSE and README.md, each once, and nothing else. It holds: $(tr '\n' ' ' < "$members_file"). Nothing was installed."
+    fail "The archive $archive_name must hold slnfgen, LICENSE and README.md, each once, and nothing else. It holds: $(printable_text "$(tr '\n' ' ' < "$members_file")"). Nothing was installed."
 }
 
 # The member goes to stdout and through head, which stops it at one byte over the limit, so a member of any size cannot fill
@@ -405,9 +411,9 @@ extract_executable() {
 # the install folder is touched, so a broken new build cannot replace a working install.
 check_staged_version() {
     staged_output="$("$staged_executable" --version 2>&1)" \
-        || fail "the new slnfgen did not run: $staged_output. Nothing was installed."
+        || fail "the new slnfgen did not run: $(printable_text "$staged_output"). Nothing was installed."
     if [ "$(printf '%s' "$staged_output" | tr -d '\r')" != "$archive_version" ]; then
-        fail "the archive holds slnfgen '$staged_output', not $archive_version. Nothing was installed."
+        fail "the archive holds slnfgen '$(printable_text "$staged_output")', not $archive_version. Nothing was installed."
     fi
 }
 

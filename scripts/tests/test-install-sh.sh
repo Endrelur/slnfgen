@@ -603,3 +603,39 @@ test_install_sh_refuses_release_bases_with_a_user_name_a_query_a_fragment_or_a_l
         exit 1
     fi
 }
+
+# Text that comes from the server, such as a name in SHA256SUMS or the output of the downloaded program, is printed in error
+# messages. An escape sequence or a bell in it must not reach the terminal, so each such byte is shown as '?'.
+test_install_sh_prints_no_control_bytes_from_the_release_files()
+{
+    build_standard_site
+    serve_site
+    local bad_name
+    bad_name="$(printf 'slnfgen-\033\007.tar.gz')"
+    printf '%064d  %s\n' 0 "$bad_name" >> "$SCRATCH/site/latest/download/SHA256SUMS"
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "is not a slnfgen archive name" "$CAPTURED_OUT"
+    assert_no_control_bytes
+
+    stop_site
+    build_standard_site
+    local program=$'#!/bin/sh\nprintf \'\\033[31mhi\\007\\n\'\n'
+    replace_archive "$SCRATCH/site" 0.2.0 linux-x64 slnfgen "$program"
+    publish_latest "$SCRATCH/site" 0.2.0
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "the archive holds slnfgen" "$CAPTURED_OUT"
+    assert_no_control_bytes
+}
+
+assert_no_control_bytes()
+{
+    case "$CAPTURED_OUT" in
+        *$'\033'* | *$'\007'*)
+            echo "    the output holds an escape or a bell byte: $(printf '%s' "$CAPTURED_OUT" | od -c | head -3)"
+            exit 1
+            ;;
+    esac
+}

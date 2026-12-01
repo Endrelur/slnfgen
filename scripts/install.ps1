@@ -97,6 +97,12 @@ function Install-Slnfgen {
     }
 }
 
+# Makes text that came from a release file or from the downloaded program safe to print in a message: each control character
+# is shown as '?', so an escape sequence or a bell cannot reach the terminal.
+function Get-PrintableText([string]$Text) {
+    return [regex]::Replace($Text, '[\x00-\x1f\x7f]', '?')
+}
+
 # Returns the release base. Only https, and the loopback http addresses that the tests use, are accepted.
 function Get-ReleaseBase {
     $base = 'https://github.com/Endrelur/slnfgen/releases'
@@ -240,13 +246,13 @@ function Read-ChecksumList([string]$Text, [string]$Rid, [string]$RequestedVersio
         $digest = $match.Groups[1].Value
         $name = $match.Groups[2].Value
         if (-not $names.Add($name)) {
-            throw "SHA256SUMS lists $name twice. Nothing was installed."
+            throw "SHA256SUMS lists $(Get-PrintableText $name) twice. Nothing was installed."
         }
         $entryCount++
         if ($name.StartsWith('slnfgen-', [System.StringComparison]::Ordinal) -and ($name.EndsWith('.zip', [System.StringComparison]::Ordinal) -or $name.EndsWith('.tar.gz', [System.StringComparison]::Ordinal))) {
             $split = Split-ArchiveName -Name $name
             if ($null -eq $split) {
-                throw "SHA256SUMS lists '$name', which is not a slnfgen archive name for a supported platform. Nothing was installed."
+                throw "SHA256SUMS lists '$(Get-PrintableText $name)', which is not a slnfgen archive name for a supported platform. Nothing was installed."
             }
             if ($listedVersion -eq '') {
                 $listedVersion = $split.Version
@@ -334,7 +340,7 @@ function Assert-ArchiveMembers([string]$Path) {
         $distinct = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList ([System.StringComparer]::Ordinal)
         foreach ($name in $names) {
             if (-not $distinct.Add($name)) {
-                throw "The archive holds $name twice. Nothing was installed."
+                throw "The archive holds $(Get-PrintableText $name) twice. Nothing was installed."
             }
         }
         if (-not $distinct.Contains('slnfgen.exe')) {
@@ -376,11 +382,11 @@ function Copy-ExecutableFromArchive([string]$ArchivePath, [string]$Destination, 
 function Assert-ReportedVersion([string]$Path, [string]$ExpectedVersion, [string]$Before) {
     $result = Invoke-Program -FilePath $Path
     if ($result.ExitCode -ne 0) {
-        throw "the new slnfgen did not run: $($result.Output). $Before"
+        throw "the new slnfgen did not run: $(Get-PrintableText $result.Output). $Before"
     }
     $reported = $result.Output.Trim()
     if ($reported -cne $ExpectedVersion) {
-        throw "the archive holds slnfgen '$reported', not $ExpectedVersion. $Before"
+        throw "the archive holds slnfgen '$(Get-PrintableText $reported)', not $ExpectedVersion. $Before"
     }
 }
 
