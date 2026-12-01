@@ -6,8 +6,7 @@ using SlnfGen.Infrastructure.ErrorMapping;
 namespace SlnfGen.Infrastructure.Filters;
 
 /// <summary>
-/// Reads and writes <c>.slnf</c> files. Writing skips files whose bytes are already right, so that unchanged filters
-/// keep their timestamps and do not trigger rebuilds.
+/// Reads and writes the <c>.slnf</c> filter files that the use cases use.
 /// </summary>
 internal sealed class SlnfFileStore : IFilterStore
 {

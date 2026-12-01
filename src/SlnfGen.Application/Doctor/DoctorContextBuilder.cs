@@ -13,8 +13,8 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Doctor;
 
 /// <summary>
-/// Loads everything the doctor checks read, so that the checks see one snapshot and never touch the disk themselves. For
-/// each solution it reads the solution once, builds its graph silently, and loads the filters that use it.
+/// Loads the configuration, the solutions and the filter files that the doctor checks read, so that every check sees one
+/// snapshot.
 /// </summary>
 internal sealed class DoctorContextBuilder(
     IConfigLoader configLoader,

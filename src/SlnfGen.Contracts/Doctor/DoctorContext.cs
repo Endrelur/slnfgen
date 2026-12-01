@@ -4,7 +4,8 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Contracts.Doctor;
 
 /// <summary>
-/// Everything doctor loaded for a run, so that every check reads the same snapshot and none of them touches the disk.
+/// Everything doctor loaded for a run, so that every check reads the same snapshot of the configuration, solutions and
+/// filter files.
 /// </summary>
 /// <param name="ConfigPath">The full path of the configuration file that was checked.</param>
 /// <param name="Config">The loaded configuration, or the failure that stopped the loading. When it failed,

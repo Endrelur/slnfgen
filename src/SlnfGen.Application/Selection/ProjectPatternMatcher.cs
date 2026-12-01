@@ -33,8 +33,7 @@ internal sealed class ProjectPatternMatcher(string pattern)
     }
 
     /// <summary>
-    /// Finds every project of a graph that matches the pattern. A glob is matched in one call over all candidate paths,
-    /// because a call per project spends most of its time setting up the matcher (measured in docs/performance.md).
+    /// Finds every project of a graph that matches the pattern. A glob is matched in one call over all candidate paths.
     /// </summary>
     /// <param name="graph">The graph whose projects are matched.</param>
     /// <returns>The ids of the projects that match, the same ones that <see cref="Matches"/> would select one by one.</returns>

@@ -3,7 +3,7 @@ using System.Diagnostics;
 namespace SlnfGen.Cli.Timing;
 
 /// <summary>
-/// Measures a piece of work and records how long it took, so that each timing decorator stays one line of logic.
+/// Runs a piece of work and records how long it took.
 /// </summary>
 internal static class RunTimingRecorderExtensions
 {

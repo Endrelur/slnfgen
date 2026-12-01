@@ -5,8 +5,8 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Cli.Commands.Shared;
 
 /// <summary>
-/// The behaviour that every command shares at run time: it records the verbosity, runs a use case with progress, and
-/// reports a failure. Commands depend on this one service instead of three separate ones.
+/// The run-time services that every command shares: the verbosity of the run, the progress of a use case call, and the
+/// report of a failure.
 /// </summary>
 internal interface ICommandRuntime
 {

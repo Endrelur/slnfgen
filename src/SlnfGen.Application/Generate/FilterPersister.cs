@@ -7,9 +7,8 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Generate;
 
 /// <summary>
-/// Compares a generated filter with the file on disk and writes it when the run is not a preview. It is the only place
-/// where a filter file is read for comparison or written. A file that exists but cannot be read is reported and then
-/// treated as missing.
+/// Compares a generated filter with the filter file on disk, and writes the file unless the run is a preview. A file
+/// that exists but cannot be read is reported and then treated as missing.
 /// </summary>
 internal sealed class FilterPersister(IFilterStore filterStore, IFilterDiffer filterDiffer)
 {
