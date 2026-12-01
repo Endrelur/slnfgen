@@ -51,5 +51,15 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Check: the doc-example test, a markdown link check, and a fresh-reader walk-through (a subagent follows only the README to run `generate` on a sample).
 - Done: the walk-through succeeds with no outside knowledge.
 
-## T10: review and report
+## T10: review and report (the final report is written after T12)
 - Review panel on the final SHA. The maintainer reviewer owns readability: explaining variables, named arguments, method size, cohesion, DRY, and summary comments that state purpose and not implementation. Fix real findings (at most 2 rounds). Full suite, build, format, and CI read back. Final report: completed, verified, deferred, blocked, with commands, exit codes and the SHA.
+
+## T11: release pipeline (spec `specs/release-and-update.md`, section Release pipeline)
+- Publish settings for the three targets, `release.yml` with the gate, build, smoke and release jobs and a dry-run mode, `scripts/check-release-version.sh`, `CHANGELOG.md` with the 0.1.0 section, `docs/releasing.md`, actionlint clean.
+- Check: `dotnet publish` for `linux-x64` locally (run the result: `--version` and a `generate` on a sample), cross-publish `win-x64` and `osx-arm64` from Linux, record sizes and start-up times; `scripts/lint-workflows.sh`; the dry-run of the workflow runs green on the draft PR and is read back through the GitHub Actions API.
+- Done: every scenario in the release section is covered by the workflow or a script test, and the dry run shows all three smoke jobs green. The first real run happens when the tag is pushed after the merge approved by the owner.
+
+## T12: install scripts and `slnfgen update` (spec `specs/release-and-update.md`, sections Install scripts and `slnfgen update`)
+- Contracts, Application and Infrastructure parts of the update use case, the `update` command, `install.sh`, `install.ps1`, `docs/install.md`, README install section, skill and `AGENTS.md` updated, exit code 6.
+- Check: unit tests with fake feed and replacer (up to date, newer, `--check`, checksum mismatch, missing asset, non-self-contained, read-only folder, replace failure keeps the original), architecture tests, an end-to-end test that serves a fake release from a local HTTP server on `127.0.0.1` and runs `install.sh` and `slnfgen update` against it, shellcheck, a PowerShell syntax check on the Windows runner.
+- Done: all scenarios in the install and update sections pass. A failing checksum is shown to leave the installed file unchanged.

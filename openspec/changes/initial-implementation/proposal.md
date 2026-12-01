@@ -28,6 +28,7 @@ Cross-cutting requirements:
 - Strict `.editorconfig`, analyzers, warnings as errors.
 - Dependabot for NuGet and GitHub Actions.
 - Human-readable documentation, a contributor guide in the main README, `AGENTS.md` for AI agents, and an installable agent skill.
+- GitHub Releases with self-contained binaries for linux-x64, win-x64 and osx-arm64, install scripts and a `slnfgen update` command (tasks T11 and T12, spec rev 18).
 - Integration tests of the CLI against big real repositories (`dotnet/sdk` on every PR; `dotnet/roslyn` and `dotnet/aspnetcore` on demand through a manually triggered workflow).
 
 ## Non-goals (this change)
@@ -35,7 +36,7 @@ Cross-cutting requirements:
 - Watch mode.
 - Config inheritance and `extends`.
 - Full MSBuild evaluation of project files (an `--evaluate` mode). The default reader parses project XML directly. Unresolvable references are reported, never silently dropped.
-- Publishing a NuGet package or a standalone binary. The csproj gets dotnet-tool metadata, but there is no release pipeline.
+- Publishing to nuget.org, winget, Homebrew, Scoop or apt. Distribution in this change is GitHub Releases only (see `specs/release-and-update.md`).
 - Native AOT. Spectre.Console.Cli trim and AOT support is unverified.
 - Editing `.sln` or `.slnx` files. `slnfgen` only reads them.
 
