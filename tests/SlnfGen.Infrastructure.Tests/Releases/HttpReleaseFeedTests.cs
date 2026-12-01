@@ -101,6 +101,93 @@ public sealed class HttpReleaseFeedTests
 
     // The redirect names the same server under another host name, so the target would answer if it were followed. The
     // refusal is checked by the exact message and by the request log: the moved path is never requested.
+    // A body of exactly the limit is accepted, and one byte more is refused. The first pair declares the length, the second
+    // pair does not, so the limit is checked both before the body is read and while it is read.
+    [Fact]
+    public void ReadChecksums_BodyOfExactlyTheLimit_IsAccepted()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        byte[] body = Enumerable.Repeat((byte)'a', (int)OneMebibyte).ToArray();
+        harness.Server.Serve("/latest/download/SHA256SUMS", ServedResponse.Ok(body));
+
+        string read = ResultAssertions.ValueOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
+
+        read.Length.ShouldBe((int)OneMebibyte);
+    }
+
+    [Fact]
+    public void ReadChecksums_DeclaredBodyOneByteOverTheLimit_IsRefused()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        harness.Server.Serve("/latest/download/SHA256SUMS", ServedResponse.Ok(new byte[OneMebibyte + 1]));
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
+
+        error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
+    [Fact]
+    public void ReadChecksums_UndeclaredBodyOfExactlyTheLimit_IsAccepted()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        harness.Server.Serve("/latest/download/SHA256SUMS", new ServedResponse(
+            200,
+            Enumerable.Repeat((byte)'a', 1000).ToArray(),
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            SendContentLength: false));
+
+        string read = ResultAssertions.ValueOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, maxBytes: 1000, TestContext.Current.CancellationToken));
+
+        read.Length.ShouldBe(1000);
+    }
+
+    [Fact]
+    public void ReadChecksums_UndeclaredBodyOneByteOverTheLimit_IsRefused()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        harness.Server.Serve("/latest/download/SHA256SUMS", new ServedResponse(
+            200,
+            new byte[1001],
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            SendContentLength: false));
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, maxBytes: 1000, TestContext.Current.CancellationToken));
+
+        error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
+    // Five redirects are followed: the first request and five redirected requests, six requests in all. A sixth redirect
+    // is refused before its target is requested.
+    [Fact]
+    public void ReadChecksums_FiveRedirects_IsFollowed()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        ServeRedirectChain(harness.Server, redirects: 5, finalBody: System.Text.Encoding.UTF8.GetBytes("five  hops\n"));
+
+        ResultAssertions.ValueOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken)).ShouldBe("five  hops\n");
+        harness.Server.RequestedPaths.Length.ShouldBe(6);
+    }
+
+    [Fact]
+    public void ReadChecksums_SixRedirects_IsRefusedBeforeTheSixthTargetIsRequested()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        ServeRedirectChain(harness.Server, redirects: 6, finalBody: System.Text.Encoding.UTF8.GetBytes("six  hops\n"));
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
+
+        error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
+        error.Message.ShouldBe("The release server sent too many redirects (more than 5).");
+        harness.Server.RequestedPaths.Length.ShouldBe(6);
+        harness.Server.RequestedPaths.ShouldNotContain("/hop/6", StringComparer.Ordinal);
+    }
+
     [Fact]
     public void ReadChecksums_RedirectToAnotherHostOfTheSameServer_IsRefusedWithoutRequestingIt()
     {
@@ -260,6 +347,52 @@ public sealed class HttpReleaseFeedTests
     }
 
     [Fact]
+    public void DownloadArchive_BodyOfExactlyTheLimit_IsAccepted()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        byte[] body = Enumerable.Repeat((byte)7, 1000).ToArray();
+        harness.Server.Serve("/download/v0.2.0/a.zip", ServedResponse.Ok(body));
+        var target = ReleaseTarget.ForVersion(ResultAssertions.ValueOf(SemanticVersion.Parse("0.2.0")));
+
+        using DownloadedArchive archive = ResultAssertions.ValueOf(harness.Feed.DownloadArchive(
+            target, "a.zip", maxBytes: 1000, new RecordingProgress(), TestContext.Current.CancellationToken));
+
+        File.ReadAllBytes(archive.Path).ShouldBe(body);
+    }
+
+    [Fact]
+    public void DownloadArchive_DeclaredBodyOneByteOverTheLimit_IsRefusedBeforeItIsWritten()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        harness.Server.Serve("/download/v0.2.0/a.zip", ServedResponse.Ok(new byte[1001]));
+        var target = ReleaseTarget.ForVersion(ResultAssertions.ValueOf(SemanticVersion.Parse("0.2.0")));
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.DownloadArchive(
+            target, "a.zip", maxBytes: 1000, new RecordingProgress(), TestContext.Current.CancellationToken));
+
+        error.Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+        Directory.GetFiles(harness.TemporaryDirectory).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void DownloadArchive_UndeclaredBodyOfExactlyTheLimit_IsAccepted()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
+        byte[] body = Enumerable.Repeat((byte)7, 1000).ToArray();
+        harness.Server.Serve("/download/v0.2.0/a.zip", new ServedResponse(
+            200,
+            body,
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            SendContentLength: false));
+        var target = ReleaseTarget.ForVersion(ResultAssertions.ValueOf(SemanticVersion.Parse("0.2.0")));
+
+        using DownloadedArchive archive = ResultAssertions.ValueOf(harness.Feed.DownloadArchive(
+            target, "a.zip", maxBytes: 1000, new RecordingProgress(), TestContext.Current.CancellationToken));
+
+        File.ReadAllBytes(archive.Path).ShouldBe(body);
+    }
+
+    [Fact]
     public void DownloadArchive_Missing_IsAssetMissingNamingTheVersion()
     {
         using var harness = new FeedHarness(TimeSpan.FromSeconds(30));
@@ -309,6 +442,23 @@ public sealed class HttpReleaseFeedTests
         error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
         error.Message.ShouldContain("timed out after 1 second");
         Directory.GetFiles(harness.TemporaryDirectory).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Serves a chain of redirects that starts at the checksum path: each hop redirects to the next, and the last path
+    /// answers with the body.
+    /// </summary>
+    private static void ServeRedirectChain(ReleaseTestServer server, int redirects, byte[] finalBody)
+    {
+        string current = "/latest/download/SHA256SUMS";
+        for (int hop = 1; hop <= redirects; hop++)
+        {
+            string next = $"/hop/{hop}";
+            server.Serve(current, ServedResponse.RedirectTo(server.BaseUrl + next));
+            current = next;
+        }
+
+        server.Serve(current, ServedResponse.Ok(finalBody));
     }
 
     /// <summary>
