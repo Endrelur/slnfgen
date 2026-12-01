@@ -38,9 +38,9 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 | DOC030 | warning | A reference cycle, such as A references B and B references A. | Two projects reference each other. | Remove one reference from the cycle. |
 | DOC030 | warning | Two projects share a file name. | Projects in different solution folders have the same name. In one solution folder the `.slnx` reader rejects the solution instead (DOC020). | Rename one, or match it by path in the config. |
 | GEN001 | warning | A project references a project that is not in the solution. | The referenced project was left out of the solution. | Add it to the solution, or accept the warning. |
-| GEN002 | warning, or info for an `Import` | A reference was skipped because slnfgen cannot evaluate it. The message gives the reason. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. An `Import` is information, because slnfgen does not open the imported file. | Use a literal path. For a property, add its value to `properties`. An `Import` is hidden in text output unless you pass `-v`. The JSON output always has it, with `severity` set to `info`. |
+| GEN002 | warning, or info for an `Import` | A reference was skipped because slnfgen cannot evaluate it. The message gives the project, the line of the reference in the project file when it is known, and the reason. A reference with a `Condition` is not skipped: it is kept as an edge, and its hint says so, because the condition is not evaluated. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. An `Import` is information, because slnfgen does not open the imported file. | Use a literal path. For a property, add its value to `properties`. An `Import` is hidden in text output unless you pass `-v`. The JSON output always has it, with `severity` set to `info`. |
 | GEN003 | error | A project file could not be read, for example because its XML is broken. | Broken project file. | Fix the project file. Its references are unknown until then. |
-| SEL003 | warning | Reported by `generate`. Projects in the filter reference each other in a cycle. | Same as DOC030. | Same as DOC030. |
+| SEL003 | warning | Reported by `generate`. Projects in the filter reference each other in a cycle. The message names the filter where the cycle was found, so the same cycle reported for two filters gives two messages. | Same as DOC030. | Same as DOC030. |
 
 ### Filters (DOC040 to DOC043, SEL001, SEL002, GEN004)
 
@@ -72,6 +72,15 @@ Each error message names the problem. The exit code tells a script which kind of
 | `Filter 'x' has output.fileName 'a/b.slnf' with a path separator` | 2 | Put the folder in `output.directory`. |
 | `Filter 'x' has output.fileName 'a.txt' that does not end in .slnf` | 2 | Name the file with a `.slnf` ending. |
 | `Two filters are named 'x'` | 2 | Give each filter a unique name. Names are compared without case. |
+| `Filter name '../x' is not a plain name.` | 2 | Use a plain name, such as `backend`. The name is the default file name, so it cannot contain `/`, `\`, control characters, or be `.` or `..`. |
+| `Filters 'a' and 'b' both write '...'` | 2 | Give one of them its own `output.fileName` or `output.directory`. The file names are compared without case. |
+| `The filter at $.filters[0] is null.` | 2 | Remove the `null` or give the filter a name. |
+| `Filter 'x' has a null entry at $.filters[0].include[0].` | 2 | Remove the `null` entry, or give it a `project`. |
+| `The property 'RepoRoot' at $.properties.RepoRoot is null.` | 2 | Give the property a text value, or remove it. |
+| `Config file '...' is not a regular file: it is a folder.` (or a device, or a named pipe) | 2 | Pass the path of the configuration file, not of a folder or a special file. |
+| `Config file '...' is 10485761 bytes, which is larger than the limit of 10 MB ...` | 2 | The configuration file and each `.slnf` are limited to 10 MB. Check that the path is the right file. |
+| `Solution file '...' is not a regular file: it is a device.` | 4 | Point `solution` at the `.sln` or `.slnx` file. |
+| `Solution file '...' is 104857601 bytes, which is larger than the limit of 100 MB ...` | 4 | Solution and project files are limited to 100 MB. |
 | `The top-level 'solution' is missing or blank...` | 2 | Set `solution`, or give every filter its own. |
 | `The 'filters' list must contain at least one filter.` | 2 | Add a filter. |
 | `Config file '...' does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.` | 2 | Fix or remove the property at that JSON path. |

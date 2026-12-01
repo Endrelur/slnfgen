@@ -55,6 +55,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **Readability.** Name intermediate values. Named arguments for `true`, `false`, `null`, numbers and same-typed arguments (MA0003). Block bodies for methods with logic. No nested ternaries. Split long LINQ chains. Explicit types unless apparent. Comments say why, not what.
 - **Usings.** Alphabetical, `System` not first, no blank-line groups, outside the namespace, no unused usings (IDE0005 is an error). File-scoped namespaces.
 - **Whitespace.** LF, UTF-8 without BOM, 4 spaces, final newline, no trailing spaces, one blank line between members, Allman braces, always braces, max 120 columns (IDE2000, IDE0055 are errors).
+- **Input files.** Read the config, `.slnf`, solution and project files through `Infrastructure/Files/BoundedFileReader`, which accepts only a regular file within its size limit (`FileSizeLimits`). Never call `File.ReadAll*` or open an input path directly: a device or a named pipe blocks or never ends.
 - **Warnings are errors.** Never weaken an analyzer, change a severity to hide a finding, or add `NoWarn` to get a build through. A suppression needs a `Justification` or a comment in `.editorconfig` and a reason.
 - **CPM.** Versions only in the root `Directory.Packages.props`. No `Version` on a `PackageReference`. `scripts/check-cpm.sh` enforces it.
 - **Props file names** are lowercase: `Directory.Build.props`, `Directory.Packages.props`. Linux MSBuild does not find `.Props`.

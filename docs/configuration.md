@@ -42,7 +42,7 @@ The config file says which projects each solution filter lists.
 
 | Field | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| `name` | string | yes | none | Unique, compared without case. Used as the default file name and in messages. Must not be blank. |
+| `name` | string | yes | none | Unique, compared without case. Used as the default file name and in messages. Must not be blank. Must be a plain name: no `/`, no `\`, no control characters, and not `.` or `..`. A name with a folder in it is rejected, because it would write outside the output folder. |
 | `solution` | string | no | top-level `solution` | Solution for this filter only. The generated file points at it. |
 | `output.directory` | string | no | the config folder | Folder for the `.slnf` file. It is created when missing. |
 | `output.fileName` | string | no | `<name>.slnf` | File name. Must end in `.slnf`. Must not contain `/` or `\`. |
@@ -98,6 +98,7 @@ The warning is `SEL002`: `App` references `Core`, which filter `app` excludes. S
 
 - The file name is `output.fileName`, or `<name>.slnf` when it is not set.
 - The folder is `output.directory`, relative to the config file. It defaults to the config folder.
+- No two filters may write the same file. The full path is compared without case, so `same.slnf` and `SAME.slnf` in one folder are one file. A configuration that does this is an error that names both filters.
 - Inside the `.slnf`, `solution.path` is relative to the `.slnf` file. Project paths are relative to the solution folder and use escaped backslashes, as Visual Studio writes them.
 
 ## Properties and `$(Name)`
@@ -186,6 +187,21 @@ The file may contain `//` and `/* */` comments and trailing commas.
 Unknown property names are errors. The message gives the JSON path of the property and its name, for example
 `does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.`
 A value of the wrong type gets the same kind of message, with its path. A syntax error keeps the parser's line and column.
+
+## Null values
+
+`null` is valid JSON, so the parser accepts it, but the format does not allow it where a value is expected. A `null` filter, a `null` entry in `include` or `exclude`, a `null` value in `properties`, or `"filters": null` is a configuration error with its JSON path, such as `$.filters[0].include[0]`. It exits with code 2.
+
+## Files slnfgen reads
+
+The config file, the `.slnf` files, the solution and the project files must be regular files: not a folder, a device such as `/dev/zero`, a named pipe or a socket. Each is also checked against a size limit before it is read:
+
+| File | Limit |
+|---|---|
+| Config file and `.slnf` files | 10 MB |
+| Solution and project files | 100 MB |
+
+A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2. A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
 
 ## Schema
 
