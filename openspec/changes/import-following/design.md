@@ -1,0 +1,45 @@
+# Design: follow ProjectReferences that come from imports
+
+Facts are labelled F (read in source or docs), M (measured) or H (hypothesis). The research notes in the proposal hold the links.
+
+## MSBuild rules that the evaluator follows
+
+- F Import order for an SDK-style project: `Sdk.props`, `Microsoft.Common.props` (then the first `Directory.Build.props` found by walking up from the project folder), the project body, `Sdk.targets`, `Microsoft.Common.targets` (then the first `Directory.Build.targets`). Only the nearest file is used. A file that wants its parent must import it explicitly, usually with `GetPathOfFileAbove`.
+- F A project that is not SDK-style gets these files only if it imports `Microsoft.Common.props` or `.targets`.
+- F Evaluation has passes: properties and imports in document order, then item definitions, then item groups with the final property values. So a `ProjectReference` in a `.targets` file can use a property from the project body. A `Directory.Build.props` that reads a body property gets an empty value. `TargetFrameworkIdentifier` is derived in `Sdk.targets`, so it is visible to `Directory.Build.targets` and not to `Directory.Build.props`.
+- M Relative `Include` values, including wildcards, resolve against the directory of the root project, not the importing file. Only values that start with `$(MSBuildThisFileDirectory)` are anchored to the importing file.
+- F Conditions: `==` and `!=` are case-insensitive. `and`, `or` and `!` follow MSBuild precedence. A comparison is numeric when both sides parse as numbers. `Exists()` and `HasTrailingSlash()` are the only functions.
+- F `ReferenceOutputAssembly=false` and `OutputItemType` do not remove the build dependency. Every `ProjectReference` item is an edge.
+- F A `ProjectReference` inside a `<Target>` is created at build time and is not part of evaluation. It is not followed, and the research found 8 of them in the census.
+- M File names are case-sensitive on Linux: `Directory.Build.Props` is ignored there.
+
+## The supported subset (chosen from the census of 186 imported elements)
+
+- Conditions: `==`, `!=`, `and`, `or`, `!`, bare `true` and `false`, and `Exists()` on the import and property side. No function other than these.
+- Properties: those defined in the project file, in imported files, in the config's `properties`, and the reserved ones `MSBuildThisFileDirectory`, `MSBuildProjectDirectory`, `MSBuildProjectName`, `MSBuildProjectExtension`, `MSBuildProjectFullPath`. `TargetFrameworkIdentifier` and the version are derived from a literal `TargetFramework` by a small table.
+- Property functions in `Include` and `Import` paths: `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory`, `EnsureTrailingSlash`, `System.IO.Path.Combine`, and the string functions `EndsWith`, `StartsWith`, `Contains`, `Replace`. Any other function makes the value unknown.
+- Items: `Include` as a literal or property-prefixed path or a `;` list, `Remove` with a literal or property path, wildcard `*`, `?` and `**` with `Exclude`, matched case-insensitively. `Update` and metadata are read only to the extent of keeping the edge.
+- Out of the subset, reported and kept: `@()` and `%()` in `Include`, `Update` or `Remove`, a `Choose` whose condition is unknown, an unknown property function.
+
+## Policy for what cannot be decided
+
+- An undefined property is empty (MSBuild does this). Every property that was used and was undefined in the project, its imports and the config is listed once per run in GEN007, with the files that used it. The user can set it in `properties`.
+- An `Include` whose condition is unknown (unsupported function, unsupported construct) is kept, and GEN006 names the file and line. A `Remove` whose condition is unknown does not remove. Both choices only ever add projects.
+- Never silent: each of these ends in a finding.
+
+## Architecture (from research-code)
+
+- Contracts: add `IProjectReferenceReaderFactory { IProjectReferenceReader Create(); }`. Each run gets its own reader and its own import cache. `IProjectReferenceReader`, `ProjectReadRequest` and `ProjectReferences` do not change. Callers `GenerateFiltersUseCase` and `DoctorContextBuilder` use the factory.
+- Domain: new `UnresolvedReferenceKind` members only. No logic.
+- Infrastructure (all internal): an import discoverer, an `ImportedFileCache` keyed by full path, a `ConditionEvaluator` that returns True, False or Unknown, a `PropertyEnvironment` with document order and last write wins (config `properties` win over everything), a `FunctionExpander` for the allowed functions, and a `WildcardExpander` using `Microsoft.Extensions.FileSystemGlobbing`, which is already a central package, with a file-count cap.
+- The import chain of each directory is computed before the parallel read loop, so the parallel phase reads an immutable snapshot. Each imported file is parsed once per run. Output order stays sorted.
+- Application graph code and `ProjectGraph` do not change: new edges go through the existing resolved-reference path, which already sorts and deduplicates.
+- Architecture rules to respect: only the `Add...` class is public in Application and Infrastructure, no explicit instance constructors, no `throw` in Domain, Contracts or Application, `catch` only in `BoundaryGuard` in Infrastructure, and the split of the scanner and the evaluator keeps CA1506 under 40.
+
+## Security
+
+Imports are read from outside the solution folder and can name any path. Reading uses `BoundedFileReader` with the existing 10 MB and 100 MB limits, regular files only (no pipes or devices), DTDs prohibited, a limit of 64 imports per project and a depth limit of 16, a cycle check, and a cap on wildcard matches (default 50,000 files per pattern). A failure to read an import is GEN006 as a warning, never an error exit. Paths that leave the repository root are read, since MSBuild reads them, and they are reported.
+
+## Performance
+
+M Today aspnetcore reads 608 projects in 26.4 ms. The Directory.Build files above the projects total 26 (sdk), 61 (roslyn) and 62 (aspnetcore) files of 57 to 85 KB. H The added time is one parse per file plus a small condition check per project and stays within the budget in the proposal. The existing regression guard and benchmarks decide.
