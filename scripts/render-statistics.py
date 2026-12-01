@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Renders the benchmark and accuracy statistics: SVG charts, marked table blocks, and a --check mode. Standard library only.
+"""Renders the benchmark and accuracy statistics: SVG charts, marked table blocks and --check. Standard library only.
 
 The single source of the numbers is docs/data/statistics.json. This script checks that file against the schema below,
 writes docs/img/timing.svg and docs/img/accuracy.svg, and replaces the text between statistics marker pairs in the
-documents. It never changes anything outside a marker pair. See openspec/changes/benchmark-statistics/specs/statistics.md.
+documents. It never changes anything outside a marker pair. The spec is
+openspec/changes/benchmark-statistics/specs/statistics.md.
 
 Usage:
   scripts/render-statistics.py [--check] [--data FILE] [--fixtures FILE] [--images DIR] [--document FILE ...]
@@ -34,6 +35,7 @@ import argparse
 import datetime
 import json
 import math
+import os
 import re
 import statistics
 import sys
@@ -461,7 +463,7 @@ def found_percent(accuracy):
 
 
 def tick_step(maximum):
-    """Returns a round step, one of 1, 2, 2.5 or 5 times a power of ten, that gives about four intervals up to the maximum."""
+    """Returns a round step (1, 2, 2.5 or 5 times a power of ten) that gives about four intervals to the maximum."""
     if maximum <= 0:
         return 1.0
     raw = maximum / 4
@@ -626,6 +628,183 @@ def render_accuracy_svg(data):
     return close_chart(lines)
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Marked blocks. A document holds a <!-- statistics:begin NAME --> line and a <!-- statistics:end NAME --> line for each
+# block. Only the lines between a pair are replaced. Everything else in the document is kept byte for byte.
+# ---------------------------------------------------------------------------------------------------------------------
+
+BLOCK_NAMES = ("timing-chart", "timing-table", "accuracy-chart", "accuracy-table")
+GENERATED_IMAGES = ("timing.svg", "accuracy.svg")
+MARKER_PATTERN = re.compile(r"<!-- statistics:(begin|end) ([a-z0-9-]+) -->")
+TIMING_HEADERS = ("Repository", "Projects", "Mode", "Median (ms)", "Min (ms)", "Max (ms)", "Runs")
+TIMING_RIGHT_ALIGNED = (False, False, False, True, True, True, True)
+TIMING_CAPTION = ("Source: `repositories[].timing.<mode>` in `docs/data/statistics.json`: `medianMs` is the charted "
+                  "median, with `minMs`, `maxMs` and `runs`. `<mode>` is `single`, `parallelAuto` or `parallel4`. "
+                  "Times are in milliseconds.")
+ACCURACY_HEADERS = ("Repository", "Method", "Sampled projects", "Ground-truth projects", "Found", "Missed",
+                    "Share found", "Sampled projects with a miss", "Control projects with a miss")
+ACCURACY_RIGHT_ALIGNED = (False, False, True, True, True, True, True, True, True)
+ACCURACY_CAPTION = ("Source: `repositories[].accuracy` in `docs/data/statistics.json`: `groundTruthProjects`, "
+                    "`missedProjects` (found is the ground truth minus the misses), `sampledProjects`, "
+                    "`projectsWithMiss`, `controlProjectsWithMiss` and `method`. The method is MSBuild-evaluated, or a "
+                    "static upper bound, which is estimated from the project files and not evaluated by MSBuild.")
+
+
+def image_reference(images_dir, document, name):
+    """Returns the path from the document's folder to a chart, with forward slashes, as Markdown needs it."""
+    relative = os.path.relpath(images_dir.resolve(), document.resolve().parent)
+    return f"{Path(relative).as_posix()}/{name}"
+
+
+def timing_alt_text(repositories):
+    """Returns the alt text of the timing chart, which states its main result in words."""
+    parts = [f"{repo['name']} {format_ms(repo['timing']['single']['medianMs'])} and "
+             f"{format_ms(repo['timing']['parallelAuto']['medianMs'])}" for repo in repositories]
+    return ("Median time of generate in milliseconds, single and parallelAuto: " + "; ".join(parts) + ".")
+
+
+def accuracy_alt_text(repositories):
+    """Returns the alt text of the accuracy chart, which states each share and its count."""
+    parts = []
+    for repo in repositories:
+        accuracy = repo["accuracy"]
+        parts.append(f"{repo['name']} {format_percent(found_percent(accuracy))} "
+                     f"({found_count(accuracy)} of {accuracy['groundTruthProjects']}, "
+                     f"{METHOD_LABELS[accuracy['method']]})")
+    return "Share of ground-truth projects found by generate: " + "; ".join(parts) + "."
+
+
+def markdown_table(headers, rows, right_aligned):
+    """Returns the lines of a Markdown table: a header row, an alignment row, then one line per row."""
+    separators = ["---:" if right else "---" for right in right_aligned]
+    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join(separators) + "|"]
+    lines.extend("| " + " | ".join(row) + " |" for row in rows)
+    return lines
+
+
+def timing_table_lines(repositories):
+    """Returns the timing table block: its source caption, a blank line, and one row per repository and mode."""
+    rows = []
+    for repo in repositories:
+        for mode in MODES:
+            summary = repo["timing"][mode]
+            rows.append([repo["name"], str(repo["projectCount"]), mode, format_ms(summary["medianMs"]),
+                         format_ms(summary["minMs"]), format_ms(summary["maxMs"]), str(summary["runs"])])
+    return [TIMING_CAPTION, ""] + markdown_table(TIMING_HEADERS, rows, TIMING_RIGHT_ALIGNED)
+
+
+def accuracy_table_lines(repositories):
+    """Returns the accuracy table block: its source caption, a blank line, and one row per repository."""
+    rows = []
+    for repo in repositories:
+        accuracy = repo["accuracy"]
+        rows.append([repo["name"], METHOD_LABELS[accuracy["method"]], str(accuracy["sampledProjects"]),
+                     str(accuracy["groundTruthProjects"]), str(found_count(accuracy)), str(accuracy["missedProjects"]),
+                     format_percent(found_percent(accuracy)), str(accuracy["projectsWithMiss"]),
+                     str(accuracy["controlProjectsWithMiss"])])
+    return [ACCURACY_CAPTION, ""] + markdown_table(ACCURACY_HEADERS, rows, ACCURACY_RIGHT_ALIGNED)
+
+
+def build_blocks(data, images_dir, document):
+    """Returns the lines of every block name, for one document, with image paths relative to that document."""
+    repositories = data["repositories"]
+    timing_reference = image_reference(images_dir, document, "timing.svg")
+    accuracy_reference = image_reference(images_dir, document, "accuracy.svg")
+    return {
+        "timing-chart": [f"![{timing_alt_text(repositories)}]({timing_reference})"],
+        "timing-table": timing_table_lines(repositories),
+        "accuracy-chart": [f"![{accuracy_alt_text(repositories)}]({accuracy_reference})"],
+        "accuracy-table": accuracy_table_lines(repositories),
+    }
+
+
+def scan_markers(lines, label):
+    """Finds the marker pairs of one document. Returns (pairs, problems); pairs maps a name to its two line indexes."""
+    pairs = {}
+    problems = []
+    seen = set()
+    open_name = None
+    open_index = None
+    for index, line in enumerate(lines):
+        match = MARKER_PATTERN.fullmatch(line.strip())
+        if match is None:
+            continue
+        kind, name = match.groups()
+        where = f"{label}:{index + 1}"
+        if name not in BLOCK_NAMES:
+            add_problem(problems, where, f"unknown statistics block {name!r}; the blocks are {', '.join(BLOCK_NAMES)}")
+        elif kind == "begin":
+            if open_name is not None:
+                add_problem(problems, where,
+                            f"begin {name} while block {open_name} (line {open_index + 1}) is still open")
+            elif name in seen:
+                add_problem(problems, where, f"duplicate block {name!r}: it is already in this document")
+            else:
+                seen.add(name)
+                open_name, open_index = name, index
+        elif name != open_name:
+            open_note = f" (block {open_name} is open)" if open_name is not None else ""
+            add_problem(problems, where, f"end {name} does not close an open block{open_note}")
+        else:
+            pairs[name] = (open_index, index)
+            open_name = None
+    if open_name is not None:
+        add_problem(problems, f"{label}:{open_index + 1}", f"begin {open_name} has no end marker")
+    if not seen and not problems:
+        add_problem(problems, label, "has no statistics block: the document must hold at least one marker pair")
+    return pairs, problems
+
+
+def replace_blocks(text, pairs, blocks):
+    """Returns the text with the lines between each marker pair replaced. The marker lines and all other lines stay."""
+    lines = text.split("\n")
+    result = []
+    position = 0
+    for name, (begin, end) in sorted(pairs.items(), key=lambda item: item[1][0]):
+        result.extend(lines[position:begin + 1])
+        result.extend(blocks[name])
+        position = end
+    result.extend(lines[position:])
+    return "\n".join(result)
+
+
+def display_path(path):
+    """Returns a path relative to the repository when it is inside it, so messages are short and the same everywhere."""
+    try:
+        return path.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def plan_document(path, data, images_dir):
+    """Returns (new text, problems) for one document. Nothing is written here."""
+    label = display_path(path)
+    try:
+        with open(path, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+    except OSError as error:
+        return None, [f"{label}: cannot be read ({error.strerror})"]
+    pairs, problems = scan_markers(text.split("\n"), label)
+    if problems:
+        return None, problems
+    return replace_blocks(text, pairs, build_blocks(data, images_dir, path)), []
+
+
+def plan_run(data, documents, images_dir):
+    """Returns (files, problems): each generated file as (path, text), and the reasons the run is refused."""
+    files = [
+        (images_dir / "timing.svg", render_timing_svg(data)),
+        (images_dir / "accuracy.svg", render_accuracy_svg(data)),
+    ]
+    problems = []
+    for document in documents:
+        text, document_problems = plan_document(document, data, images_dir)
+        problems.extend(document_problems)
+        if text is not None:
+            files.append((document, text))
+    return files, problems
+
+
 def load_json_file(path, label):
     """Reads one JSON file. Returns (value, None), or (None, message) when the file is missing or not JSON."""
     try:
@@ -651,29 +830,78 @@ def parse_arguments(argv):
     return args
 
 
-def report_problems(problems, label):
-    """Prints every problem on standard error, under the file it belongs to."""
-    print(f"error: {label} is refused:", file=sys.stderr)
+def read_bytes_or_none(path):
+    """Returns the bytes of a file, or None when it does not exist."""
+    return path.read_bytes() if path.is_file() else None
+
+
+def write_text_file(path, text):
+    """Writes a text file as UTF-8 with LF line endings, creating its folder when needed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def report_problems(problems, heading):
+    """Prints a refusal on standard error: a heading, then every problem, each with its location."""
+    print(f"error: {heading}", file=sys.stderr)
     for problem in problems:
         print(f"  {problem}", file=sys.stderr)
+
+
+def report_missing_data(args):
+    """Handles a run without a data file: a clear message, and an exit status that depends on --check."""
+    generated = [name for name in GENERATED_IMAGES if (args.images / name).is_file()]
+    if not args.check:
+        print(f"error: {DATA_LABEL} does not exist yet, so there is no measured data to render. Nothing was written.",
+              file=sys.stderr)
+        return EXIT_REFUSED
+    if generated:
+        folder = display_path(args.images)
+        print(f"error: {DATA_LABEL} does not exist yet, but {', '.join(generated)} exists in {folder}; "
+              "a generated file cannot be checked without its data.", file=sys.stderr)
+        return EXIT_REFUSED
+    print(f"{DATA_LABEL} does not exist yet and no generated file exists: nothing to check.")
+    return EXIT_OK
+
+
+def report_differences(files):
+    """Prints each generated file whose bytes differ from what the data would produce, and returns the exit status."""
+    differing = [path for path, text in files if read_bytes_or_none(path) != text.encode("utf-8")]
+    for path in differing:
+        print(f"differs: {display_path(path)}")
+    if differing:
+        return EXIT_DIFFERS
+    print("up to date: every generated file matches the data")
+    return EXIT_OK
 
 
 def main(argv):
     """Runs the renderer and returns the exit status."""
     args = parse_arguments(argv)
-    data, error = load_json_file(args.data, args.data.as_posix())
+    if not args.data.is_file():
+        return report_missing_data(args)
+    data, error = load_json_file(args.data, display_path(args.data))
     if error is not None:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_REFUSED
-    pins, error = load_json_file(args.fixtures, args.fixtures.as_posix())
+    pins, error = load_json_file(args.fixtures, display_path(args.fixtures))
     if error is not None:
         print(f"error: {error}", file=sys.stderr)
         return EXIT_REFUSED
     problems = validate_statistics(data, pins)
     if problems:
-        report_problems(problems, DATA_LABEL)
+        report_problems(problems, f"{DATA_LABEL} is refused; nothing was written:")
         return EXIT_REFUSED
-    print(f"{args.data.as_posix()}: valid (schema version {SCHEMA_VERSION})")
+    files, problems = plan_run(data, args.document, args.images)
+    if problems:
+        report_problems(problems, "a document is refused; nothing was written:")
+        return EXIT_REFUSED
+    if args.check:
+        return report_differences(files)
+    for path, text in files:
+        write_text_file(path, text)
+        print(f"wrote {display_path(path)}")
     return EXIT_OK
 
 

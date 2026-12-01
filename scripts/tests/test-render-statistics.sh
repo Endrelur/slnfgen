@@ -17,3 +17,18 @@ test_statistics_svg_charts()
 {
     run_statistics_tests SvgTests
 }
+
+test_statistics_marker_blocks()
+{
+    run_statistics_tests MarkerTests
+}
+
+test_statistics_check_exit_codes()
+{
+    run_statistics_tests CheckTests
+}
+
+test_statistics_determinism()
+{
+    run_statistics_tests DeterminismTests
+}
