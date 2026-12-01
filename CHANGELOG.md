@@ -36,6 +36,8 @@ The first release. It is distributed through GitHub Releases only. It is not on 
 - An agent skill for using slnfgen, in `skills/slnfgen/`.
 - Engineering: the build treats warnings as errors, the analyzers run in every build, and architecture tests check the layer rules. The unit tests run on Linux and Windows in CI. The integration tests run against pinned dotnet/sdk, dotnet/roslyn and dotnet/aspnetcore checkouts.
 - A release pipeline. Each release has three self-contained single-file executables (linux-x64, win-x64, osx-arm64), a `SHA256SUMS` file, and a build provenance attestation for each archive.
+- `scripts/install.sh` (Linux and macOS) and `scripts/install.ps1` (Windows PowerShell 5.1 and PowerShell 7) install the latest release, or the one given with `--version` or `-Version`, into a folder you own. They check the archive's SHA-256 digest before anything is extracted or run, need no administrator rights, and are attached to each release. See [docs/install.md](docs/install.md).
+- `slnfgen update` installs the latest stable release in place, or the version given with `--version`. `--check` only reports. It reads only the release files over HTTPS, checks the digest before it replaces the executable, and exits with 6 when the update fails.
 
 ### Known limits
 

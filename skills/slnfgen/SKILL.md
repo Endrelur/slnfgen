@@ -25,7 +25,21 @@ dotnet run --project <repo>/src/SlnfGen.Cli -- --version   # from a clone
 dotnet <repo>/src/SlnfGen.Cli/bin/Debug/net10.0/slnfgen.dll --version   # after dotnet build
 ```
 
-The tool needs the .NET 10 SDK to build. At run time it needs only the .NET 10 runtime.
+A release binary from the install script needs no .NET runtime. A build from source needs the .NET 10 SDK to build and the .NET 10 runtime to run.
+
+## Install or update the tool
+
+If no form above works, install the latest release. The script checks the archive's SHA-256 digest before it runs anything, and it needs no root access. The default folder is `~/.local/bin` on Linux and macOS, and `%LOCALAPPDATA%\slnfgen\bin` on Windows.
+
+```bash
+curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.sh | sh     # Linux and macOS
+irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex          # Windows, PowerShell
+```
+
+- Pin a version with `sh install.sh --version 0.1.0`, or `-Version 0.1.0` on Windows.
+- The script prints a PATH line when its folder is not on PATH. Add that line, then open a new shell. The Windows script never changes PATH itself.
+- `slnfgen update --check` exits with 1 when a newer stable release exists. `slnfgen update` installs it. Exit code 6 means the update failed and the installed file is unchanged. Do not copy an archive into place by hand, and do not run an archive whose digest does not match `SHA256SUMS`.
+- The install scripts never run as root and never ask for elevated rights. Keep it that way.
 
 ## Write the config
 

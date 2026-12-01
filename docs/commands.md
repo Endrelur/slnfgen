@@ -328,6 +328,7 @@ slnfgen 0.2.0 is up to date.
 - The release base is `https://github.com/Endrelur/slnfgen/releases`. `SLNFGEN_RELEASE_BASE_URL` can replace it. It must start with `https://`, except `http://127.0.0.1` and `http://localhost`, which are for tests. A bad value exits with 2 and names the variable.
 - `HTTPS_PROXY` and `HTTP_PROXY` are honoured, as for any .NET HTTP client.
 - On Windows the running file is renamed to `slnfgen.exe.old` before the new file is moved in. The next update removes the old file.
+- The install scripts ([install.md](install.md)) put a copy in place that `update` can replace. A build from source cannot be updated this way.
 
 ### Update failures
 

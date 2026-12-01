@@ -298,6 +298,8 @@ The `ConfigSchemaFreshnessTests` test fails until step 5 is done.
 
 The steps to cut a release, the workflow that builds it, how to verify the assets and the attestation, and how to re-run or delete a release are in [docs/releasing.md](docs/releasing.md). Add the notes of each version to `CHANGELOG.md`.
 
+The install scripts, `scripts/install.sh` and `scripts/install.ps1`, are described in [docs/install.md](docs/install.md). `scripts/tests/run.sh` runs their tests (`test-install-sh.sh`), which serve a fake release on `127.0.0.1`. `scripts/tests/test-install-ps1.ps1` runs on Windows in both PowerShell editions. `scripts/tests/e2e-update.sh` installs and updates end to end, and CI runs it on Linux, macOS and Windows in the `install-e2e` job. The file names of the release are defined once, in [docs/releasing.md](docs/releasing.md#release-file-names).
+
 ## Branches and pull requests
 
 - Start from `main`. Name the branch by its purpose, for example `feat/list-command` or `fix/parallel-exit-code`.

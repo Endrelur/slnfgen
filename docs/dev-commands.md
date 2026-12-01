@@ -53,6 +53,8 @@ takes a `repo` input (`sdk`, `roslyn`, `aspnetcore` or `all`). With the GitHub C
 
 - Lint the workflows with a pinned actionlint, checksum checked: `bash scripts/lint-workflows.sh`
 - Lint the shell scripts: `shellcheck scripts/*.sh scripts/tests/*.sh`
-- Run the script tests (release tag check, packaging, checksums, smoke test, changelog): `bash scripts/tests/run.sh`
+- Run the script tests (release tag check, packaging, checksums, smoke test, changelog, the installers against a local release server, and the installer check): `bash scripts/tests/run.sh`
+- Install and update end to end on this machine (publishes two versions, a few minutes): `bash scripts/tests/e2e-update.sh`
+- The PowerShell installer tests (Windows only, in both editions): `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test-install-ps1.ps1` and `pwsh -NoProfile -File scripts/tests/test-install-ps1.ps1`
 - Smoke test a built executable: `bash scripts/smoke-test.sh <path-to-slnfgen> <version>`
 

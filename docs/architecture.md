@@ -73,6 +73,20 @@ Sample.slnx ──> projects ─┘                                             
 
 The shared solution loading lives in `Application/Solutions`. Generate and doctor both use it. Doctor and generate do not import each other; an architecture test checks this.
 
+## How `slnfgen update` runs
+
+`update` is the only command that uses the network, and it uses it only when it is run. The layers are:
+
+- **Contracts** (`SlnfGen.Contracts`): `Update/IUpdateUseCase` with `UpdateRequest` and `UpdateReport`. `Releases/IReleaseFeed` reads `SHA256SUMS` and downloads an archive. `Install/IInstallInspector` finds the running executable and checks that it is a single-file release binary. `Install/IBinaryReplacer` puts the verified file in place.
+- **Domain** (`SlnfGen.Domain/Releases`): `ReleaseArchives` reads the version and the platform from an archive name. `ReleasePlatform` lists the three release builds.
+- **Application** (`SlnfGen.Application/Update`): `UpdateUseCase` runs the flow. `UpdateDecider` decides the outcome from the running version and the release. `ReleaseSelector` picks the archive of this platform from the checksum list, and `ReleaseChecksums` parses `SHA256SUMS`. `UpdateSite` holds the running executable and its platform. The size limits, 1 MB for `SHA256SUMS` and 200 MB for an archive, are in `UpdateLimits`.
+- **Infrastructure** (`SlnfGen.Infrastructure`): `Releases/HttpReleaseFeed` is the adapter for the static release files, and it follows redirects only to allowed addresses. `ReleaseBaseUrl` checks `SLNFGEN_RELEASE_BASE_URL`, and `ReleaseTransfers` reads each body within its limit. `ArchiveExtractor` takes the executable out of the archive, refuses unsafe names and duplicates, and skips other members. `Install/InstallInspector` reports how the copy was started. `Install/FileBinaryReplacer` does the replacement: one rename on POSIX, and on Windows a rename aside followed by a move in. The original is restored when a step fails.
+- **Cli** (`SlnfGen.Cli/Commands/Update`): the command, its settings and its renderers.
+
+The tests use fakes for the feed and the replacer. The Windows rename-aside path is tested through the replacer abstraction.
+
+The install scripts (`scripts/install.sh` and `scripts/install.ps1`) do not use these classes. They read the same file names, which are written down once in [releasing.md](releasing.md#release-file-names). The install scripts are stricter than `ArchiveExtractor`: they refuse an archive with any member other than `slnfgen`, `LICENSE` and `README.md`, where `update` skips the extra member. Both stop before the file is replaced.
+
 ## Errors are values
 
 Operations return `Result` or `Result<T>`. A result holds either a value or an `Error` with a code, a message and an optional path. Exceptions are caught in one place in Infrastructure and turned into an `Error`. The CLI maps the error code to an exit code. Exceptions are not used for control flow.

@@ -2,6 +2,22 @@
 
 slnfgen writes Visual Studio solution filters (`.slnf`) from a small JSON config. A solution filter lists the projects that Visual Studio loads, so a large solution can open with only the projects you need. Writing these files by hand is slow, and they go out of date when projects change. slnfgen generates them from one config file. It runs the same way on a laptop and in CI, and it reports drift when a committed filter no longer matches the solution. It reads `.sln` and `.slnx` files. It does not change them.
 
+## Install
+
+Linux and macOS:
+
+```bash
+curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.sh | sh
+```
+
+Windows, in Windows PowerShell 5.1 or PowerShell 7:
+
+```powershell
+irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex
+```
+
+The script downloads the latest release, checks its SHA-256 digest, and installs `slnfgen` into a folder you own, without administrator rights. [docs/install.md](docs/install.md) covers pinning a version, the PATH line, upgrades, checking the download, proxies, mirrors and the supported systems. Use `slnfgen update` to upgrade later.
+
 ## Quick start
 
 These steps work from a fresh clone. You need the .NET 10 SDK.
@@ -141,12 +157,12 @@ Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, exc
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | `generate --check` found a filter that differs from disk. `update --check` found a different release. |
+| 1 | `generate --check` found a filter that differs from disk or is missing. `update --check` found a different release. |
 | 2 | Config error or a bad option. |
 | 3 | `doctor` found an error. |
 | 4 | An input could not be read. |
 | 5 | A file could not be written. |
-| 6 | `update` failed: the release could not be read, a download did not match its checksum, or the executable could not be replaced. The installed file is unchanged. |
+| 6 | `update` failed: the release feed is unreachable or has no asset for this platform, the download does not match its checksum, the executable is not a self-contained install, its folder is not writable, or the replacement failed. The installed file is unchanged. |
 | 70 | Unexpected internal error. |
 | 130 | Cancelled with Ctrl+C. |
 
@@ -191,7 +207,7 @@ Not built yet:
 - Watch mode, which regenerates filters when a solution changes.
 - Config inheritance (`extends`).
 - Full MSBuild evaluation of project files (an `--evaluate` mode). The default reader parses the XML and reports what it cannot resolve.
-- Publishing as a `dotnet tool` package or a standalone binary. The project file has tool metadata, but there is no release pipeline yet.
+- A NuGet package, and a package-manager release (winget, Homebrew, Scoop, apt). The GitHub release with standalone binaries and install scripts exists; see [docs/install.md](docs/install.md).
 
 Also not built: a `list` command, a `validate` command (use `doctor`), and generating filters from launch settings.
 
@@ -202,7 +218,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - `dotnet sln <file>.slnf list` accepts the generated files.
 - Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
 - Windows has not been run by hand. The unit tests run on Windows in CI on every pull request, and that is the only Windows check so far. The integration tests and the fixture scripts do not run on Windows.
-- The tool is not published to NuGet. Build it from source.
+- The tool is not published to NuGet. Install the GitHub release with the script in [docs/install.md](docs/install.md), or build from source.
 
 ## License
 

@@ -8,7 +8,7 @@ The workflow is `.github/workflows/release.yml`. Its scripts are in `scripts/`. 
 
 1. Pick the version, for example `0.2.0`, or `0.2.0-rc.1` for a pre-release.
 2. On a branch, set `<Version>` in `Directory.Build.props` to that version. Add a `## [0.2.0]` section to `CHANGELOG.md`. The notes of the release are that section, so it must not be empty.
-3. Open a pull request. A pull request that changes `Directory.Build.props` or another release file runs the release workflow in dry-run mode. Wait for it to pass. Merge to `main`.
+3. Open a pull request. A pull request that changes `Directory.Build.props` or another release file runs the release workflow in dry-run mode. Wait for it to pass. Merge to `main`. Before you tag, run `bash scripts/check-installers.sh` on the merged commit. It fails when `scripts/install.sh` or `scripts/install.ps1` is missing, and a release without them is a bug.
 4. On `main`, at the merged commit, create the tag and push it:
 
    ```bash
@@ -27,28 +27,46 @@ For a tag push, the jobs run in this order:
 
 | Job | What it does |
 |---|---|
-| `plan` | Checks that the tag matches `<Version>`, and that the tagged commit is on `main`. It sets the version and whether this is a pre-release. |
+| `plan` | Checks that the tag matches `<Version>`, and that the tagged commit is on `main`. It sets the version and whether this is a pre-release. It also checks that `scripts/install.sh` and `scripts/install.ps1` are in the repository. |
 | `gate` | Runs the same checks as CI on the tagged commit: build with warnings as errors, script tests, unit tests, format, central package management, and the dotnet/sdk integration tests. |
 | `build` | Runs once for each of `linux-x64`, `win-x64` and `osx-arm64`. It publishes one executable and packages it. |
 | `checksums` | Writes `SHA256SUMS` for the three archives. |
 | `smoke` | Runs on `ubuntu-latest`, `windows-latest` and `macos-latest`. Each job extracts its own archive and runs `scripts/smoke-test.sh`. |
-| `release` | Runs only after all of the above pass. It refuses to continue if a release for the tag exists, attests the archives, and creates the release. |
+| `release` | Runs only after all of the above pass. It checks the installers again, refuses to continue if a release for the tag exists, attests the archives, and creates the release with the archives, `SHA256SUMS` and the two installers. |
 
 A pull request or a manual run (`workflow_dispatch`) does the same work up to `smoke`, with the version from `Directory.Build.props`. It never runs `release`. Use the manual run from the Actions tab to check a branch.
 
-The archives are:
-
-- `slnfgen-<version>-linux-x64.tar.gz`
-- `slnfgen-<version>-osx-arm64.tar.gz`
-- `slnfgen-<version>-win-x64.zip`
-
-Each holds the executable, `LICENSE` and `README.md` at its root. `SHA256SUMS` lists the three archives in `sha256sum` format. If `scripts/install.sh` and `scripts/install.ps1` exist in the repository when the release is created, they are attached too. The release job does not create them.
+The release holds the three archives, `SHA256SUMS` and the two install scripts. The names are in [Release file names](#release-file-names).
 
 The release notes are the `CHANGELOG.md` section of the version. A tag with a suffix, such as `-rc.1`, is created as a pre-release.
 
 The build targets are self-contained single files. Trimming and ahead-of-time compilation are off, because Spectre.Console.Cli uses reflection. The publish settings live in one place, `scripts/publish-release.sh`, which the workflow and a local build both run.
 
 The `macos-latest` label is an arm64 runner. The runner-images README on `main` (checked on 2026-12-01) lists `macos-latest` under "macOS 26 Arm64", and the Intel images have their own labels. The `osx-arm64` archive is built on Linux, and its smoke job runs on an arm64 Mac.
+
+## Release file names
+
+This section defines the names of the release files. The install scripts, the update command and the tests all read these names, so change them here and in the code together.
+
+| File | Name |
+|---|---|
+| Linux archive | `slnfgen-<version>-linux-x64.tar.gz` |
+| macOS archive | `slnfgen-<version>-osx-arm64.tar.gz` |
+| Windows archive | `slnfgen-<version>-win-x64.zip` |
+| Checksums | `SHA256SUMS` |
+| Installers | `install.sh` and `install.ps1` |
+
+- `<version>` is `X.Y.Z` or `X.Y.Z-suffix`, the same text as `<Version>` in `Directory.Build.props`.
+- Each archive holds `slnfgen` (or `slnfgen.exe`), `LICENSE` and `README.md`, each once, at the root. Nothing else is in it.
+- `SHA256SUMS` lists the archives in `sha256sum` format: a SHA-256 digest in lower-case hex, two spaces, and the file name. It lists one version only.
+- The release files are at `<base>/latest/download/<file>` for the latest stable release, and at `<base>/download/v<version>/<file>` for a given version. `<base>` is `https://github.com/Endrelur/slnfgen/releases`, or the `SLNFGEN_RELEASE_BASE_URL` of a mirror.
+
+Where the rules are implemented:
+
+- `src/SlnfGen.Domain/Releases/ReleaseArchives.cs` and `ReleasePlatform.cs`: the update command.
+- `scripts/install.sh` and `scripts/install.ps1`: the install scripts, which parse the same names.
+- `scripts/package-release.sh` and `scripts/write-checksums.sh`: write the names.
+- `scripts/tests/test-install-sh.sh` builds the archives with `package-release.sh` and installs them with `install.sh`, so a change in one place only makes these tests fail. `scripts/tests/test-install-ps1.ps1` and the `install-e2e` job of CI check the Windows side in the same way.
 
 ## Verify a release
 
@@ -68,9 +86,11 @@ gh attestation verify slnfgen-0.2.0-linux-x64.tar.gz --repo Endrelur/slnfgen
 
 A passing check exits 0. Compare the source commit that the attestation names with the tagged commit before you trust the archive.
 
-## Check the update path by hand
+## Check the installers and the update path
 
-`scripts/tests/e2e-update.sh` publishes the linux-x64 binary as 0.1.0 and 0.2.0, packages both, serves the release tree on `127.0.0.1`, and runs `slnfgen update` through the real HTTP feed. It covers `--check`, the update, up to date, a downgrade, a checksum mismatch that leaves the file unchanged, a missing version, and a copy started through `dotnet`. It needs the dotnet SDK, `python3`, GNU tar and gzip, and takes a few minutes, so `scripts/tests/run.sh` does not run it. Run it before tagging a release that changes the update command or the archive layout.
+`scripts/tests/e2e-update.sh` publishes the executable for the platform it runs on as 0.1.0 and 0.2.0, packages both, and serves the release tree on `127.0.0.1`. It installs 0.1.0 with the platform installer, `install.sh` on Linux and macOS, and `install.ps1` under Windows PowerShell 5.1 and PowerShell 7 on Windows. Then it runs `slnfgen update` through the real HTTP feed. It covers `--check`, the update, up to date, a downgrade, a checksum mismatch that leaves the file unchanged, a missing version, and a copy started through `dotnet`. On Windows it also holds the executable open and records whether the update fails cleanly or succeeds.
+
+The `install-e2e` job of CI runs it on Linux, macOS and Windows. It takes a few minutes, so `scripts/tests/run.sh` does not run it. Run it by hand before a release that changes the update command, the install scripts or the archive layout. It needs the dotnet SDK, Python 3, GNU tar and gzip, and `sha256sum` or `shasum`. Windows also needs `zip`, `powershell` and `pwsh`. macOS needs GNU tar and GNU touch, which `brew install gnu-tar coreutils` provides when their `gnubin` folders are first on PATH.
 
 ## When a smoke job fails
 
