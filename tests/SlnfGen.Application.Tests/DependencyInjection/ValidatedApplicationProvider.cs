@@ -5,8 +5,10 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
 using SlnfGen.Contracts.Filters;
+using SlnfGen.Contracts.Install;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Contracts.Releases;
 using SlnfGen.Contracts.Solutions;
 
 namespace SlnfGen.Application.Tests.DependencyInjection;
@@ -33,6 +35,10 @@ internal static class ValidatedApplicationProvider
         services.AddSingleton(Substitute.For<IEnvironmentProbe>());
         services.AddSingleton(Substitute.For<IFileSystemProbe>());
         services.AddSingleton(Substitute.For<IConfigWriter>());
+        services.AddSingleton(Substitute.For<IInstallInspector>());
+        services.AddSingleton(Substitute.For<IReleaseFeed>());
+        services.AddSingleton(Substitute.For<IArchiveExtractor>());
+        services.AddSingleton(Substitute.For<IBinaryReplacer>());
         var options = new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true };
         return services.BuildServiceProvider(options);
     }

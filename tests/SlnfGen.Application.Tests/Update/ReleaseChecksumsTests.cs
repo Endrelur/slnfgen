@@ -1,0 +1,70 @@
+using Shouldly;
+using SlnfGen.Application.Update;
+using SlnfGen.Domain.Results;
+using SlnfGen.TestSupport;
+using Xunit;
+
+namespace SlnfGen.Application.Tests.Update;
+
+/// <summary>
+/// Checks how the SHA256SUMS text of a release is read: one digest and one file name per line, in the sha256sum format.
+/// </summary>
+public sealed class ReleaseChecksumsTests
+{
+    private const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public void Parse_ReadsTheDigestAndTheNameOfEachLine()
+    {
+        string text = $"{Digest}  slnfgen-0.2.0-linux-x64.tar.gz\n{Digest}  slnfgen-0.2.0-win-x64.zip\n";
+
+        IReadOnlyList<ChecksumEntry> entries = ResultAssertions.ValueOf(ReleaseChecksums.Parse(text));
+
+        entries.Select(entry => entry.FileName).ShouldBe(["slnfgen-0.2.0-linux-x64.tar.gz", "slnfgen-0.2.0-win-x64.zip"]);
+        entries[0].Sha256Hex.ShouldBe(Digest);
+    }
+
+    [Fact]
+    public void Parse_AcceptsTheBinaryModeMarkerOfSha256sum()
+    {
+        string text = $"{Digest} *slnfgen-0.2.0-linux-x64.tar.gz\n";
+
+        ResultAssertions.ValueOf(ReleaseChecksums.Parse(text))[0].FileName.ShouldBe("slnfgen-0.2.0-linux-x64.tar.gz");
+    }
+
+    [Fact]
+    public void Parse_KeepsTheDigestAsWritten()
+    {
+        string upper = Digest.ToUpperInvariant();
+
+        ResultAssertions.ValueOf(ReleaseChecksums.Parse($"{upper}  a.zip\n"))[0].Sha256Hex.ShouldBe(upper);
+    }
+
+    [Fact]
+    public void Parse_IgnoresBlankLines()
+    {
+        string text = $"\n{Digest}  a.zip\r\n\n";
+
+        ResultAssertions.ValueOf(ReleaseChecksums.Parse(text)).Count.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData("0123  slnfgen-0.2.0-linux-x64.tar.gz")]
+    [InlineData("zz23456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  a.zip")]
+    [InlineData("nodigestatall")]
+    [InlineData("")]
+    public void Parse_RejectsAMalformedLineAsAnInvalidFeed(string line)
+    {
+        Result<IReadOnlyList<ChecksumEntry>> result = ReleaseChecksums.Parse(line + "\n");
+
+        ResultAssertions.ErrorOf(result).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+
+    [Fact]
+    public void Parse_RejectsAFileWithTheSameNameTwice()
+    {
+        string text = $"{Digest}  a.zip\n{Digest}  a.zip\n";
+
+        ResultAssertions.ErrorOf(ReleaseChecksums.Parse(text)).Code.ShouldBe(ErrorCode.UpdateFeedInvalid);
+    }
+}
