@@ -5,8 +5,11 @@
 # Run it in both editions, from the repository root:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/tests/test-install-ps1.ps1
 #   pwsh -NoProfile -File scripts/tests/test-install-ps1.ps1
-# The exit status is 0 when every test passes and 1 otherwise. Each failure prints what was expected. Needs Windows and Python
-# 3 (python3 or python). The tests use a scratch folder under %TEMP%, which is removed at the end.
+# Three of the tests run the installer the way the README does: the raw form (irm | iex, with Invoke-Expression) and the
+# scriptblock form with parameters. They run in a child PowerShell of this host, so that a failure of the form itself is
+# seen, and they do not change the session of this script. A docs test holds the README's one-liner to its exact text.
+# The exit status is 0 when every test passes and 1 otherwise. Each failure prints what was expected. Needs Windows and
+# Python 3 (python3 or python). The tests use a scratch folder under %TEMP%, which is removed at the end.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -23,6 +26,7 @@ $script:SavedBase = $env:SLNFGEN_RELEASE_BASE_URL
 $script:SavedTemp = $env:TEMP
 $script:SavedTmp = $env:TMP
 $script:SavedPath = $env:Path
+$script:SavedLocalAppData = $env:LOCALAPPDATA
 $script:CurrentFolder = ''
 $script:Csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 
@@ -32,8 +36,11 @@ function Assert-Equal($Expected, $Actual, [string]$Message) {
     }
 }
 
+# A console may break a long message across lines, so the comparison treats every run of white space as one space.
 function Assert-Contains([string]$Needle, [string]$Haystack, [string]$Message) {
-    if (-not $Haystack.Contains($Needle)) {
+    $flatNeedle = [regex]::Replace($Needle, '\s+', ' ')
+    $flatHaystack = [regex]::Replace($Haystack, '\s+', ' ')
+    if (-not $flatHaystack.Contains($flatNeedle)) {
         throw "${Message}: expected the output to contain [$Needle], got [$Haystack]"
     }
 }
@@ -93,6 +100,49 @@ function Find-Python {
 function Invoke-Installer([string[]]$Arguments) {
     $hostPath = (Get-Process -Id $PID).Path
     return Invoke-Native -FilePath $hostPath -Arguments (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script:Installer) + $Arguments)
+}
+
+# Quotes a value as a PowerShell string literal, so that a path with an apostrophe reaches the child process unchanged.
+function Quote-PowerShellLiteral([string]$Value) {
+    return "'" + $Value.Replace("'", "''") + "'"
+}
+
+# Runs a command in a child PowerShell of this host, the way a user runs a one-liner in a terminal. The command is passed
+# encoded, so its quotes reach the child unchanged. The execution policy is Restricted, the default of Windows PowerShell
+# on client Windows: the README forms must work under it, because they load no script file.
+function Invoke-ChildShell([string]$Command) {
+    $hostPath = (Get-Process -Id $PID).Path
+    $encoded = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($Command))
+    return Invoke-Native -FilePath $hostPath -Arguments @('-NoProfile', '-ExecutionPolicy', 'Restricted', '-EncodedCommand', $encoded)
+}
+
+# The names that install.ps1 defines in a session: its variables and every function of its syntax tree, so that a new
+# function is checked too. runFromFile is the one variable that the script defines besides its two parameters.
+function Get-InstallerSessionNames {
+    $parsed = [System.Management.Automation.Language.Parser]::ParseFile($script:Installer, [ref]$null, [ref]$null)
+    $functions = $parsed.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)
+    $names = @('variable:Version', 'variable:Dir', 'variable:runFromFile')
+    foreach ($function in $functions) {
+        $names += "function:$($function.Name)"
+    }
+    return $names
+}
+
+# The command of the raw form: the file is read and passed to Invoke-Expression, which is what "irm | iex" does. Then it
+# prints the installer's names that are still defined in the session, as left=<names>.
+function Get-RawFormCommand {
+    $names = @(Get-InstallerSessionNames | ForEach-Object { Quote-PowerShellLiteral $_ })
+    return "Get-Content -Raw -LiteralPath $(Quote-PowerShellLiteral $script:Installer) | Invoke-Expression; " +
+        "Write-Output ('left=' + ((@($($names -join ', ')) | Where-Object { Test-Path -LiteralPath `$_ }) -join ','))"
+}
+
+# The command of the scriptblock form: the file text becomes a scriptblock, which is called with the given arguments.
+function Get-ScriptBlockFormCommand([string]$Arguments) {
+    return "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath $(Quote-PowerShellLiteral $script:Installer)))) $Arguments"
+}
+
+function Read-RepoText([string]$RelativePath) {
+    return [System.IO.File]::ReadAllText((Join-Path $script:RepoRoot $RelativePath), [System.Text.Encoding]::UTF8)
 }
 
 # Compiles a fake slnfgen.exe. With --version it prints the version. With --sleep it runs for a minute, so that a test can
@@ -255,6 +305,7 @@ function Stop-Scenario {
     $env:TEMP = $script:SavedTemp
     $env:TMP = $script:SavedTmp
     $env:Path = $script:SavedPath
+    $env:LOCALAPPDATA = $script:SavedLocalAppData
     $env:SLNFGEN_FAKE_MARKER = $null
 }
 
@@ -559,7 +610,7 @@ function Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse {
     Write-Checksums $folder
     Publish-Latest -Site $site -Version '0.2.0'
     $result = Invoke-Installer @('-Dir', $bin)
-    Assert-Equal 1 $result.ExitCode 'exit code'
+    Assert-Equal 1 $result.ExitCode "exit code (the output was: $($result.Output))"
     Assert-Missing (Join-Path $bin 'slnfgen.exe')
 }
 
@@ -587,7 +638,69 @@ function Test-CopyBoundedStopsAtTheLimit {
     }
 }
 
+# The raw form of the README, "irm | iex", in a child PowerShell with this scenario's LOCALAPPDATA and release base. It must
+# install the latest release, print no attribute error, and leave none of the installer's variables or functions behind.
+function Test-RawOneLinerInstallsWithoutTheAttributeError {
+    $null = Start-Scenario -Name 'raw-form' -Versions @('0.1.0', '0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
+    $localAppData = Join-Path $script:CurrentFolder 'local'
+    $env:LOCALAPPDATA = $localAppData
+    $result = Invoke-ChildShell (Get-RawFormCommand)
+    Assert-Equal 0 $result.ExitCode 'exit code'
+    Assert-NotContains 'The attribute cannot be added' $result.Output 'the message'
+    Assert-Contains 'Installed slnfgen 0.2.0 to' $result.Output 'the install message'
+    Assert-Equal '0.2.0' (Invoke-Native (Join-Path $localAppData 'slnfgen\bin\slnfgen.exe') @('--version')).Output 'the installed version'
+    $left = [regex]::Match($result.Output, 'left=[^\r\n]*').Value
+    Assert-Equal 'left=' $left 'the names left in the session'
+}
+
+# The scriptblock form with parameters installs the version it is asked for.
+function Test-ScriptBlockFormInstallsTheRequestedVersion {
+    $null = Start-Scenario -Name 'scriptblock-form' -Versions @('0.1.0', '0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
+    $bin = Join-Path $script:CurrentFolder 'bin'
+    $result = Invoke-ChildShell (Get-ScriptBlockFormCommand ('-Version ' + (Quote-PowerShellLiteral '0.1.0') + ' -Dir ' + (Quote-PowerShellLiteral $bin)))
+    Assert-Equal 0 $result.ExitCode 'exit code'
+    Assert-Contains 'Installed slnfgen 0.1.0 to' $result.Output 'the install message'
+    Assert-Equal '0.1.0' (Invoke-Native (Join-Path $bin 'slnfgen.exe') @('--version')).Output 'the installed version'
+}
+
+# The scriptblock form with a version that is not exact fails with the rule in its message, and installs nothing.
+function Test-ScriptBlockFormRefusesAVersionThatIsNotExact {
+    $null = Start-Scenario -Name 'scriptblock-bad-version' -Versions @('0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
+    $bin = Join-Path $script:CurrentFolder 'bin'
+    $result = Invoke-ChildShell (Get-ScriptBlockFormCommand ('-Version ' + (Quote-PowerShellLiteral '1.2') + ' -Dir ' + (Quote-PowerShellLiteral $bin)))
+    Assert-Equal 1 $result.ExitCode 'exit code'
+    # The console wraps long messages, so the line breaks are folded before the text is looked up.
+    Assert-Contains 'does not match' ($result.Output -replace '\s+', ' ') 'the message'
+    Assert-Contains 'X.Y.Z or X.Y.Z-suffix' ($result.Output -replace '\s+', ' ') 'the message names the accepted forms'
+    Assert-Missing $bin
+}
+
+# The README and docs/install.md recommend one Windows one-liner. The test holds its exact text, so the docs and the test
+# cannot drift apart. The README and the install guide must not pipe the script into iex, which breaks on the parameter block.
+function Test-DocsRecommendTheScriptBlockOneLiner {
+    $oneLiner = '& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))'
+    $withParameters = $oneLiner + ' -Version 0.1.0 -Dir C:\Tools\slnfgen'
+    Assert-Contains $oneLiner (Read-RepoText 'README.md') 'README.md'
+    Assert-Contains $oneLiner (Read-RepoText 'docs\install.md') 'docs\install.md'
+    Assert-Contains $withParameters (Read-RepoText 'docs\install.md') 'docs\install.md, the parameter form'
+    foreach ($path in @('README.md', 'docs\install.md', 'AGENTS.md', 'skills\slnfgen\SKILL.md')) {
+        Assert-NotContains '| iex' (Read-RepoText $path) $path
+    }
+}
+
+# The error that a user of the raw form sees is documented, with its fix, in the install guide and the troubleshooting guide.
+function Test-DocsShowTheAttributeErrorAndItsFix {
+    $message = 'The attribute cannot be added because variable Version with value  would no longer be valid'
+    Assert-Contains $message (Read-RepoText 'docs\install.md') 'docs\install.md'
+    Assert-Contains $message (Read-RepoText 'docs\troubleshooting.md') 'docs\troubleshooting.md'
+}
+
 $tests = @(
+    'Test-RawOneLinerInstallsWithoutTheAttributeError',
+    'Test-ScriptBlockFormInstallsTheRequestedVersion',
+    'Test-ScriptBlockFormRefusesAVersionThatIsNotExact',
+    'Test-DocsRecommendTheScriptBlockOneLiner',
+    'Test-DocsShowTheAttributeErrorAndItsFix',
     'Test-InstallsTheLatestReleaseIntoTheFolder',
     'Test-InstallsTheVersionItIsAskedFor',
     'Test-InstallsAPrereleaseOnlyWhenAskedFor',

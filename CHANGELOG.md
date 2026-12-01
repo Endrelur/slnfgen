@@ -2,6 +2,13 @@
 
 All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `install.ps1` failed when it was run as `irm ... | iex`, with "The attribute cannot be added because variable Version with value would no longer be valid". The version check is now in the install itself, so the parameter block is valid in that form, and the install is refused with a message that names the accepted forms when the version is not exact. The Windows one-liner in the README and in [docs/install.md](docs/install.md) is now `& ([scriptblock]::Create((irm ...)))`, which also takes `-Version` and `-Dir`.
+- Run in a session, `install.ps1` removes the variables and functions it defines when it ends, so a failure leaves the session as it was. A failure is reported as an error, not as an exit that closes the terminal.
+
 ## [0.1.0] - 2026-12-01
 
 The first release. It is distributed through GitHub Releases only. It is not on NuGet.

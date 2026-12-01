@@ -15,8 +15,16 @@ curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.
 Windows, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))
 ```
+
+To pass a version or a folder, put the parameters after the closing parenthesis:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1))) -Version 0.1.0 -Dir C:\Tools\slnfgen
+```
+
+The one-liner is not piped into `iex`. The script starts with a parameter block, and `iex` runs that block as plain statements, so the parameters are not bound, and release 0.1.0 failed in that form with an attribute error. `[scriptblock]::Create` makes a script block from the same text, which binds the parameters as a script file does, and the execution policy does not apply to it.
 
 Then check it:
 
@@ -24,7 +32,7 @@ Then check it:
 slnfgen --version
 ```
 
-The one-line form runs the script as it is downloaded. If you want to read the script first, use the next section.
+The one-line form runs the script as it is downloaded. If you want to read the script first, use the next section. If the one-liner is blocked, for example by a company proxy that blocks `irm`, use the download form: it saves the file and runs it with `-File`.
 
 ## Download, read, then run
 
@@ -36,7 +44,7 @@ less install.sh
 sh install.sh
 ```
 
-Windows. Windows PowerShell 5.1 may use an older TLS version by default, and GitHub needs TLS 1.2, so the first line matters there:
+Windows. This is the form to use when the one-liner is blocked. Windows PowerShell 5.1 may use an older TLS version by default, and GitHub needs TLS 1.2, so the first line matters there:
 
 ```powershell
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -57,6 +65,7 @@ sh install.sh --version 0.2.0-rc.1
 ```
 
 ```powershell
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1))) -Version 0.1.0
 powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Version 0.1.0
 ```
 
@@ -177,7 +186,11 @@ To get a single-file binary that is built the way the release builds it, run `sc
 | `could not be reached` or a timeout | The network or the proxy failed. | Check the connection and `HTTPS_PROXY`, then run again. |
 | `is running` (Windows) | `slnfgen.exe` is running from the install folder. | Run `slnfgen update`, or close the program that uses it, then run the script again. |
 | `could not replace ... It may be in use` (Windows) | Another program has the file open. | Close it, then run the script again. The old file is kept. |
+| `The attribute cannot be added because variable Version with value  would no longer be valid` (Windows) | Release 0.1.0's `install.ps1` was run through `iex` after a pipe, which cannot bind its parameter block. | Use the one-liner in the Install section, or the download form. The fix is in the release after 0.1.0. |
+| `Version '...' does not match X.Y.Z or X.Y.Z-suffix` (Windows) | `-Version` is not an exact version such as `0.1.0` or `0.2.0-rc.1`. Nothing was installed. | Give the version in that form. |
 | `slnfgen update` says `This copy was started with 'dotnet slnfgen.dll'` | The copy was built from source, not installed by the script. | Install the release binary with the script. |
 | Exit code 2 from `install.sh` | A bad option or a bad `SLNFGEN_RELEASE_BASE_URL`. | Run `sh install.sh --help`, and check the variable. |
 
 The install scripts exit with 0 on success and 1 on any failure in `install.ps1`. In `install.sh`, 1 is a failure of the download, the check or the installation, and 2 is a bad option or value.
+
+Run as a session script (`Get-Content install.ps1 -Raw | Invoke-Expression`), `install.ps1` removes its own variables and functions when it ends, so a session is left as it was. A variable that you already had named `Version` or `Dir` is replaced at the start and cannot be restored. The scriptblock form has its own scope and does not touch the session.

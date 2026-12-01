@@ -33,7 +33,7 @@ If no form above works, install the latest release. The script checks the archiv
 
 ```bash
 curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.sh | sh     # Linux and macOS
-irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex          # Windows, PowerShell
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))   # Windows, PowerShell
 ```
 
 - Pin a version with `sh install.sh --version 0.1.0`, or `-Version 0.1.0` on Windows.
