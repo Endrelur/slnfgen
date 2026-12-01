@@ -42,6 +42,12 @@ internal static class ExitCodes
     public const int OutputError = 5;
 
     /// <summary>
+    /// The update failed: the release could not be read, the download did not match its checksum, or the executable could
+    /// not be replaced. The installed executable is unchanged.
+    /// </summary>
+    public const int UpdateFailed = 6;
+
+    /// <summary>
     /// The user cancelled the run. This is the code the framework uses for cancellation.
     /// </summary>
     public const int Cancelled = 130;
@@ -56,6 +62,19 @@ internal static class ExitCodes
         ErrorCode.ConfigNotFound,
         ErrorCode.ConfigInvalid,
         ErrorCode.InvalidArgument,
+    ];
+
+    private static readonly ErrorCode[] UpdateFailureCodes =
+    [
+        ErrorCode.UpdateFeedUnreachable,
+        ErrorCode.UpdateAssetMissing,
+        ErrorCode.UpdateChecksumMismatch,
+        ErrorCode.UpdateNotSelfContained,
+        ErrorCode.UpdateNotWritable,
+        ErrorCode.UpdateReplaceFailed,
+        ErrorCode.UpdateUnsupportedPlatform,
+        ErrorCode.UpdateArchiveInvalid,
+        ErrorCode.UpdateFeedInvalid,
     ];
 
     private static readonly ErrorCode[] InputErrorCodes =
@@ -92,6 +111,11 @@ internal static class ExitCodes
         if (code == ErrorCode.OutputWriteFailed)
         {
             return OutputError;
+        }
+
+        if (UpdateFailureCodes.Contains(code))
+        {
+            return UpdateFailed;
         }
 
         return InternalError;

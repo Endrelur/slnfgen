@@ -106,6 +106,7 @@ Each error message names the problem. The exit code tells a script which kind of
 | 3 | `doctor` found an error. |
 | 4 | An input could not be read, or `generate` found an error. |
 | 5 | A file could not be written, or the `.slnf` path is a folder, a device or a named pipe. |
+| 6 | `update` failed. The installed file is unchanged. The update messages are listed in the update section of [commands](commands.md#exit-codes). |
 | 70 | Unexpected internal error. |
 | 130 | Cancelled with Ctrl+C. |
 

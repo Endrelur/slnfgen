@@ -82,6 +82,7 @@ Use `-q` to see only warnings, errors and the decisive line. Use `-v` to see tim
 | 3 | `doctor` found an error. | Fix each `ERROR` line, then run `doctor` again. |
 | 4 | An input could not be read. `generate` also returns 4 when a finding is an error. | Check the `solution` path and the project files. The filters may be incomplete. |
 | 5 | A `.slnf` or its folder could not be written. | Fix the permissions, or change `output.directory`. |
+| 6 | `update` failed; the installed file is unchanged. | Read the message. Check the network and `SLNFGEN_RELEASE_BASE_URL`, or use the install script to repair the install. |
 | 70 | Internal error. | Run with `-v` and report the message. |
 | 130 | Cancelled. | Run again. |
 

@@ -145,6 +145,7 @@ Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, exc
 | 3 | `doctor` found an error. |
 | 4 | An input could not be read. |
 | 5 | A file could not be written. |
+| 6 | `update` failed: the release could not be read, a download did not match its checksum, or the executable could not be replaced. The installed file is unchanged. |
 | 70 | Unexpected internal error. |
 | 130 | Cancelled with Ctrl+C. |
 

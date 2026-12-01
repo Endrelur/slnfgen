@@ -26,6 +26,16 @@ public sealed class ExitCodesTests
     [InlineData(ErrorCode.FilterUnreadable, 4)]
     [InlineData(ErrorCode.OutputWriteFailed, 5)]
     [InlineData(ErrorCode.Unexpected, 70)]
+    [InlineData(ErrorCode.Cancelled, 130)]
+    [InlineData(ErrorCode.UpdateFeedUnreachable, 6)]
+    [InlineData(ErrorCode.UpdateAssetMissing, 6)]
+    [InlineData(ErrorCode.UpdateChecksumMismatch, 6)]
+    [InlineData(ErrorCode.UpdateNotSelfContained, 6)]
+    [InlineData(ErrorCode.UpdateNotWritable, 6)]
+    [InlineData(ErrorCode.UpdateReplaceFailed, 6)]
+    [InlineData(ErrorCode.UpdateUnsupportedPlatform, 6)]
+    [InlineData(ErrorCode.UpdateArchiveInvalid, 6)]
+    [InlineData(ErrorCode.UpdateFeedInvalid, 6)]
     public void ForError_MapsEachCategoryToItsExitCode(ErrorCode code, int expectedExitCode)
     {
         ExitCodes.ForError(code).ShouldBe(expectedExitCode);

@@ -300,6 +300,7 @@ Error: Unknown option 'format'.
 | 3 | `doctor` found at least one error. |
 | 4 | Input error: a solution cannot be read or found, a project file cannot be read, or a `generate` run has an error finding. |
 | 5 | Output error: a `.slnf` file or its folder cannot be written, or the `.slnf` path is a folder, a device or a named pipe. |
+| 6 | Update failed: the release feed is unreachable or has no asset for this platform, the download does not match its checksum, the executable is not a self-contained install, its folder is not writable, or the replacement failed. The installed file is unchanged. |
 | 70 | Unexpected internal error. Run with `-v` for the details. |
 | 130 | The run was cancelled with Ctrl+C. |
 
