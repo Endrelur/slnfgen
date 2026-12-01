@@ -108,6 +108,19 @@ public sealed class ConditionEvaluationTests : IDisposable
     }
 
     [Fact]
+    public void BareEmptyProperty_IsFalse_AndAddsNoUnknownCondition()
+    {
+        WriteProject(string.Empty, """
+            <ProjectReference Include="Off.csproj" Condition=" $(IsTestProject) " />
+            """);
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnknownCondition).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void UnknownCondition_KeepsTheEdgeAndReportsTheFunction()
     {
         solution.WriteText(ProjectPath, SdkProject("""

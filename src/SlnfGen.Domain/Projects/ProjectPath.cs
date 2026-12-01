@@ -79,9 +79,10 @@ public readonly record struct ProjectPath
     {
         string forwardSlashes = path.Replace(WindowsSeparator, Separator);
         bool isRooted = forwardSlashes.StartsWith(Separator);
-        List<string> segments = SplitSegments(forwardSlashes);
+        var resolved = new ResolvedSegments(capacity: forwardSlashes.Length);
+        resolved.AppendResolvingParents(new SegmentCursor(forwardSlashes), isRooted);
 
-        return new ProjectPath(Join(isRooted, segments));
+        return new ProjectPath(resolved.ToText(isRooted));
     }
 
     /// <summary>
@@ -182,22 +183,6 @@ public readonly record struct ProjectPath
         return Text;
     }
 
-    private static List<string> SplitSegments(string forwardSlashes)
-    {
-        List<string> segments = [];
-        foreach (string segment in forwardSlashes.Split(Separator))
-        {
-            if (segment.Length == 0 || string.Equals(segment, ".", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            segments.Add(segment);
-        }
-
-        return segments;
-    }
-
     private static int CountCommonLeadingSegments(string first, string second)
     {
         var firstSegments = new SegmentCursor(first);
@@ -221,12 +206,6 @@ public readonly record struct ProjectPath
         }
 
         text.Append(segment);
-    }
-
-    private static string Join(bool isRooted, List<string> segments)
-    {
-        string joined = string.Join(Separator, segments);
-        return isRooted ? Separator + joined : joined;
     }
 
     /// <summary>

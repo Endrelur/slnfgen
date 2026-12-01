@@ -31,6 +31,22 @@ public sealed class ProjectPathTests
     }
 
     [Fact]
+    public void From_ParentSegmentInTheMiddle_IsResolved()
+    {
+        var path = ProjectPath.From("/repo/src/devices/../System.Device.Gpio/App.csproj");
+
+        path.Value.ShouldBe("/repo/src/System.Device.Gpio/App.csproj");
+    }
+
+    [Fact]
+    public void From_ParentSegmentInARelativePath_IsResolved()
+    {
+        var path = ProjectPath.From("src/devices/../System.Device.Gpio/App.csproj");
+
+        path.Value.ShouldBe("src/System.Device.Gpio/App.csproj");
+    }
+
+    [Fact]
     public void From_DuplicateSeparators_Collapse()
     {
         var path = ProjectPath.From("src//App///App.csproj");

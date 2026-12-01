@@ -15,16 +15,17 @@ internal sealed record BooleanCondition(Template Operand) : ConditionNode
             return Verdict.Unknown(value.Reason);
         }
 
-        if (value.Text!.Equals("true", StringComparison.OrdinalIgnoreCase))
-        {
-            return Verdict.True;
-        }
-
-        if (value.Text.Equals("false", StringComparison.OrdinalIgnoreCase))
+        string text = value.Text!.Trim();
+        if (text.Length == 0 || text.Equals("false", StringComparison.OrdinalIgnoreCase))
         {
             return Verdict.False;
         }
 
-        return Verdict.Unknown($"'{value.Text}' is not true or false");
+        if (text.Equals("true", StringComparison.OrdinalIgnoreCase))
+        {
+            return Verdict.True;
+        }
+
+        return Verdict.Unknown($"'{text}' is not true or false");
     }
 }
