@@ -29,7 +29,7 @@ For each filter, in this order:
 - An unresolved reference is reported with the project file, the include text and the line number in the project file.
 - A reference with a `Condition` is kept as an edge, and reported with a hint that says it was kept and that the condition was not evaluated.
 - A reference cycle is reported once per solution cycle, naming the filter where it was found.
-- To keep output bounded, at most 25 findings with the same id are reported per filter; further ones are replaced by one summary finding that states how many were left out (for example `SEL002`).
+- To keep output bounded: selection findings (`SEL...`) are capped at 25 per id per filter, and graph findings (`GEN...`, `DOC...` pass-through) at 1000 per id and severity per solution. Findings beyond the cap are replaced by one summary finding with the same id and severity that states how many were left out.
 
 ## Output
 
