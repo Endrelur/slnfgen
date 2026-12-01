@@ -1,3 +1,5 @@
+using SlnfGen.TestSupport;
+
 namespace SlnfGen.IntegrationTests.Support;
 
 /// <summary>
@@ -22,7 +24,7 @@ internal static class FixtureCatalog
 
     private static Dictionary<string, FixturePin> ReadAll()
     {
-        string pinsPath = Path.Combine(RepositoryLayout.Root, PinsFileName);
+        string pinsPath = RepositoryFiles.PathOf(PinsFileName);
         return JsonReport.Read<Dictionary<string, FixturePin>>(File.ReadAllText(pinsPath));
     }
 }

@@ -5,15 +5,10 @@ namespace SlnfGen.IntegrationTests;
 
 /// <summary>
 /// The integration checks that the CLI must pass on one big repository. Each test delegates to a check class, so this class
-/// lists the checks and nothing else. Each repository class supplies its name and, when a defect is open, a known-issue reason.
+/// lists the checks and nothing else. Each repository class supplies only its name.
 /// </summary>
 public abstract class RepositoryIntegrationTests(string repositoryName)
 {
-    /// <summary>
-    /// Gets the open defect that keeps the dependency-edge comparison with the oracle from passing, or null when it must pass.
-    /// </summary>
-    protected virtual string? KnownDependencyIssue => null;
-
     [Fact]
     public void Generate_ExitsWithZero_AndListsTheFiltersInOrder()
     {
@@ -47,13 +42,19 @@ public abstract class RepositoryIntegrationTests(string repositoryName)
     [Fact]
     public void DependencyEdges_AgreeWithTheOracle()
     {
-        CountChecks.DependencyEdgesAgreeWithOracle(repositoryName, KnownDependencyIssue);
+        CountChecks.DependencyEdgesAgreeWithOracle(repositoryName);
     }
 
     [Fact]
     public void UnresolvedReferences_AreReportedByKind_AndAgreeWithTheOracle()
     {
         ReferenceChecks.UnresolvedReferencesAgreeWithOracle(repositoryName);
+    }
+
+    [Fact]
+    public void UnresolvedReferenceSeverities_MatchTheirKinds()
+    {
+        ReferenceChecks.UnresolvedReferenceSeveritiesMatchTheirKinds(repositoryName);
     }
 
     [Fact]

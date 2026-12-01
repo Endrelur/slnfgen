@@ -8,8 +8,9 @@ rules are:
 - A ProjectReference without Include (Update or Remove) adds no edge.
 - An Include with an item transform (@() ) or a wildcard (* or ?) is skipped.
 - A property $(Name) is replaced from the built-in directory properties or from the user properties. A user property is
-  a path relative to the solution folder, and a directory keeps a trailing separator, as MSBuild defines RepoRoot.
-  A reference with any other property is skipped.
+  text. A user property that is a path (".", "..", a leading separator or drive letter, or any separator) is an absolute
+  folder with a trailing separator, resolved against the configuration folder. Any other user property is used as written.
+  A reference with a property that has no value is skipped.
 - A condition is ignored, and the reference still adds its edge.
 - An edge is kept only when its target is a project of the solution. A target outside the solution is counted once for
   each (project, target) pair.
@@ -18,6 +19,10 @@ rules are:
 
 Usage:
     scripts/oracle_closure.py SOLUTION [--start NAME_OR_PATH] [--exclude GLOB] [--property NAME=VALUE]
+                               [--config-dir DIRECTORY]
+
+--config-dir is the folder that a relative property path is resolved against. It defaults to the solution folder, which is
+where the fixtures put their configuration in the expectations.
 
 The output is JSON. The integration tests compare the numbers with the ones recorded in fixtures.json.
 """
@@ -60,12 +65,30 @@ def solution_projects(solution_path):
     return solution_directory, projects
 
 
-def solution_relative_properties(properties, solution_directory):
-    """Resolves user properties against the solution folder. A directory keeps a trailing separator."""
+def is_path_like(value):
+    """Mirrors the rule of the tool: a path is '.' or '..', a leading separator or drive letter, or any separator."""
+    if value in (".", ".."):
+        return True
+    if value[:1] in ("/", "\\"):
+        return True
+    if len(value) >= 2 and value[0].isascii() and value[0].isalpha() and value[1] == ":":
+        return True
+    return "/" in value or "\\" in value
+
+
+def config_relative_properties(properties, config_directory):
+    """Resolves each path-like user property against the configuration folder, with a trailing separator. Other values
+    are used as written."""
     resolved = {}
     for name, value in properties.items():
-        absolute = os.path.normpath(os.path.join(solution_directory, value))
-        resolved[name] = absolute + os.sep if os.path.isdir(absolute) else absolute
+        if not is_path_like(value):
+            resolved[name] = value
+            continue
+        if value[:1] in ("/", "\\") or (len(value) >= 2 and value[1] == ":"):
+            folder = normalise(value)
+        else:
+            folder = normalise(os.path.join(config_directory, value.replace("\\", "/")))
+        resolved[name] = folder if folder.endswith("/") else folder + "/"
     return resolved
 
 
@@ -201,10 +224,10 @@ def read_project(project_file, solution_directory, properties, counts, outside_p
             outside_pairs.add((key, target.lower()))
 
 
-def run(solution_path, starts, excludes, properties):
+def run(solution_path, starts, excludes, properties, config_directory=None):
     solution_directory, projects = solution_projects(solution_path)
     keys = {lower: relative for lower, relative in projects.items()}
-    resolved_properties = solution_relative_properties(properties, solution_directory)
+    resolved_properties = config_relative_properties(properties, config_directory or solution_directory)
     counts = Counter()
     outside_pairs = set()
     edges = {}
@@ -260,8 +283,15 @@ def main(argv):
     parser.add_argument("--start", action="append", default=[], help="a project name or path, repeatable")
     parser.add_argument("--exclude", action="append", default=[], help="a glob or name, repeatable")
     parser.add_argument("--property", action="append", default=[], help="NAME=VALUE, repeatable")
+    parser.add_argument("--config-dir", default=None, help="folder that relative property paths resolve against")
     arguments = parser.parse_args(argv)
-    result = run(arguments.solution, arguments.start, arguments.exclude, parse_properties(arguments.property))
+    result = run(
+        arguments.solution,
+        arguments.start,
+        arguments.exclude,
+        parse_properties(arguments.property),
+        arguments.config_dir,
+    )
     json.dump(result, sys.stdout, indent=2, sort_keys=True)
     sys.stdout.write("\n")
     return 0

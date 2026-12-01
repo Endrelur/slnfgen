@@ -39,6 +39,9 @@ The expected numbers in `fixtures.json` come from two sources: the tool's own ou
 the independent oracle (`oracle`). To print the oracle numbers for a solution:
 
 - `python3 scripts/oracle_closure.py .fixtures/sdk/sdk.slnx --start dotnet --exclude '**/*Test*/**' --exclude '**/test/**'`
+- `python3 scripts/oracle_closure.py .fixtures/aspnetcore/AspNetCore.slnx --start Microsoft.AspNetCore --exclude '**/*Test*/**' --exclude '**/test/**' --property RepoRoot=.`
+  The oracle resolves a path-like property against `--config-dir`, which defaults to the solution folder. The fixtures state their
+  properties relative to the solution folder, so the default is the right base for them.
 
 When a pin changes, fetch the new commit, rerun the oracle, update both sets of numbers in `fixtures.json`, and run the tests.
 A new pinned commit is a deliberate change, reviewed like any other.

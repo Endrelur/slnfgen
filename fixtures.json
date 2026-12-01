@@ -99,15 +99,15 @@
         "filters": {
           "everything": 608,
           "no-tests": 325,
-          "one-with-deps": 1,
+          "one-with-deps": 41,
           "one-without-deps": 1
         },
         "findings": {
-          "GEN001": 6960,
+          "GEN001": 19,
           "GEN002": 129,
           "GEN003": 0,
           "SEL001": 0,
-          "SEL002": 0,
+          "SEL002": 11,
           "SEL003": 0
         }
       },

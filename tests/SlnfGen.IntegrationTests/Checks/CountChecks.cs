@@ -1,6 +1,5 @@
 using Shouldly;
 using SlnfGen.IntegrationTests.Support;
-using Xunit;
 
 namespace SlnfGen.IntegrationTests.Checks;
 
@@ -70,17 +69,11 @@ internal static class CountChecks
 
     /// <summary>
     /// Checks the dependency closure, the references outside the solution and the references of excluded projects against the
-    /// oracle. A known issue turns this check into a skip that names the issue.
+    /// oracle.
     /// </summary>
     /// <param name="repositoryName">The fixture to run against.</param>
-    /// <param name="knownIssue">The open defect that keeps this comparison from passing, or null when it must pass.</param>
-    public static void DependencyEdgesAgreeWithOracle(string repositoryName, string? knownIssue)
+    public static void DependencyEdgesAgreeWithOracle(string repositoryName)
     {
-        if (knownIssue is not null)
-        {
-            Assert.Skip(knownIssue);
-        }
-
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
         OracleNumbers oracle = scenario.Pin.Expectations.Oracle;

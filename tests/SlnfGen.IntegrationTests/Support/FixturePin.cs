@@ -7,7 +7,8 @@ namespace SlnfGen.IntegrationTests.Support;
 /// <param name="Commit">The full commit SHA that the fixture is pinned to.</param>
 /// <param name="Solution">The solution file, relative to the fixture root.</param>
 /// <param name="CentralProject">The project whose dependency closure the closure filters start from.</param>
-/// <param name="Properties">The property values the configuration sets, such as RepoRoot.</param>
+/// <param name="Properties">The property values the configuration sets, such as RepoRoot. Each is a path relative to the
+/// solution folder, as the oracle reads it. The scenario writes it relative to the configuration file.</param>
 /// <param name="Expectations">The numbers the run must produce, observed on the pinned commit and computed by the oracle.</param>
 internal sealed record FixturePin(
     string Url,

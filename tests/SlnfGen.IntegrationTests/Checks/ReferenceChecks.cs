@@ -31,6 +31,23 @@ internal static class ReferenceChecks
     }
 
     /// <summary>
+    /// Checks the severity of every GEN002 finding against its kind: each import is information, and every other kind is a
+    /// warning. No GEN002 finding is an error.
+    /// </summary>
+    /// <param name="repositoryName">The fixture to run against.</param>
+    public static void UnresolvedReferenceSeveritiesMatchTheirKinds(string repositoryName)
+    {
+        using var scenario = RepositoryScenario.Open(repositoryName);
+        GenerateReport report = scenario.ReadGenerateReport();
+        IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
+        IReadOnlyList<FindingEntry> findings = report.FindingsWithId("GEN002");
+
+        findings.Count(finding => string.Equals(finding.Severity, "info", StringComparison.Ordinal)).ShouldBe(kinds[ReferenceCategory.Import]);
+        findings.Count(finding => string.Equals(finding.Severity, "warning", StringComparison.Ordinal)).ShouldBe(findings.Count - kinds[ReferenceCategory.Import]);
+        findings.Count(finding => string.Equals(finding.Severity, "error", StringComparison.Ordinal)).ShouldBe(0);
+    }
+
+    /// <summary>
     /// Checks that unparseable projects and reference cycles are reported as the oracle counts them.
     /// </summary>
     /// <param name="repositoryName">The fixture to run against.</param>

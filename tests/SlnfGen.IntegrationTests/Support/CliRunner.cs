@@ -1,3 +1,5 @@
+using SlnfGen.TestSupport;
+
 namespace SlnfGen.IntegrationTests.Support;
 
 /// <summary>
@@ -24,7 +26,7 @@ internal static class CliRunner
             }
 
             string buildFolder = Path.Combine(
-                RepositoryLayout.Root,
+                RepositoryFiles.Root,
                 "src",
                 CliProjectFolder,
                 "bin",

@@ -93,8 +93,10 @@ internal sealed class RepositoryScenario(string name, FixturePin pin, string sol
     private void WriteStandardConfig()
     {
         string solutionFromConfig = Path.GetRelativePath(workspace.FullPath, solutionPath).Replace('\\', '/');
-        IReadOnlyDictionary<string, string>? properties = pin.Properties.Count == 0 ? null : pin.Properties;
+        IReadOnlyDictionary<string, string>? properties =
+            pin.Properties.Count == 0 ? null : ConfigPropertyPaths.Of(pin, solutionPath, workspace.FullPath);
         ConfigFile config = new(solutionFromConfig, properties, StandardFilters.For(pin));
         config.WriteTo(ConfigPath);
     }
+
 }

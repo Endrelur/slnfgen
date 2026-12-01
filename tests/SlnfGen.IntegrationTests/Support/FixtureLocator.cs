@@ -1,3 +1,4 @@
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.IntegrationTests.Support;
@@ -22,7 +23,7 @@ internal static class FixtureLocator
         {
             string? configured = Environment.GetEnvironmentVariable(FixturesFolderVariable);
             return string.IsNullOrWhiteSpace(configured)
-                ? Path.Combine(RepositoryLayout.Root, ".fixtures")
+                ? RepositoryFiles.PathOf(".fixtures")
                 : Path.GetFullPath(configured);
         }
     }
