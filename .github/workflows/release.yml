@@ -15,6 +15,9 @@ on:
       - 'scripts/smoke-test.sh'
       - 'scripts/check-release-version.sh'
       - 'scripts/extract-changelog.sh'
+      - 'scripts/check-installers.sh'
+      - 'scripts/install.sh'
+      - 'scripts/install.ps1'
       - 'Directory.Build.props'
       - 'src/SlnfGen.Cli/SlnfGen.Cli.csproj'
 
@@ -77,6 +80,9 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Check that the install scripts are in the repository
+        run: bash scripts/check-installers.sh
 
   gate:
     name: Gate (build, tests, format, CPM, dotnet/sdk integration)
@@ -349,6 +355,7 @@ jobs:
           [ "$archive_count" -eq 3 ] || { echo "expected 3 archives, found $archive_count" >&2; exit 1; }
           [ -f dist/SHA256SUMS ] || { echo "SHA256SUMS is missing" >&2; exit 1; }
           (cd dist && sha256sum --check --strict SHA256SUMS)
+          bash scripts/check-installers.sh
 
       - name: Refuse to replace an existing release
         run: |
@@ -369,12 +376,7 @@ jobs:
       - name: Create the release
         run: |
           set -euo pipefail
-          assets=(dist/*)
-          for installer in scripts/install.sh scripts/install.ps1; do
-            if [ -f "$installer" ]; then
-              assets+=("$installer")
-            fi
-          done
+          assets=(dist/* scripts/install.sh scripts/install.ps1)
           args=(--verify-tag --title "slnfgen $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md")
           if [ "$PRERELEASE" = "true" ]; then
             args+=(--prerelease)
