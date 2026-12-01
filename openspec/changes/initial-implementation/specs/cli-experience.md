@@ -1,9 +1,10 @@
 # Spec: CLI experience
 
 - Built with Spectre.Console.Cli. Command and option help come from the command definitions, with examples validated at startup.
-- While running on an interactive terminal: a status spinner while loading the solution, a progress bar while parsing projects (advances per project, works with `--parallel`), and a per-filter checklist while writing. Final summary is a table.
+- While running on an interactive terminal: one live progress display with a spinner and a progress bar per phase (reading projects advances per project and works with `--parallel`; writing filters advances per filter). Final summary is a table.
 - Animations are off when stdout is redirected, when `CI` is set, when `NO_COLOR` is set, with `--no-animation`, and with `--format json`. Output is then plain lines with the same information.
-- Verbosity: `-v` shows per-project detail. `-q` shows errors only.
+- Verbosity: `-v` also shows the elapsed time, information findings and the full diff. `-q` shows warnings and errors only.
+- Text shown to the user never contains terminal control characters: C0 control characters (including ESC) from file names, project names and messages are removed or replaced before printing.
 - Every command accepts `--format text|json`.
 - Errors are shown as one clear message, the cause, and a fix hint. No stack traces unless `-v` is set and an unexpected error happened.
 

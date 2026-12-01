@@ -52,5 +52,12 @@ Default file name: `slnfgen.json`, discovered in the current directory when no p
 ## Matching rules
 
 - A `project` value with no `/` and no `*` is an exact project name match (file name without extension), case-insensitive.
-- A value containing `/` or `*` is a glob matched against the project path relative to the solution directory, using forward slashes. `**` spans directories.
-- A pattern that matches no project is a warning in `generate` and an error-level finding in `doctor`.
+- A value containing `/` or `*` is a glob matched against the project path relative to the solution directory, using forward slashes, with and without the project file extension. `**` spans directories.
+- A pattern that matches no project is a warning (SEL001) in `generate` and an error-level finding in `doctor`.
+
+## Validation of the config file
+
+- A filter `name` is a plain name: it must not contain `/`, `\`, `..` as a segment, a rooted path or control characters. (It becomes the default file name, so a path in it would write outside the output directory.)
+- After resolving, no two filters of one config may write the same output file (compared ignoring case); this is a config error that names both filters.
+- A `null` filter, include entry, exclude entry or property value is a config error (exit 2), never an unexpected internal error.
+- The config file, the solution file, project files and existing `.slnf` files must be regular files. A path that resolves to a device, a pipe or a directory is an error (config error for the config file, input error otherwise), and each of these inputs has a size limit (config and `.slnf`: 10 MB; solution and project files: 100 MB), so a hostile or broken path cannot hang or exhaust memory.

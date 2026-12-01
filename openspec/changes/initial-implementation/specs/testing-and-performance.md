@@ -23,7 +23,7 @@ Assertions (from the failure-mode research):
 5. Globs and item transforms in `Include` are reported as unresolved.
 6. References to projects outside the solution are counted and reported.
 7. Mixed `\` and `/` separators and the `AppWithProjRefCaseDiff` style case difference resolve to the same project. Output uses escaped backslashes.
-8. Cycles terminate, duplicate names are keyed on full path, solution folders are not projects, files that fail to parse (sdk has 9) are skipped with a warning.
+8. Cycles terminate, duplicate names are keyed on full path, solution folders are not projects, files that fail to parse are skipped with a warning. (The sdk tree has 9 files that fail XML parsing, but none is a project of `sdk.slnx`, so no real fixture exercises cycles or parse failures: those two are covered by generated samples in the Cli end-to-end tests.)
 9. Generated filters for a sample include with and without `withDependencies` are valid JSON, every listed project exists in the solution, and `dotnet sln <file>.slnf list` accepts them (when an SDK is available).
 10. Running with and without `--parallel` yields byte-identical files.
 

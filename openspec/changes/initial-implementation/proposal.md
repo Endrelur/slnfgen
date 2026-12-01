@@ -14,7 +14,7 @@ Commands:
 
 - `generate`: read a config, read the solution, build the project reference graph, apply include and exclude rules, write `.slnf` files.
 - `doctor`: check the environment, config, solution and graph, and report problems with fix hints.
-- `init`: write a starter config file.
+- `init`: write a starter config file (`-s/--solution` picks the solution, `-o/--output` the folder; with neither, the single solution file in the current folder is used).
 - `schema`: print the JSON Schema of the config format.
 
 Modes on `generate`: `--dry-run` (write nothing), `--diff` (show what changes against existing `.slnf` files), `--check` (non-zero exit when any filter drifted), `--parallel [N]` (optional multithreading, default single thread), `--format text|json`.

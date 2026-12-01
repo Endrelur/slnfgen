@@ -1,6 +1,6 @@
 # Spec: doctor
 
-`slnfgen doctor [config]` runs read-only checks and prints each as OK, warning, or error with a one-line fix hint. It never writes files. Exit code 3 when any error is found, otherwise 0 (warnings do not fail).
+`slnfgen doctor [config]` runs read-only checks and prints each as OK, warning, or error with a one-line fix hint. It never writes files. Exit code 3 when any error is found, otherwise 0 (warnings do not fail). A missing or invalid config is reported as a finding (DOC010), so `doctor` exits 3 for it, where `generate` exits 2.
 
 ## Checks
 

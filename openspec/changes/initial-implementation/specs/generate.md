@@ -23,6 +23,14 @@ For each filter, in this order:
 - GIVEN a reference whose path uses an unresolvable property (for example `$(Foo)`) THEN it is reported as an unresolved reference with file and line, and generation continues.
 - GIVEN a project file that fails to parse THEN it is reported, its references are treated as unknown, and generation continues. The exit code is non-zero.
 
+## Findings
+
+- An existing `.slnf` that cannot be read is treated as missing, reported as a warning (GEN004), and overwritten by a normal run.
+- An unresolved reference is reported with the project file, the include text and the line number in the project file.
+- A reference with a `Condition` is kept as an edge, and reported with a hint that says it was kept and that the condition was not evaluated.
+- A reference cycle is reported once per solution cycle, naming the filter where it was found.
+- To keep output bounded, at most 25 findings with the same id are reported per filter; further ones are replaced by one summary finding that states how many were left out (for example `SEL002`).
+
 ## Output
 
 - The `.slnf` is JSON: `{ "solution": { "path": ..., "projects": [...] } }`.
@@ -45,7 +53,7 @@ For each filter, in this order:
 - 1: `--check` found drift.
 - 2: config error (missing, invalid, schema violation).
 - 3: `doctor` found errors.
-- 4: input error (solution unreadable, project parse failure, no match for required item).
+- 4: input error (solution unreadable, project parse failure).
 - 5: output error (cannot write).
 - 70: unexpected internal error.
 - 130: cancelled by the user (Ctrl+C), following the shell convention.
