@@ -4,7 +4,7 @@ Rules and facts for AI coding agents working in this repository. This file is th
 
 ## What the project is
 
-slnfgen is a .NET 10 command-line tool. It writes Visual Studio solution filters (`.slnf`) from a JSON config (`slnfgen.json`). It reads `.sln` and `.slnx` files and never writes them. Commands: `generate`, `doctor`, `init`, `schema`.
+slnfgen is a .NET 10 command-line tool. It writes Visual Studio solution filters (`.slnf`) from a JSON config (`slnfgen.json`). It reads `.sln` and `.slnx` files and never writes them. Commands: `generate`, `doctor`, `init`, `schema`, `update`.
 
 Status: the first implementation. Not published to NuGet. Releases go to GitHub Releases through `.github/workflows/release.yml`; see `docs/releasing.md`.
 
@@ -79,7 +79,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **CA1506 (class coupling)** is set to 40 in `CodeMetricsConfig.txt` (owner approved). The rule counts framework types, so a class that needs many collaborators is split along a real responsibility, not only to stay under the limit. `CliJsonContext` has a scoped `SuppressMessage` with a `Justification` because source generation emits many types.
 - **IDE0290 and internal constructors.** IDE0290 reports simple internal constructors that only assign fields, but it skips some shapes. An architecture test fails on any explicit instance constructor in Application, Infrastructure and Cli, so write a primary constructor by hand.
 - **Root `-v` is version**, on commands `-v` is verbose. Do not reuse `-v` for a new meaning.
-- **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
+- **`schema` takes no options.** Only `generate`, `doctor`, `init` and `update` share `--format`, `--no-animation`, `-v` and `-q`.
 - **Relative paths.** Config paths are relative to the config file, and so is a `properties` value that is a path (`.`, `..`, or containing a separator). Other `properties` values are text, substituted as written. `Application/Solutions/PropertyValueResolver` does the conversion for generate and doctor.
 - **generate with an unreadable project** still writes the filters and returns exit 4. Do not assume a non-zero exit means nothing was written.
 - **The starter config** from `init` has one `default` filter with no include and no exclude rules, so `doctor` passes on a solution with no test projects. A pattern that matches nothing is an error from `doctor` (SEL001, exit 3).

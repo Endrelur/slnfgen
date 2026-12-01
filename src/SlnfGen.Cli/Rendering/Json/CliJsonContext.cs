@@ -10,6 +10,7 @@ namespace SlnfGen.Cli.Rendering.Json;
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(GenerateJsonDocument))]
 [JsonSerializable(typeof(DoctorJsonDocument))]
+[JsonSerializable(typeof(UpdateJsonDocument))]
 [JsonSerializable(typeof(InitJsonDocument))]
 [JsonSerializable(typeof(ErrorDocument))]
 [SuppressMessage(

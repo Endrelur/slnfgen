@@ -14,6 +14,7 @@ internal sealed class UseCaseSubstitutes
         Doctor = new DoctorSubstitute();
         Init = new InitSubstitute();
         Schema = new SchemaSubstitute();
+        Update = new UpdateSubstitute();
     }
 
     /// <summary>
@@ -36,6 +37,14 @@ internal sealed class UseCaseSubstitutes
     /// Gets the init use case substitute.
     /// </summary>
     public InitSubstitute Init
+    {
+        get;
+    }
+
+    /// <summary>
+    /// Gets the update use case substitute.
+    /// </summary>
+    public UpdateSubstitute Update
     {
         get;
     }

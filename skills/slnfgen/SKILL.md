@@ -79,6 +79,7 @@ Use `-q` to see only warnings, errors and the decisive line. Use `-v` to see tim
 | 0 | Success. Warnings can still be printed. | Read the warnings. Fix them when they matter. |
 | 1 | `generate --check` found drift. | Run `slnfgen generate` and commit the changed `.slnf` files. |
 | 2 | Config error, or a bad option. | Read the message. It names the filter or option. Fix the config or the command. |
+| 1 | `update --check` found a different release. | Run `slnfgen update` to install it. |
 | 3 | `doctor` found an error. | Fix each `ERROR` line, then run `doctor` again. |
 | 4 | An input could not be read. `generate` also returns 4 when a finding is an error. | Check the `solution` path and the project files. The filters may be incomplete. |
 | 5 | A `.slnf` or its folder could not be written. | Fix the permissions, or change `output.directory`. |

@@ -3,9 +3,12 @@ using SlnfGen.Cli.Composition;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
+using SlnfGen.Contracts.Update;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
+using SlnfGen.Domain.Versions;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.Composition;
@@ -103,5 +106,41 @@ public sealed class ExitCodesTests
     {
         ExitCodes.ForError(ErrorCode.Cancelled).ShouldBe(ExitCodes.Cancelled);
         ExitCodes.Cancelled.ShouldBe(130);
+    }
+
+    [Theory]
+    [InlineData(UpdateOutcome.UpdateAvailable, true, 1)]
+    [InlineData(UpdateOutcome.DowngradeAvailable, true, 1)]
+    [InlineData(UpdateOutcome.UpToDate, true, 0)]
+    [InlineData(UpdateOutcome.UpdateAvailable, false, 0)]
+    [InlineData(UpdateOutcome.Updated, false, 0)]
+    [InlineData(UpdateOutcome.Downgraded, false, 0)]
+    public void ForUpdateReport_OnlyACheckThatFindsARelease_ExitsWithUpdateAvailable(
+        UpdateOutcome outcome,
+        bool checkOnly,
+        int expectedExitCode)
+    {
+        var report = new UpdateReport(
+            Current: ResultAssertions.ValueOf(SemanticVersion.Parse("0.1.0")),
+            Target: ResultAssertions.ValueOf(SemanticVersion.Parse("0.2.0")),
+            Outcome: outcome,
+            ReplacedPath: null);
+
+        ExitCodes.ForUpdateReport(report, checkOnly).ShouldBe(expectedExitCode);
+    }
+
+    [Theory]
+    [InlineData(ErrorCode.UpdateFeedUnreachable)]
+    [InlineData(ErrorCode.UpdateAssetMissing)]
+    [InlineData(ErrorCode.UpdateChecksumMismatch)]
+    [InlineData(ErrorCode.UpdateNotSelfContained)]
+    [InlineData(ErrorCode.UpdateNotWritable)]
+    [InlineData(ErrorCode.UpdateReplaceFailed)]
+    [InlineData(ErrorCode.UpdateUnsupportedPlatform)]
+    [InlineData(ErrorCode.UpdateArchiveInvalid)]
+    [InlineData(ErrorCode.UpdateFeedInvalid)]
+    public void ForError_EveryUpdateFailure_ExitsWithUpdateFailed(ErrorCode code)
+    {
+        ExitCodes.ForError(code).ShouldBe(ExitCodes.UpdateFailed);
     }
 }

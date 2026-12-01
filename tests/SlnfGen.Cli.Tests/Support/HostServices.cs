@@ -22,6 +22,7 @@ internal static class HostServices
         services.AddSingleton(substitutes.Doctor.Instance);
         services.AddSingleton(substitutes.Init.Instance);
         services.AddSingleton(substitutes.Schema.Instance);
+        services.AddSingleton(substitutes.Update.Instance);
     }
 
     /// <summary>

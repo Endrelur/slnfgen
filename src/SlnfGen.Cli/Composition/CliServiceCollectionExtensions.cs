@@ -6,6 +6,7 @@ using SlnfGen.Cli.Rendering.Doctor;
 using SlnfGen.Cli.Rendering.Failure;
 using SlnfGen.Cli.Rendering.Generate;
 using SlnfGen.Cli.Rendering.Init;
+using SlnfGen.Cli.Rendering.Update;
 using SlnfGen.Cli.Timing;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Generate;
@@ -64,6 +65,8 @@ internal static class CliServiceCollectionExtensions
         services.AddSingleton<IDoctorReportRenderer, JsonDoctorReportRenderer>();
         services.AddSingleton<IInitReportRenderer, TextInitReportRenderer>();
         services.AddSingleton<IInitReportRenderer, JsonInitReportRenderer>();
+        services.AddSingleton<IUpdateReportRenderer, TextUpdateReportRenderer>();
+        services.AddSingleton<IUpdateReportRenderer, JsonUpdateReportRenderer>();
         services.AddSingleton<IFailureRenderer, TextFailureRenderer>();
         services.AddSingleton<IFailureRenderer, JsonFailureRenderer>();
     }

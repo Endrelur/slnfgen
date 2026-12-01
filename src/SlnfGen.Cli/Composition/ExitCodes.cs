@@ -1,5 +1,6 @@
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Generate;
+using SlnfGen.Contracts.Update;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
 
@@ -46,6 +47,11 @@ internal static class ExitCodes
     /// not be replaced. The installed executable is unchanged.
     /// </summary>
     public const int UpdateFailed = 6;
+
+    /// <summary>
+    /// A check of the update found a different release than the running one. This is the same code as drift.
+    /// </summary>
+    public const int UpdateAvailable = Drift;
 
     /// <summary>
     /// The user cancelled the run. This is the code the framework uses for cancellation.
@@ -141,6 +147,19 @@ internal static class ExitCodes
         }
 
         return Success;
+    }
+
+    /// <summary>
+    /// Maps the report of an update run to its exit code. A check that finds a different release than the running one
+    /// exits with <see cref="UpdateAvailable"/>, so that scripts can react. Every other run that reaches a report succeeds.
+    /// </summary>
+    /// <param name="report">The report of the run.</param>
+    /// <param name="checkOnly">True when the run was a check, which only reports and changes nothing.</param>
+    /// <returns>The exit code.</returns>
+    public static int ForUpdateReport(UpdateReport report, bool checkOnly)
+    {
+        bool differs = report.Outcome is UpdateOutcome.UpdateAvailable or UpdateOutcome.DowngradeAvailable;
+        return checkOnly && differs ? UpdateAvailable : Success;
     }
 
     /// <summary>

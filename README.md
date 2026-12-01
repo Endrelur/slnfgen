@@ -132,6 +132,7 @@ Exclude always wins over include. Projects are matched by name, or by a path and
 | `slnfgen doctor` | Checks the config, the solution, the graph and the filters. Writes nothing. |
 | `slnfgen init` | Creates a starter config for a solution. |
 | `slnfgen schema` | Prints the JSON Schema of the config. |
+| `slnfgen update` | Installs the latest stable release in place, or `--version <v>`. `--check` only reports. Reads the release files over HTTPS and checks the SHA-256 digest first. |
 
 Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, except `schema`. The options and examples are in [docs/commands.md](docs/commands.md). How fast it is, and how that is measured, is in [docs/performance.md](docs/performance.md).
 
@@ -140,7 +141,7 @@ Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, exc
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | `generate --check` found a filter that differs from disk. |
+| 1 | `generate --check` found a filter that differs from disk. `update --check` found a different release. |
 | 2 | Config error or a bad option. |
 | 3 | `doctor` found an error. |
 | 4 | An input could not be read. |

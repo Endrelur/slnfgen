@@ -3,6 +3,7 @@ using SlnfGen.Cli.Commands.Doctor;
 using SlnfGen.Cli.Commands.Generate;
 using SlnfGen.Cli.Commands.Init;
 using SlnfGen.Cli.Commands.Schema;
+using SlnfGen.Cli.Commands.Update;
 using Spectre.Console.Cli;
 
 namespace SlnfGen.Cli.Composition;
@@ -35,7 +36,7 @@ internal static class CommandAppFactory
     internal static void ConfigureApplication(IConfigurator configurator)
     {
         configurator.SetApplicationName(ApplicationName);
-        configurator.SetApplicationVersion(ReadVersionText());
+        configurator.SetApplicationVersion(ApplicationVersion.Text);
         configurator.ValidateExamples();
         configurator.UseStrictParsing();
         configurator.SetExceptionHandler((exception, resolver) =>
@@ -53,16 +54,14 @@ internal static class CommandAppFactory
         configurator.AddCommand<DoctorCommand>("doctor")
             .WithExample("doctor")
             .WithExample("doctor", "--format", "json");
+        configurator.AddCommand<UpdateCommand>("update")
+            .WithExample("update")
+            .WithExample("update", "--check")
+            .WithExample("update", "--version", "0.1.0");
         configurator.AddCommand<InitCommand>("init")
             .WithExample("init")
             .WithExample("init", "my-config.json", "--solution", "App.slnx");
         configurator.AddCommand<SchemaCommand>("schema")
             .WithExample("schema");
-    }
-
-    private static string ReadVersionText()
-    {
-        Version? assemblyVersion = typeof(CommandAppFactory).Assembly.GetName().Version;
-        return assemblyVersion?.ToString(3) ?? "unknown";
     }
 }

@@ -1,6 +1,6 @@
 # Commands
 
-`slnfgen` has four commands: `generate`, `doctor`, `init` and `schema`.
+`slnfgen` has five commands: `generate`, `doctor`, `init`, `schema` and `update`.
 
 ```text
 slnfgen [OPTIONS] <COMMAND>
@@ -13,7 +13,7 @@ The examples use the sample from the [README](../README.md). Paths in the output
 
 ## Common options
 
-`generate`, `doctor` and `init` share these options. Each command section below lists them again, so a reader does not need to jump.
+`generate`, `doctor`, `init` and `update` share these options. Each command section below lists them again, so a reader does not need to jump.
 
 | Option | Meaning |
 |---|---|
@@ -290,12 +290,72 @@ Error: Unknown option 'format'.
 [exit 2]
 ```
 
+## update
+
+```text
+slnfgen update [OPTIONS]
+slnfgen update --check [OPTIONS]
+slnfgen update --version <VERSION> [OPTIONS]
+```
+
+Installs the latest stable release of `slnfgen` in place, or the version that `--version` names. It reads only the release files, never the GitHub API: `SHA256SUMS` and the archive for this platform, both over HTTPS. It checks the archive's SHA-256 digest against `SHA256SUMS`, extracts the executable, and then replaces the running file. A missing entry or a digest mismatch stops the run before anything is replaced.
+
+| Option | Meaning |
+|---|---|
+| `--check` | Only report. Exits with 1 when a different release exists. Changes nothing. |
+| `--version <VERSION>` | Install this version, such as `0.2.0` or `0.3.0-rc.1`. An older version is installed only when it is named this way, and a pre-release is installed only this way. With `--check`, the check compares with this version. |
+| `-v`, `-q`, `--format`, `--no-animation` | The shared options, as for the other commands. |
+| `-h`, `--help` | Shows the help of the command. |
+
+### Example
+
+```text
+$ slnfgen update --check
+slnfgen 0.1.0 -> 0.2.0 available. Run 'slnfgen update' to install it.
+[exit 1]
+
+$ slnfgen update
+Updated slnfgen 0.1.0 -> 0.2.0 (/home/you/.local/bin/slnfgen).
+
+$ slnfgen update
+slnfgen 0.2.0 is up to date.
+```
+
+### Limits
+
+- Only the single-file release binary can update itself. A copy started with `dotnet slnfgen.dll`, or a build from a build folder, exits with 6 and says how it was started.
+- The folder of the executable must accept new files. A user folder such as `~/.local/bin` needs no `sudo`.
+- The release base is `https://github.com/Endrelur/slnfgen/releases`. `SLNFGEN_RELEASE_BASE_URL` can replace it. It must start with `https://`, except `http://127.0.0.1` and `http://localhost`, which are for tests. A bad value exits with 2 and names the variable.
+- `HTTPS_PROXY` and `HTTP_PROXY` are honoured, as for any .NET HTTP client.
+- On Windows the running file is renamed to `slnfgen.exe.old` before the new file is moved in. The next update removes the old file.
+
+### Update failures
+
+Each of these exits with 6. The installed file is unchanged.
+
+| Message starts with | Cause | What to do |
+|---|---|---|
+| `slnfgen cannot find its own executable` | The process path is not known. | Start slnfgen from its installed path. |
+| `This copy was started with 'dotnet` | The copy runs through the dotnet host. | Update it the way it was installed, or install the release binary. |
+| `This copy is named` | The file is not named `slnfgen` or `slnfgen.exe`. | Install the release binary under its name. |
+| `This copy runs from` | The copy is a build output, not the single-file release. | Install the release binary. |
+| `The folder '...' does not accept new files` | The folder is not writable for this user. | Install into a folder you own with the install script. No `sudo` is needed. |
+| `There is no slnfgen release build for` | There is no archive for this OS and architecture. | Use a supported platform: linux-x64, win-x64 or osx-arm64. |
+| `The latest release lists no archive for`, `Release ... lists no archive for`, `Release ... has no archive named`, `Release ... was not found`, `No stable release was found` | The release, or its archive for this platform, does not exist. | Check the version with `--check`, or wait for a release. |
+| `The download of ... does not match its SHA-256 digest` | The download is damaged or was changed. Nothing was replaced. | Run the command again. If it repeats, report it. Do not install that file by hand. |
+| `The release server answered with HTTP` | The server returned an error status. | Run again later. |
+| `... could not be reached: ...` | The network, the proxy, or the release host failed. | Check the network and the proxy settings. |
+| `The release server sent too many redirects`, `A redirect to an address that is not allowed was refused` | The server redirected somewhere slnfgen does not accept. | Check `SLNFGEN_RELEASE_BASE_URL` and the proxy. |
+| `The archive ...`, `The executable in the archive ...` | The archive is not valid, holds a link or an unsafe path, or is larger than the limit. | Run again. If it repeats, report it. |
+| `... from the release server is larger than` | The download is larger than the limit. | Run again. If it repeats, report it. |
+| `Executable '...' could not be accessed`, `The new executable could not be moved in` | The installed file could not be replaced. The original is kept. | Check the file is not locked by another process, then run again. |
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | `generate --check` found a filter that differs from disk or is missing. |
+| 1 | `generate --check` found a filter that differs from disk or is missing. `update --check` found a different release. |
 | 2 | Config error: the file is missing or invalid, or an option has a bad value. |
 | 3 | `doctor` found at least one error. |
 | 4 | Input error: a solution cannot be read or found, a project file cannot be read, or a `generate` run has an error finding. |
