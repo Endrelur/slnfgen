@@ -120,13 +120,16 @@ remove_fixture_folder() {
     rm -rf -- "$target"
 }
 
+# A checkout counts only when HEAD is the pinned commit and nothing in it is modified or untracked. Files that git ignores
+# are not listed by status, so build output in a fixture does not force a fetch.
 is_checked_out_at() {
     local target="$1"
     local commit="$2"
     [ -d "$target/.git" ] || return 1
     local head
     head="$(git -C "$target" rev-parse --verify --quiet HEAD || true)"
-    [ "$head" = "$commit" ]
+    [ "$head" = "$commit" ] || return 1
+    [ -z "$(git -C "$target" status --porcelain)" ]
 }
 
 # Fetches exactly one commit with depth 1. A failed fetch leaves no partial folder behind.
