@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
+
+## [0.1.0]
+
+The first release. It is distributed through GitHub Releases only. It is not on NuGet.
+
+### Added
+
+- `slnfgen generate` writes one `.slnf` solution filter per filter in the config. It reads `.sln` and `.slnx` files and never writes them.
+- `generate --dry-run` shows what would be written and writes nothing.
+- `generate --diff` shows the projects that each filter adds and removes compared with the file on disk.
+- `generate --check` exits with 1 when a committed filter differs from the solution, so CI can catch drift. It never writes a file.
+- `generate --parallel [N]` reads project files with N workers. A bare `--parallel` uses the processor count. Without the option the run is single-threaded.
+- `slnfgen doctor` checks the config, the solutions and the filters without writing a file. Each finding has an id (`DOCnnn`, `GENnnn`, `SELnnn`), and [docs/troubleshooting.md](docs/troubleshooting.md) explains each one.
+- `slnfgen init` creates a starter `slnfgen.json` that points at a solution.
+- `slnfgen schema` prints the JSON Schema of the config file.
+- Config file `slnfgen.json` with filters, `include` and `exclude` rules, `withDependencies` on each rule, a per-filter solution, a per-filter output file, and `properties` for `$(Name)` in project paths.
+- Projects are matched by name, by path, or by glob.
+- `--format json` on `generate`, `doctor` and `init` prints one JSON document and nothing else.
+- `--no-animation`, `-v` and `-q` on `generate`, `doctor` and `init`.
+- Exit codes are documented in [docs/commands.md](docs/commands.md#exit-codes).
+- Documentation in `README.md` and `docs/`: commands, configuration, architecture, performance, and troubleshooting.
+- An agent skill for using slnfgen, in `skills/slnfgen/`.
+- Engineering: the build treats warnings as errors, the analyzers run in every build, and architecture tests check the layer rules. The unit tests run on Linux and Windows in CI. The integration tests run against pinned dotnet/sdk, dotnet/roslyn and dotnet/aspnetcore checkouts.
+- A release pipeline. Each release has three self-contained single-file executables (linux-x64, win-x64, osx-arm64), a `SHA256SUMS` file, and a build provenance attestation for each archive.
+
+### Known limits
+
+- MSBuild is not evaluated. Conditions, imports (`<Import>`), wildcards in `Include`, and `Update` and `Remove` items are reported as warnings and not applied. A project reference that comes only from an import is not followed.
+- Parsing a `.sln` file is quadratic in the number of projects. At tens of thousands of projects in one solution, a run is slow.
+- A `.slnx` entry whose project type is unknown and has no `Type` attribute makes the whole solution read fail.
+- macOS binaries are not signed or notarized. A file downloaded with a browser gets a Gatekeeper warning.
+- Linux binaries target glibc. musl (Alpine) is not supported.
+- The Windows build was not run by hand. The Windows unit tests run in CI. The integration tests run on Linux only.
+- There is no package-manager distribution (winget, Homebrew, Scoop, apt) and no NuGet package.

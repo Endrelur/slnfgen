@@ -100,3 +100,16 @@ test_extract_changelog_requires_one_argument()
     extract
     assert_status 2
 }
+
+test_extract_changelog_has_notes_for_every_release_in_the_repository_changelog()
+{
+    # Every release heading in the real changelog must have notes, so that a release never has an empty body.
+    local count=0
+    local version
+    while IFS= read -r version; do
+        capture bash "$scripts_dir/extract-changelog.sh" "$version"
+        assert_status 0
+        count=$((count + 1))
+    done < <(sed -n 's/^## \[\([0-9][0-9.A-Za-z-]*\)\].*$/\1/p' "$repo_root/CHANGELOG.md")
+    [ "$count" -gt 0 ] || { echo "    no release heading in CHANGELOG.md"; exit 1; }
+}
