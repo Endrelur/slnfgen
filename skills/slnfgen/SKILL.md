@@ -48,16 +48,16 @@ Facts about the format:
 
 - `filters` is required, and it needs at least one filter.
 - `solution` is required, unless every filter has its own `solution`. It is a path to a `.sln` or `.slnx`.
-- `name` is required. Names are unique, and they are compared without case.
+- `name` is required. Names are unique, and they are compared without case. A name is also the default file name, so it is a plain name: no `/`, `\`, `:`, control or Unicode format characters, and not `.` or `..`. A name that would be a Windows device name (`CON`, `NUL`, `COM1` and so on) is refused.
 - `include` starts the filter. When it is empty or missing, every project in the solution starts it.
 - `exclude` removes projects. **Exclude always wins.**
 - `withDependencies` defaults to `false`. When `true`, the rule also applies to the projects the match references, all the way down.
 - A `project` value with no `/`, `\` or `*` is a project name, without the extension, case-insensitive. Any other value is a glob against the path relative to the solution folder. `**` matches any folders.
-- `output.directory` defaults to the config folder. `output.fileName` defaults to `<name>.slnf`. It must end in `.slnf` and must not contain a separator.
+- `output.directory` defaults to the config folder. `output.fileName` defaults to `<name>.slnf`. It must end in `.slnf`, must not contain a separator, `:` or a control or Unicode format character, and its base name must not be a Windows device name.
 - Relative paths are relative to the config file. This includes a `properties` value that is a path.
 - `properties` gives text for `$(Name)` in project references, for example `"properties": { "RepoRoot": "." }`. A value is a path when it is `.`, `..`, starts with a separator or a drive letter, or contains `/` or `\`. A path is resolved against the config file folder. Any other value is text, used as written. `$(MSBuildThisFileDirectory)` is built in.
 - Comments and trailing commas are allowed.
-- Unknown properties are errors.
+- Unknown properties are errors. So is a property name that appears twice in one object.
 - `slnfgen schema` prints the full JSON Schema.
 
 ## The workflow

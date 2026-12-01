@@ -299,7 +299,7 @@ Error: Unknown option 'format'.
 | 2 | Config error: the file is missing or invalid, or an option has a bad value. |
 | 3 | `doctor` found at least one error. |
 | 4 | Input error: a solution cannot be read or found, a project file cannot be read, or a `generate` run has an error finding. |
-| 5 | Output error: a `.slnf` file or its folder cannot be written. |
+| 5 | Output error: a `.slnf` file or its folder cannot be written, or the `.slnf` path is a folder, a device or a named pipe. |
 | 70 | Unexpected internal error. Run with `-v` for the details. |
 | 130 | The run was cancelled with Ctrl+C. |
 

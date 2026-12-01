@@ -122,7 +122,7 @@ The config file is `slnfgen.json`. It names the solution, and it lists one or mo
 }
 ```
 
-Exclude always wins over include. Projects are matched by name, or by a path and a glob. The full format is in [docs/configuration.md](docs/configuration.md).
+Exclude always wins over include. Projects are matched by name, or by a path and a glob. A filter name is also its default file name, so it is a plain name: no `/`, `\`, `:`, control characters, and not a Windows device name such as `CON`. The full format is in [docs/configuration.md](docs/configuration.md).
 
 ## Commands
 

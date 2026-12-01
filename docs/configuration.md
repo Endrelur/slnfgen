@@ -150,6 +150,7 @@ A config in a subfolder of the solution folder is the common case where this mat
 - Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
 - Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
 - A name that is not defined gives a `GEN002` warning. The reference is skipped.
+- A reference longer than 4096 characters after expansion is not followed. It gives a `GEN002` warning that says it is too long.
 
 ## A filter with its own solution
 
@@ -187,6 +188,8 @@ The file may contain `//` and `/* */` comments and trailing commas.
 Unknown property names are errors. The message gives the JSON path of the property and its name, for example
 `does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.`
 A value of the wrong type gets the same kind of message, with its path. A syntax error keeps the parser's line and column.
+A property name that appears twice in the same object is an error too. The message names the property, for example
+`the property 'name' appears more than once in the same object`.
 
 ## Null values
 
@@ -202,6 +205,8 @@ The config file, the `.slnf` files, the solution and the project files must be r
 | Solution and project files | 100 MB |
 
 A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2. A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
+
+The `.slnf` path that `generate` writes is checked too. A folder, a device or a named pipe at that path stops the run with exit code 5, in `--dry-run` and `--check` as well, because a write would replace it.
 
 ## Schema
 

@@ -38,7 +38,7 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 | DOC030 | warning | A reference cycle, such as A references B and B references A. | Two projects reference each other. | Remove one reference from the cycle. |
 | DOC030 | warning | Two projects share a file name. | Projects in different solution folders have the same name. In one solution folder the `.slnx` reader rejects the solution instead (DOC020). | Rename one, or match it by path in the config. |
 | GEN001 | warning | A project references a project that is not in the solution. | The referenced project was left out of the solution. | Add it to the solution, or accept the warning. |
-| GEN002 | warning, or info for an `Import` | A reference was skipped because slnfgen cannot evaluate it. The message gives the project, the line of the reference in the project file when it is known, and the reason. A reference longer than 4096 characters after property expansion is skipped as too long, so it is not followed. The message and the text kept for it show at most 200 characters. A reference with a `Condition` is not skipped: it is kept as an edge. Its message says "has a Condition that is not evaluated; the reference is kept", and its hint says so too, because the condition is not evaluated. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. An `Import` is information, because slnfgen does not open the imported file. | Use a literal path. For a property, add its value to `properties`. An `Import` is hidden in text output unless you pass `-v`. The JSON output always has it, with `severity` set to `info`. |
+| GEN002 | warning, or info for an `Import` | A reference was skipped because slnfgen cannot evaluate it. The message gives the project, the line of the reference in the project file when it is known, and the reason. A reference longer than 4096 characters after property expansion is skipped as too long, so it is not followed. The message shows at most 200 characters of the reference and of the project path. A reference with a `Condition` is not skipped: it is kept as an edge. Its message says "has a Condition that is not evaluated; the reference is kept", and its hint says so too, because the condition is not evaluated. | A property is not defined, a wildcard is used, a `Condition` is set, an `Update` or `Remove` item is used, or an `Import` is present. An `Import` is information, because slnfgen does not open the imported file. | Use a literal path. For a property, add its value to `properties`. An `Import` is hidden in text output unless you pass `-v`. The JSON output always has it, with `severity` set to `info`. |
 | GEN003 | error | A project file could not be read, for example because its XML is broken. | Broken project file. | Fix the project file. Its references are unknown until then. |
 | SEL003 | warning | Reported by `generate`. Projects in the filter reference each other in a cycle. The message names the filter where the cycle was found, so the same cycle reported for two filters gives two messages. | Same as DOC030. | Same as DOC030. |
 
@@ -53,11 +53,11 @@ Ids are stable. Scripts can match on them, for example in `--format json`.
 | SEL002 | warning | A selected project references a project that the filter excludes. The filter may not build. | An `exclude` removes a project that another listed project needs. | Exclude the referencing project too, or stop excluding the referenced one. |
 | DOC041 | info | The exclusions of the filter break no reference. | None. | None. |
 | DOC042 | info | The output folder can be written to. | None. | None. |
-| DOC042 | error | The output folder cannot be written to. | No permission, or a file in the way. | Choose another `output.directory`, or fix the permissions. |
+| DOC042 | error | The output folder cannot be written to. | No permission, or a regular file where the output folder or one of its parent folders should be. | Choose another `output.directory`, fix the permissions, or move the file out of the way. |
 | DOC043 | info | The `.slnf` does not exist yet, or it lists only projects of the solution. | None. | Run `generate` to create the file. |
 | DOC043 | warning | The `.slnf` lists a project that is no longer in the solution. | The project was removed from the solution. | Run `generate` to rewrite the file. |
 | DOC043 | warning | The `.slnf` file cannot be read. | Not valid JSON, or not the shape of a solution filter. | Running `generate` replaces the file. Keep a copy first if it matters. |
-| GEN004 | warning | Reported by `generate`. The `.slnf` cannot be read and is treated as missing. | Same as DOC043. | Same as DOC043. |
+| GEN004 | warning | Reported by `generate`. The `.slnf` exists but cannot be read, so it is treated as missing. The message names the file, for example `Filter file '...' does not match the expected format. It is treated as missing.` | Same as DOC043. | Writing the filter replaces the file. Keep a copy first if it matters. |
 
 Note the ids you will see in practice. `doctor` reports a broken exclusion as `SEL002`, not as `DOC041`. `DOC041` is only the "no problem" line.
 
@@ -77,6 +77,9 @@ Each error message names the problem. The exit code tells a script which kind of
 | `The filter at $.filters[0] is null.` | 2 | Remove the `null` or give the filter a name. |
 | `Filter 'x' has a null entry at $.filters[0].include[0].` | 2 | Remove the `null` entry, or give it a `project`. |
 | `The property 'RepoRoot' at $.properties.RepoRoot is null.` | 2 | Give the property a text value, or remove it. |
+| `... the property 'name' appears more than once in the same object.` | 2 | Remove the repeated property. The file is refused, so no value is guessed. |
+| `Filter 'x' has output.fileName 'CON.slnf' at ..., whose base name is a Windows device name` | 2 | Choose another `output.fileName`. The base name is the part before the first dot. |
+| `Filter file '...' is a folder, not a regular file. slnfgen never reads or replaces it.` | 5 | Choose another output path, or move the folder, device or named pipe out of the way. |
 | `Config file '...' is not a regular file: it is a folder.` (or a device, or a named pipe) | 2 | Pass the path of the configuration file, not of a folder or a special file. |
 | `Config file '...' is 10485761 bytes, which is larger than the limit of 10 MB ...` | 2 | The configuration file and each `.slnf` are limited to 10 MB. Check that the path is the right file. |
 | `Solution file '...' is not a regular file: it is a device.` | 4 | Point `solution` at the `.sln` or `.slnx` file. |
@@ -102,7 +105,7 @@ Each error message names the problem. The exit code tells a script which kind of
 | 2 | Config error or a bad option. |
 | 3 | `doctor` found an error. |
 | 4 | An input could not be read, or `generate` found an error. |
-| 5 | A file could not be written. |
+| 5 | A file could not be written, or the `.slnf` path is a folder, a device or a named pipe. |
 | 70 | Unexpected internal error. |
 | 130 | Cancelled with Ctrl+C. |
 
