@@ -21,7 +21,14 @@ internal static class SlnfFileWriter
     public static Result<WriteOutcome> Write(string fullPath, SolutionFilter filter)
     {
         byte[] content = SlnfDocumentFormat.Serialise(filter);
-        if (ExistingFileContent.Matches(fullPath, content))
+        Result<bool> matches = ExistingFileContent.Matches(fullPath, content);
+        if (!matches.TryGetValue(out bool alreadyWritten))
+        {
+            matches.TryGetError(out Error targetError);
+            return Result.Failure<WriteOutcome>(targetError);
+        }
+
+        if (alreadyWritten)
         {
             return Result.Success(WriteOutcome.Unchanged);
         }

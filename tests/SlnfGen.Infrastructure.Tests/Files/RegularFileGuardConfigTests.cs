@@ -89,7 +89,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
     }
 
     [Fact]
-    public void Read_FilterFileSymlinkToDevice_FailsWithFilterUnreadable()
+    public void Read_FilterFileSymlinkToDevice_FailsWithOutputWriteFailed()
     {
         if (!FileGuardRuns.RequireLinux())
         {
@@ -101,11 +101,11 @@ public sealed class RegularFileGuardConfigTests : IDisposable
 
         Error error = ResultAssertions.ErrorOf(FileGuardRuns.Completing(() => new SlnfFileStore().Read(slnfPath)));
 
-        error.Code.ShouldBe(ErrorCode.FilterUnreadable);
+        error.Code.ShouldBe(ErrorCode.OutputWriteFailed);
     }
 
     [Fact]
-    public void Read_FilterFileNamedPipe_FailsWithFilterUnreadable()
+    public void Read_FilterFileNamedPipe_FailsWithOutputWriteFailed()
     {
         if (!FileGuardRuns.RequireLinux())
         {
@@ -117,7 +117,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
 
         Error error = ResultAssertions.ErrorOf(FileGuardRuns.Completing(() => new SlnfFileStore().Read(slnfPath)));
 
-        error.Code.ShouldBe(ErrorCode.FilterUnreadable);
+        error.Code.ShouldBe(ErrorCode.OutputWriteFailed);
     }
 
     [Fact]

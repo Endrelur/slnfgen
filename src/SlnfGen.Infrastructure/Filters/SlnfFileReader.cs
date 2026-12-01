@@ -18,9 +18,17 @@ internal static class SlnfFileReader
     /// Reads and parses the filter file at a full path.
     /// </summary>
     /// <param name="fullPath">The full path of the filter file.</param>
-    /// <returns>The filter, or a not-found or unreadable failure.</returns>
+    /// <returns>The filter, or a not-found, unreadable or output failure. The output failure is for a path that is not a
+    /// regular file.</returns>
     public static Result<SolutionFilter> Read(string fullPath)
     {
+        Result targetCheck = FilterTargetGuard.RequireRegularOrMissing(fullPath);
+        if (targetCheck.IsFailure)
+        {
+            targetCheck.TryGetError(out Error targetError);
+            return Result.Failure<SolutionFilter>(targetError);
+        }
+
         if (!File.Exists(fullPath))
         {
             return Result.Failure<SolutionFilter>(new Error(

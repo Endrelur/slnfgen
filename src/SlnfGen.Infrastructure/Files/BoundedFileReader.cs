@@ -86,7 +86,7 @@ internal static class BoundedFileReader
     {
         if (shape.Kind != FileKind.Regular)
         {
-            return failure.Fail<FileShape>($"is not a regular file: it is {DescriptionOf(shape.Kind)}.");
+            return failure.Fail<FileShape>($"is not a regular file: it is {FileKindDescription.Of(shape.Kind)}.");
         }
 
         if (shape.Length > limitBytes)
@@ -148,17 +148,5 @@ internal static class BoundedFileReader
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);
         return buffer.ToArray();
-    }
-
-    private static string DescriptionOf(FileKind kind)
-    {
-        return kind switch
-        {
-            FileKind.Directory => "a folder",
-            FileKind.Device => "a device",
-            FileKind.Pipe => "a named pipe",
-            FileKind.Socket => "a socket",
-            _ => "a special file",
-        };
     }
 }

@@ -6,7 +6,7 @@ namespace SlnfGen.Infrastructure.Filters;
 
 /// <summary>
 /// Tells whether a filter file on disk already holds the bytes that would be written, so that an unchanged file is not
-/// rewritten. The file is read through the file guard, so a device or a pipe at the path cannot block the check.
+/// rewritten. A device, a named pipe or a folder at the path is refused, because it is never replaced.
 /// </summary>
 internal static class ExistingFileContent
 {
@@ -17,14 +17,20 @@ internal static class ExistingFileContent
     /// </summary>
     /// <param name="fullPath">The full path of the filter file.</param>
     /// <param name="content">The bytes that would be written.</param>
-    /// <returns>True when the file holds exactly the same bytes. False when it differs or cannot be read.</returns>
-    public static bool Matches(string fullPath, byte[] content)
+    /// <returns>True when the file holds exactly the same bytes, false when it differs or is a regular file that cannot be
+    /// read (it is then replaced), or the output failure when the path is not a regular file.</returns>
+    public static Result<bool> Matches(string fullPath, byte[] content)
     {
-        BoundaryFailure failure = new(ErrorCode.OutputWriteFailed, fullPath, FileDescription);
+        Result targetCheck = FilterTargetGuard.RequireRegularOrMissing(fullPath);
+        if (targetCheck.IsFailure)
+        {
+            targetCheck.TryGetError(out Error targetError);
+            return Result.Failure<bool>(targetError);
+        }
 
-        // A file that cannot be read is treated as different. It is then rewritten, and a real problem
-        // (such as a directory at the path) is reported by the write itself.
+        // A regular file that is too large or not valid is replaced, and the reader reports why when it reads the filter.
+        BoundaryFailure failure = new(ErrorCode.OutputWriteFailed, fullPath, FileDescription);
         Result<byte[]> existing = BoundedFileReader.ReadBytes(fullPath, FileSizeLimits.ConfigAndFilterBytes, failure);
-        return existing.TryGetValue(out byte[]? existingBytes) && existingBytes.AsSpan().SequenceEqual(content);
+        return Result.Success(existing.TryGetValue(out byte[]? existingBytes) && existingBytes.AsSpan().SequenceEqual(content));
     }
 }
