@@ -101,7 +101,7 @@ Each error message names the problem. The exit code tells a script which kind of
 | `--parallel expects a whole number, for example --parallel 4` | 2 | Use a whole number, `0`, or no number. |
 | `Unknown option 'x'.` | 2 | Check the spelling. `slnfgen <command> --help` lists the options. |
 | `Unexpected internal error: ...` | 70 | Run again with `-v` and report the message and the command. |
-| `The attribute cannot be added because variable Version with value  would no longer be valid` (from `install.ps1`) | not applicable | Release 0.1.0's `install.ps1` was run through `iex` after a pipe. Use the one-liner in [install](install.md#install), or the download form in [install](install.md#download-read-then-run). The fix is in the release after 0.1.0. |
+| `The attribute cannot be added because variable Version with value  would no longer be valid` (from `install.ps1`) | not applicable | Release 0.1.0's `install.ps1` was run through `iex` after a pipe. Use the one-liner in [install](install.md#install), or the download form in [install](install.md#download-read-then-run). The fix is in release 0.1.1. |
 | `Version '...' does not match X.Y.Z or X.Y.Z-suffix` (from `install.ps1`) | 1 | Give `-Version` an exact version, such as `0.1.0` or `0.2.0-rc.1`. |
 
 ## Exit codes at a glance

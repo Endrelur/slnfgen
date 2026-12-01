@@ -2,12 +2,15 @@
 
 All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.1] - 2026-12-01
+
+A fix release for the Windows install line, and for a rare crash of the progress display.
 
 ### Fixed
 
 - `install.ps1` failed when it was run as `irm ... | iex`, with "The attribute cannot be added because variable Version with value would no longer be valid". The version check is now in the install itself, so the parameter block is valid in that form, and the install is refused with a message that names the accepted forms when the version is not exact. The Windows one-liner in the README and in [docs/install.md](docs/install.md) is now `& ([scriptblock]::Create((irm ...)))`, which also takes `-Version` and `-Dir`.
 - Run in a session, `install.ps1` removes the variables and functions it defines when it ends, so a failure leaves the session as it was. A failure is reported as an error, not as an exit that closes the terminal.
+- The progress display could keep redrawing after its work had finished, because of a defect in Spectre.Console's refresh thread. A redraw after the console was closed crashed the process with an `ObjectDisposedException`. It showed up as a rare crash of the Windows unit tests. The display now redraws on its own thread and waits for it to stop before the command goes on, also on failure and on cancellation. Output and exit codes are the same.
 
 ## [0.1.0] - 2026-12-01
 
