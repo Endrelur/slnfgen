@@ -388,6 +388,18 @@ test_install_sh_refuses_a_digest_that_is_not_64_hex_digits()
     done
 }
 
+# A name with a suffix after the extension is not an archive name, so it is not listed as one: the release has no linux archive.
+test_install_sh_refuses_an_archive_name_with_a_suffix_after_the_extension()
+{
+    build_standard_site
+    sed -i 's/slnfgen-0\.2\.0-linux-x64\.tar\.gz$/slnfgen-0.2.0-linux-x64.tar.gz.evil/' "$SCRATCH/site/latest/download/SHA256SUMS"
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "The latest release lists no archive for linux-x64. Nothing was installed." "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/bin/slnfgen"
+}
+
 test_install_sh_refuses_an_archive_with_two_slnfgen_members()
 {
     build_standard_site
