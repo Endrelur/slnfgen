@@ -279,6 +279,37 @@ check_downgrade_and_tampering() {
     expect_output "Updated slnfgen 0.1.0 -> 0.2.0 ("
 }
 
+# Publishes 0.3.0, which is not the latest release, with a program that prints 'not a program' instead of its version. On
+# Windows the file is text under the name slnfgen.exe, which Windows cannot start. Both must be refused before the install.
+build_broken_release() {
+    step "A release whose program does not run (0.3.0, not the latest)"
+    local publish="$work/publish/0.3.0/$rid"
+    mkdir -p -- "$publish"
+    printf '#!/bin/sh\necho "not a program"\n' > "$publish/$executable_name"
+    chmod 0755 -- "$publish/$executable_name"
+    run_expect 0 "$repo_root/scripts/package-release.sh" 0.3.0 "$rid" "$publish" "$work/site/download/v0.3.0"
+    run_expect 0 "$repo_root/scripts/write-checksums.sh" "$work/site/download/v0.3.0"
+}
+
+check_broken_program_is_refused() {
+    step "An update to a program that does not run exits 6 and leaves the installed file byte-identical"
+    local before after
+    before="$(digest_of "$slnfgen")"
+    run_expect 6 "$slnfgen" update --version 0.3.0
+    expect_output "The downloaded program does not run on this machine:"
+    if [ "$is_windows" = yes ]; then
+        expect_output "could not be started"
+    else
+        expect_output "it printed 'not a program' instead of 0.3.0."
+    fi
+    after="$(digest_of "$slnfgen")"
+    [ "$before" = "$after" ] || fail "the installed file changed after a program that does not run"
+    echo "installed file sha256 before and after the refused update: $after"
+    run_expect 0 "$slnfgen" --version
+    expect_exact_output 0.2.0
+    [ "$(ls -A -- "$install_dir")" = "$executable_name" ] || fail "the install folder holds files other than $executable_name: $(ls -A -- "$install_dir")"
+}
+
 check_failures_with_messages() {
     step "Failures that must exit 6 or 2 with a message"
     run_expect 6 "$slnfgen" update --version 9.9.9
@@ -306,6 +337,8 @@ main() {
         check_update_while_locked
     fi
     check_downgrade_and_tampering
+    build_broken_release
+    check_broken_program_is_refused
     check_failures_with_messages
     check_dotnet_copy_cannot_update
 
