@@ -30,7 +30,7 @@ Distribution is through GitHub Releases only. Nothing is published to nuget.org 
 
 ## `slnfgen update`
 
-- `slnfgen update` installs the latest stable release in place. `--version <v>` picks an exact version (a downgrade is allowed when asked for explicitly). `--prerelease` also considers pre-releases. `--check` only reports.
+- `slnfgen update` installs the latest stable release in place. `--version <v>` picks an exact version (a downgrade is allowed when asked for explicitly, and a pre-release is installed only this way). `--check` only reports.
 - Scenario: the installed version is the latest. It prints that it is up to date and exits 0.
 - Scenario: `--check` and a newer version exists. It prints both versions and exits 1 (like `generate --check` reports drift). Without `--check` it updates.
 - Scenario: the update downloads the archive for the current platform and `SHA256SUMS` from the same release, verifies the hash, and only then replaces the executable. A mismatch or a missing entry changes nothing and exits 6.
@@ -38,7 +38,7 @@ Distribution is through GitHub Releases only. Nothing is published to nuget.org 
 - Scenario: the executable is not a self-contained install (it runs through `dotnet slnfgen.dll`, from a source build or as another kind of tool). The command makes no change, says how this copy was run, and exits 6.
 - Scenario: the folder is not writable. The message names the folder and points to the install script. Exit 6.
 - The command makes network calls only when it is run. There is no background check, no telemetry, and no calls from any other command. It honours `HTTPS_PROXY`, has a 30 second request timeout, a 1 MB limit for the release metadata and a 200 MB limit for an archive.
-- The release feed base URL follows the same rules as the install scripts.
+- The release feed base URL follows the same rules as the install scripts. The command uses only static release files and never the GitHub API: `<base>/latest/download/SHA256SUMS` gives the latest stable version (from the archive names in it), and `<base>/download/v<version>/<file>` gives a given version. `/latest` never points at a pre-release or a draft.
 - Exit code 6 means the update failed (feed unreachable, no matching asset, checksum, replace). Exit 130 on cancellation. Usage errors exit 2.
 - Output follows `cli-experience.md`: a progress display for the download, plain output when piped, `--format json` for the result, no control characters from remote text.
 - The design is result-driven. The Contracts layer declares the release feed and the binary replacer. The Application layer holds the use case and the version rules. The Infrastructure layer holds the GitHub adapter, the archive reader and the file replacer. Tests use fakes for the feed and the replacer. The Windows rename-aside path is tested through the replacer abstraction.
