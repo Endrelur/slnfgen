@@ -59,4 +59,49 @@ public enum ErrorCode
     /// The user cancelled the run before it finished.
     /// </summary>
     Cancelled,
+
+    /// <summary>
+    /// The release server could not be reached, refused the request, or sent a response that could not be used.
+    /// </summary>
+    UpdateFeedUnreachable,
+
+    /// <summary>
+    /// The release has no archive for this platform or no checksum entry for it, or the requested version does not exist.
+    /// </summary>
+    UpdateAssetMissing,
+
+    /// <summary>
+    /// The downloaded archive does not match the SHA-256 digest that the release lists for it.
+    /// </summary>
+    UpdateChecksumMismatch,
+
+    /// <summary>
+    /// The running executable is not a self-contained release binary, so it cannot replace itself.
+    /// </summary>
+    UpdateNotSelfContained,
+
+    /// <summary>
+    /// The folder of the executable does not accept new files, so the executable cannot be replaced.
+    /// </summary>
+    UpdateNotWritable,
+
+    /// <summary>
+    /// The new executable could not be moved into place, and the original executable was kept.
+    /// </summary>
+    UpdateReplaceFailed,
+
+    /// <summary>
+    /// The platform has no release build of slnfgen.
+    /// </summary>
+    UpdateUnsupportedPlatform,
+
+    /// <summary>
+    /// The downloaded archive does not hold a valid slnfgen executable, or it breaks the size or path rules.
+    /// </summary>
+    UpdateArchiveInvalid,
+
+    /// <summary>
+    /// The release metadata is malformed, or its archives disagree about the version.
+    /// </summary>
+    UpdateFeedInvalid,
 }
