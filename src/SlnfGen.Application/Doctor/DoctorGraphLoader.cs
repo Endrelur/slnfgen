@@ -13,9 +13,8 @@ internal sealed class DoctorGraphLoader(ISolutionReader solutionReader, IProject
 {
     private const int SingleWorker = 1;
 
-    private readonly SolutionModelReader modelReader = new(solutionReader);
-    private readonly SolutionGraphBuilder graphBuilder =
-        new(new ProjectReadRunner(projectReader, new SilentProgressReporter()));
+    private readonly SolutionGraphLoader graphLoader =
+        new(solutionReader, projectReader, new SilentProgressReporter());
 
     /// <summary>
     /// Reads a solution and builds its graph.
@@ -29,11 +28,10 @@ internal sealed class DoctorGraphLoader(ISolutionReader solutionReader, IProject
         IReadOnlyDictionary<string, string> properties,
         CancellationToken cancellationToken)
     {
-        Result<IReadOnlyDictionary<ProjectPath, SolutionModel>> models = modelReader.ReadAll([solutionPath]);
-        Result<SolutionModel> model = models.Map(readModels => readModels[solutionPath]);
-        Result<SolutionGraphSet> graphs = models.Bind(readModels => graphBuilder.BuildAll(
+        Result<SolutionModel> model = graphLoader.ReadModel(solutionPath);
+        Result<SolutionGraphSet> graphs = model.Bind(readModel => graphLoader.BuildGraphs(
             solutionPaths: [solutionPath],
-            models: readModels,
+            models: new Dictionary<ProjectPath, SolutionModel> { [solutionPath] = readModel },
             properties: properties,
             parallelism: SingleWorker,
             cancellationToken: cancellationToken));

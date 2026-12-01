@@ -33,7 +33,7 @@ public class GraphLoadingBenchmarks
         string configPath = BenchmarkWorkspace.WriteStandardConfig(FixtureFiles.Get(Repo));
         Result<SlnfGenConfig> loaded = new JsonConfigLoader().Load(configPath);
         loaded.TryGetValue(out SlnfGenConfig? config);
-        stage = new LoaderStage(config!, new ConfigPathResolver(config!));
+        stage = new LoaderStage(new ConfigPathResolver(config!));
     }
 
     /// <summary>

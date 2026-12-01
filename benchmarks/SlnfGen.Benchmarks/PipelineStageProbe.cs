@@ -23,7 +23,7 @@ internal static class PipelineStageProbe
         loaded.TryGetValue(out SlnfGenConfig? config);
         var paths = new ConfigPathResolver(config!);
         var clock = new PhaseClock();
-        var loader = new LoaderStage(config!, paths);
+        var loader = new LoaderStage(paths);
         var runner = new RunnerStage(config!, paths);
         for (int round = 0; round < 3; round++)
         {
