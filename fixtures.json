@@ -9,18 +9,19 @@
         "filters": {
           "everything": 206,
           "no-tests": 118,
-          "one-with-deps": 16,
+          "one-with-deps": 23,
           "one-without-deps": 1
         },
         "findings": {
-          "GEN001": 9,
-          "GEN002": 318,
+          "GEN001": 57,
+          "GEN002": 2,
           "GEN003": 0,
-          "GEN005": 7,
-          "GEN006": 0,
+          "GEN005": 0,
+          "GEN006": 73,
           "SEL001": 0,
-          "SEL002": 0,
-          "SEL003": 0
+          "SEL002": 2,
+          "SEL003": 0,
+          "GEN007": 125
         }
       },
       "oracle": {
@@ -71,13 +72,14 @@
         },
         "findings": {
           "GEN001": 0,
-          "GEN002": 527,
+          "GEN002": 0,
           "GEN003": 0,
-          "GEN005": 6,
-          "GEN006": 0,
+          "GEN005": 0,
+          "GEN006": 64,
           "SEL001": 0,
-          "SEL002": 12,
-          "SEL003": 0
+          "SEL002": 10,
+          "SEL003": 0,
+          "GEN007": 114
         }
       },
       "oracle": {
@@ -129,14 +131,15 @@
           "one-without-deps": 1
         },
         "findings": {
-          "GEN001": 19,
-          "GEN002": 129,
+          "GEN001": 18,
+          "GEN002": 2,
           "GEN003": 0,
-          "GEN005": 6,
-          "GEN006": 0,
+          "GEN005": 0,
+          "GEN006": 73,
           "SEL001": 0,
-          "SEL002": 11,
-          "SEL003": 0
+          "SEL002": 15,
+          "SEL003": 0,
+          "GEN007": 246
         }
       },
       "oracle": {

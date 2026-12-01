@@ -15,7 +15,8 @@ internal static class ReferenceChecks
     /// <param name="repositoryName">The fixture to run against.</param>
     public static void UnresolvedReferencesAgreeWithOracle(string repositoryName)
     {
-        using var scenario = RepositoryScenario.Open(repositoryName);
+        // The oracle counts import references as unresolved, which is the 0.1.x behaviour: the check runs with followImports false.
+        using var scenario = RepositoryScenario.Open(repositoryName, followImports: false);
         GenerateReport report = scenario.ReadGenerateReport();
         OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
         IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
