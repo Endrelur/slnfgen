@@ -48,6 +48,40 @@ public sealed class SemanticVersionTests
         Parsed("v0.2.0").ToString().ShouldBe("0.2.0");
     }
 
+    // The examples of the semantic versioning specification (semver.org, version 2.0.0) that are valid.
+    [Theory]
+    [InlineData("1.0.0-alpha")]
+    [InlineData("1.0.0-alpha.1")]
+    [InlineData("1.0.0-0.3.7")]
+    [InlineData("1.0.0-x.7.z.92")]
+    [InlineData("1.0.0-x-y-z.--")]
+    [InlineData("1.0.0-0A.is.legal")]
+    [InlineData("1.0.0-rc-1")]
+    [InlineData("1.0.0-rc.1+build.1")]
+    [InlineData("1.0.0-beta+exp.sha.5114f85")]
+    [InlineData("1.0.0+20130313144700")]
+    [InlineData("1.0.0+21AF26D3----117B344092BD")]
+    [InlineData("1.0.0+001")]
+    [InlineData("1.0.0+0.build.1-rc.10000aaa-kk-0.1")]
+    public void Parse_AcceptsTheValidExamplesOfTheSpecification(string text)
+    {
+        ResultAssertions.ValueOf(SemanticVersion.Parse(text)).ToString().ShouldStartWith("1.0.0");
+    }
+
+    // The invalid examples that the specification names: an empty identifier, a leading zero in a numeric pre-release, an
+    // empty build identifier, and a character outside the allowed set.
+    [Theory]
+    [InlineData("1.0.0-alpha..1")]
+    [InlineData("1.0.0-0.03.7")]
+    [InlineData("1.0.0+build..1")]
+    [InlineData("1.0.0+")]
+    [InlineData("1.0.0-alpha_beta")]
+    [InlineData("1.0.0-alpha+beta+gamma")]
+    public void Parse_RejectsTheInvalidExamplesOfTheSpecification(string text)
+    {
+        SemanticVersion.Parse(text).IsFailure.ShouldBeTrue(customMessage: text);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("1.2")]
