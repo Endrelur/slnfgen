@@ -21,6 +21,7 @@ internal sealed class SolutionGraphAssembler(
     private readonly ProjectGraphBuilder builder = new();
     private readonly Dictionary<ProjectPath, int> projectIds = [];
     private readonly HashSet<(UnresolvedReferenceKind Kind, string Include)> reportedImports = [];
+    private readonly ImportFindingAggregator importFindings = new();
 
     /// <summary>
     /// Builds the graph of the solution.
@@ -42,6 +43,8 @@ internal sealed class SolutionGraphAssembler(
                 return Result.Failure<ProjectGraph>(connectionError);
             }
         }
+
+        importFindings.AddFindings(findings);
 
         return Result.Success(builder.Build());
     }
@@ -105,10 +108,17 @@ internal sealed class SolutionGraphAssembler(
             return;
         }
 
-        if (reportedImports.Add((unresolved.Kind, unresolved.Include)))
+        if (unresolved.Kind == UnresolvedReferenceKind.UnfollowedImportReference)
         {
-            findings.Add(SolutionFindings.ImportWarning(unresolved));
+            if (reportedImports.Add((unresolved.Kind, unresolved.Include)))
+            {
+                findings.Add(SolutionFindings.ImportWarning(unresolved));
+            }
+
+            return;
         }
+
+        importFindings.Add(unresolved);
     }
 
     private Result ConnectReference(int sourceId, ProjectPath source, ProjectPath target)

@@ -138,6 +138,70 @@ public sealed class SolutionGraphImportFindingTests
         ResultAssertions.WithId(Load().Findings, "GEN007").Count.ShouldBe(1);
     }
 
+    [Fact]
+    public void Load_ManyUndefinedProperties_ReportsOneGen007WithTheCountFirstTenAndAllDetails()
+    {
+        string[] names = [.. Enumerable.Range(1, 12).Select(index => $"Prop{index:D2}")];
+        bench.Solutions.Add(new SolutionFixture(SolutionPath).WithUnresolved(AppPath, UndefinedNames(names)));
+        var gen007 = ResultAssertions.WithId(Load().Findings, "GEN007").ToList();
+        gen007.Count.ShouldBe(1);
+        gen007[0].Message.ShouldContain("12 properties are not defined");
+        gen007[0].Message.ShouldContain(
+            "Prop01, Prop02, Prop03, Prop04, Prop05, Prop06, Prop07, Prop08, Prop09, Prop10, and 2 more");
+        gen007[0].Details.ShouldNotBeNull();
+        gen007[0].Details!.Count.ShouldBe(12);
+        gen007[0].Details![0].ShouldStartWith("Prop01:");
+    }
+
+    [Fact]
+    public void Load_SeveralUndecidedConstructsInOneFile_ReportsOneGen006WithTheCountAndFirstLine()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath).WithUnresolved(AppPath, [
+            Undecided(line: 12, reason: "the condition on the item group could not be decided: the function 'MSBuild::IsOSPlatform' is not supported"),
+            Undecided(line: 4, reason: "the condition on the group could not be decided: the function 'MSBuild::MakeRelative' is not supported"),
+            Undecided(line: 9, reason: "a ProjectReference has no Include attribute; it is not followed"),
+        ]));
+        var gen006 = ResultAssertions.WithId(Load().Findings, "GEN006").ToList();
+        gen006.Count.ShouldBe(1);
+        gen006[0].Message.ShouldContain("Shared/Common.props");
+        gen006[0].Message.ShouldContain("3 constructs could not be decided");
+        gen006[0].Message.ShouldContain("the first at line 4");
+        gen006[0].Details.ShouldNotBeNull();
+        gen006[0].Details!.Count.ShouldBe(3);
+        gen006[0].Details![0].ShouldStartWith("line 4:");
+    }
+
+    [Fact]
+    public void Load_SameUndecidedConditionInTwoProjects_CountsOnceWithTheSingleMessage()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithUnresolved(AppPath, [Undecided(line: 4, reason: "the condition on the group could not be decided: the function 'MSBuild::IsOSPlatform' is not supported")])
+            .WithUnresolved(OtherPath, [Undecided(line: 4, reason: "the condition on the group could not be decided: the function 'MSBuild::IsOSPlatform' is not supported")]));
+        var gen006 = ResultAssertions.WithId(Load().Findings, "GEN006").ToList();
+        gen006.Count.ShouldBe(1);
+        gen006[0].Message.ShouldContain("line 4");
+        gen006[0].Message.ShouldContain("IsOSPlatform");
+        gen006[0].Details.ShouldBeNull();
+    }
+
+    private static UnresolvedReference[] UndefinedNames(IEnumerable<string> names)
+    {
+        return [.. names.Select(name => new UnresolvedReference(
+            Include: name,
+            Reason: "first used in 'App/App.csproj' (line 3)",
+            Kind: UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            Line: 3))];
+    }
+
+    private static UnresolvedReference Undecided(int line, string reason)
+    {
+        return new UnresolvedReference(
+            Include: "Shared/Common.props",
+            Reason: reason,
+            Kind: UnresolvedReferenceKind.UnknownCondition,
+            Line: line);
+    }
+
     private static UnresolvedReference[] UnfollowedTargets(int line)
     {
         return

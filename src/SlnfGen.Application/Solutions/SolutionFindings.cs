@@ -125,7 +125,8 @@ internal static class SolutionFindings
             Severity: Severity.Warning,
             Message: $"Property '{reference.Include}' is not defined, so it counts as empty ({reference.Reason}).",
             Hint: "Set the property under 'properties' in the configuration if a reference depends on its value, "
-                + "as the build does with a global property.");
+                + "as the build does with a global property. Environment variables are not read: a name such as "
+                + "TF_BUILD counts as empty here, so set it under 'properties' to get the CI behaviour.");
     }
 
     private static Finding NotDecided(UnresolvedReference reference)

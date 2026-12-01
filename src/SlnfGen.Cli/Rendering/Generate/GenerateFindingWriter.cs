@@ -28,6 +28,14 @@ internal static class GenerateFindingWriter
             }
 
             console.MarkupLine(FindingText.Line(finding));
+            if (verbose && finding.Details is not null)
+            {
+                foreach (string detail in finding.Details)
+                {
+                    console.MarkupLine(FindingText.DetailLine(detail));
+                }
+            }
+
             if (finding.Hint is not null)
             {
                 console.MarkupLine(FindingText.HintLine(finding.Hint));
