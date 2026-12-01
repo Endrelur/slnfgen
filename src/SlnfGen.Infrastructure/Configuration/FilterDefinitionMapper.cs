@@ -28,7 +28,7 @@ internal static class FilterDefinitionMapper
             return Result.Failure<FilterSpec>(nameError);
         }
 
-        Result<OutputSpec> outputResult = OutputOf(document.Output, name, configPath);
+        Result<OutputSpec> outputResult = OutputOf(document.Output, name, index, configPath);
         if (!outputResult.TryGetValue(out OutputSpec? output))
         {
             outputResult.TryGetError(out Error outputError);
@@ -61,19 +61,22 @@ internal static class FilterDefinitionMapper
 
     private static Result<string> NameOf(ConfigFilterDocument document, int index, string configPath)
     {
+        string namePath = $"$.filters[{index}].name";
         if (string.IsNullOrWhiteSpace(document.Name))
         {
             return ConfigErrors.Invalid<string>(
-                $"The filter at filters[{index}] has a blank 'name'. Give every filter a unique name.",
+                $"The filter at {namePath} is blank. Give every filter a unique name.",
                 configPath);
         }
 
         string name = document.Name.Trim();
-        if (!IsPlainName(name))
+        string? problem = NameProblem(name);
+        if (problem is not null)
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter name '{name}' is not a plain name. A name must not contain '/', '\\' or control characters, "
-                + "and must not be '.', '..' or a rooted path. The name is also the default file name.",
+                $"Filter name '{name}' at {namePath} is not a plain name: it {problem}. A name must not contain '/', "
+                + "'\\', ':', control characters or Unicode format characters, and must not be '.', '..' or a rooted "
+                + "path. The name is also the default file name.",
                 configPath);
         }
 
@@ -81,47 +84,92 @@ internal static class FilterDefinitionMapper
     }
 
     /// <summary>
-    /// Tells whether a filter name can be used as a file name on its own, so that it cannot leave the output folder.
+    /// Describes why a filter name cannot be used as a file name on its own, so that it cannot leave the output folder.
     /// </summary>
-    private static bool IsPlainName(string name)
+    /// <param name="name">The trimmed filter name.</param>
+    /// <returns>The reason, or null when the name is plain.</returns>
+    private static string? NameProblem(string name)
     {
         if (name is "." or "..")
         {
-            return false;
+            return "is '.' or '..'";
         }
 
-        return name.IndexOfAny(PathSeparators) < 0
-            && !Path.IsPathRooted(name)
-            && !name.Any(char.IsControl);
+        if (name.IndexOfAny(PathSeparators) >= 0)
+        {
+            return "contains a path separator";
+        }
+
+        if (Path.IsPathRooted(name))
+        {
+            return "is a rooted path";
+        }
+
+        string? forbidden = PlainNameRules.ForbiddenCharacterIn(name);
+        return forbidden is null ? null : $"contains {forbidden}";
     }
 
-    private static Result<OutputSpec> OutputOf(ConfigOutputDocument? output, string filterName, string configPath)
+    private static Result<OutputSpec> OutputOf(
+        ConfigOutputDocument? output,
+        string filterName,
+        int index,
+        string configPath)
     {
         string? directory = NullIfBlank(output?.Directory);
         string? fileName = NullIfBlank(output?.FileName);
         if (fileName is null)
         {
+            // The default file name is the filter name with the extension, so it gets the same device check.
+            string defaultFileName = filterName + SlnfExtension;
+            if (PlainNameRules.IsWindowsDeviceFileName(defaultFileName))
+            {
+                return ConfigErrors.Invalid<OutputSpec>(
+                    $"Filter name '{filterName}' at $.filters[{index}].name gives the default file name "
+                    + $"'{defaultFileName}', which is a Windows device name. Give the filter another name, "
+                    + "or set output.fileName.",
+                    configPath);
+            }
+
             return Result.Success(new OutputSpec(Directory: directory, FileName: null));
         }
 
-        return FileNameOf(fileName, filterName, configPath).Map(validFileName =>
+        return FileNameOf(fileName, filterName, index, configPath).Map(validFileName =>
             new OutputSpec(Directory: directory, FileName: validFileName));
     }
 
-    private static Result<string> FileNameOf(string fileName, string filterName, string configPath)
+    private static Result<string> FileNameOf(string fileName, string filterName, int index, string configPath)
     {
+        string fileNamePath = $"$.filters[{index}].output.fileName";
         if (fileName.IndexOfAny(PathSeparators) >= 0)
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' with a path separator. "
+                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} with a path separator. "
                 + "Put the folder in output.directory instead.",
+                configPath);
+        }
+
+        string? forbidden = PlainNameRules.ForbiddenCharacterIn(fileName);
+        if (forbidden is not null)
+        {
+            return ConfigErrors.Invalid<string>(
+                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} that contains {forbidden}. "
+                + "A file name must not contain ':', control characters or Unicode format characters.",
                 configPath);
         }
 
         if (!fileName.EndsWith(SlnfExtension, StringComparison.OrdinalIgnoreCase))
         {
             return ConfigErrors.Invalid<string>(
-                $"Filter '{filterName}' has output.fileName '{fileName}' that does not end in {SlnfExtension}.",
+                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath} "
+                + $"that does not end in {SlnfExtension}.",
+                configPath);
+        }
+
+        if (PlainNameRules.IsWindowsDeviceFileName(fileName))
+        {
+            return ConfigErrors.Invalid<string>(
+                $"Filter '{filterName}' has output.fileName '{fileName}' at {fileNamePath}, whose base name is a "
+                + "Windows device name (CON, PRN, AUX, NUL, COM1 to COM9 or LPT1 to LPT9). Choose another file name.",
                 configPath);
         }
 

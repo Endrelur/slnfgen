@@ -72,7 +72,7 @@ Each error message names the problem. The exit code tells a script which kind of
 | `Filter 'x' has output.fileName 'a/b.slnf' with a path separator` | 2 | Put the folder in `output.directory`. |
 | `Filter 'x' has output.fileName 'a.txt' that does not end in .slnf` | 2 | Name the file with a `.slnf` ending. |
 | `Two filters are named 'x'` | 2 | Give each filter a unique name. Names are compared without case. |
-| `Filter name '../x' is not a plain name.` | 2 | Use a plain name, such as `backend`. The name is the default file name, so it cannot contain `/`, `\`, control characters, or be `.` or `..`. |
+| `Filter name '../x' at $.filters[0].name is not a plain name` | 2 | Use a plain name, such as `backend`. The name is the default file name, so it cannot contain `/`, `\`, `:`, control or Unicode format characters, or be `.` or `..`. |
 | `Filters 'a' and 'b' both write '...'` | 2 | Give one of them its own `output.fileName` or `output.directory`. The file names are compared without case. |
 | `The filter at $.filters[0] is null.` | 2 | Remove the `null` or give the filter a name. |
 | `Filter 'x' has a null entry at $.filters[0].include[0].` | 2 | Remove the `null` entry, or give it a `project`. |

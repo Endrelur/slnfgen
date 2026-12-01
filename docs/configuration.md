@@ -42,10 +42,10 @@ The config file says which projects each solution filter lists.
 
 | Field | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| `name` | string | yes | none | Unique, compared without case. Used as the default file name and in messages. Must not be blank. Must be a plain name: no `/`, no `\`, no control characters, and not `.` or `..`. A name with a folder in it is rejected, because it would write outside the output folder. |
+| `name` | string | yes | none | Unique, compared without case. Used as the default file name and in messages. Must not be blank. Must be a plain name: no `/`, no `\`, no `:`, no control or Unicode format characters, and not `.` or `..`. A name that would make a Windows device file name (`CON`, `NUL`, `COM1`, `LPT1` and so on) is refused when it is the default file name. A name with a folder in it is rejected, because it would write outside the output folder. |
 | `solution` | string | no | top-level `solution` | Solution for this filter only. The generated file points at it. |
 | `output.directory` | string | no | the config folder | Folder for the `.slnf` file. It is created when missing. |
-| `output.fileName` | string | no | `<name>.slnf` | File name. Must end in `.slnf`. Must not contain `/` or `\`. |
+| `output.fileName` | string | no | `<name>.slnf` | File name. Must end in `.slnf`. Must not contain `/`, `\`, `:`, control or Unicode format characters. Its base name must not be a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`), in any case and with any extension. |
 | `include` | list of rules | no | empty | Projects that start the filter. When empty, every project of the solution starts it. |
 | `exclude` | list of rules | no | empty | Projects removed from the filter. |
 
