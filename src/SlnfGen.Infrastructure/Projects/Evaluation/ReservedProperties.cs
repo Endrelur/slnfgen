@@ -20,25 +20,25 @@ internal static class ReservedProperties
     /// <returns>True when the name is one of the reserved properties.</returns>
     public static bool TryValueOf(string name, SourceFile file, SourceFile project, out string value)
     {
-        if (name.StartsWith(ThisFilePrefix, Comparison))
+        if (name.AsSpan().StartsWith(ThisFilePrefix, Comparison))
         {
-            return ThisFileValue(name[ThisFilePrefix.Length..], file, out value);
+            return ThisFileValue(name.AsSpan(ThisFilePrefix.Length), file, out value);
         }
 
-        if (name.StartsWith(ProjectPrefix, Comparison))
+        if (name.AsSpan().StartsWith(ProjectPrefix, Comparison))
         {
-            return ProjectValue(name[ProjectPrefix.Length..], project, out value);
+            return ProjectValue(name.AsSpan(ProjectPrefix.Length), project, out value);
         }
 
         value = string.Empty;
         return false;
     }
 
-    private static bool ThisFileValue(string suffix, SourceFile file, out string value)
+    private static bool ThisFileValue(ReadOnlySpan<char> suffix, SourceFile file, out string value)
     {
         if (suffix.Equals("Directory", Comparison))
         {
-            value = file.Directory + "/";
+            value = file.DirectoryWithSlash;
         }
         else if (suffix.Equals("FullPath", Comparison))
         {
@@ -50,11 +50,11 @@ internal static class ReservedProperties
         }
         else if (suffix.Equals("FileName", Comparison))
         {
-            value = Path.GetFileNameWithoutExtension(file.FileName);
+            value = file.FileNameWithoutExtension;
         }
         else if (suffix.Equals("Extension", Comparison))
         {
-            value = Path.GetExtension(file.FileName);
+            value = file.Extension;
         }
         else
         {
@@ -65,7 +65,7 @@ internal static class ReservedProperties
         return true;
     }
 
-    private static bool ProjectValue(string suffix, SourceFile project, out string value)
+    private static bool ProjectValue(ReadOnlySpan<char> suffix, SourceFile project, out string value)
     {
         if (suffix.Equals("Directory", Comparison))
         {
@@ -81,11 +81,11 @@ internal static class ReservedProperties
         }
         else if (suffix.Equals("Name", Comparison))
         {
-            value = Path.GetFileNameWithoutExtension(project.FileName);
+            value = project.FileNameWithoutExtension;
         }
         else if (suffix.Equals("Extension", Comparison))
         {
-            value = Path.GetExtension(project.FileName);
+            value = project.Extension;
         }
         else
         {

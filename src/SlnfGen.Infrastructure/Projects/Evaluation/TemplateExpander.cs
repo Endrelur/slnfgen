@@ -47,6 +47,12 @@ internal sealed class TemplateExpander(
             return ValueOutcome.Known(literal);
         }
 
+        if (template.Segments.Count == 1)
+        {
+            ValueOutcome only = PieceOf(template.Segments[0], file, line);
+            return only.IsKnown && only.Text!.Length > ReferenceText.MaxFollowedLength ? ValueOutcome.TooLong() : only;
+        }
+
         StringBuilder builder = new();
         foreach (TemplateSegment segment in template.Segments)
         {

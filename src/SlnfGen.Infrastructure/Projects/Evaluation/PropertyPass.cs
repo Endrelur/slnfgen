@@ -323,7 +323,7 @@ internal sealed class PropertyPass(ProjectState state)
         }
 
         state.ImportChain.Add(fullPath);
-        Walk(parsed.Body, SourceFile.Of(ProjectPath.From(fullPath)), verdict, level);
+        Walk(parsed.Body, state.Run.SourceOf(fullPath), verdict, level);
         state.ImportChain.RemoveAt(state.ImportChain.Count - 1);
     }
 

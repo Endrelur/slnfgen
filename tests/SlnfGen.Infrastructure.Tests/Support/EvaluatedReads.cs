@@ -1,5 +1,5 @@
-using SlnfGen.Domain.Projects;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Domain.Projects;
 using SlnfGen.TestSupport;
 
 namespace SlnfGen.Infrastructure.Tests.Support;

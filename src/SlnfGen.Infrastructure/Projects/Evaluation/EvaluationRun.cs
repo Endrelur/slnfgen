@@ -1,3 +1,4 @@
+using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 using SlnfGen.Infrastructure.Files;
@@ -20,6 +21,18 @@ internal sealed class EvaluationRun
     /// Gets the answers about the disk.
     /// </summary>
     public ProbeCache Probes { get; } = new();
+
+    private readonly ConcurrentDictionary<string, SourceFile> sources = new(ImportPaths.Comparer);
+
+    /// <summary>
+    /// Gets the source of a file, made once per run, so that the reserved properties of the file are computed once.
+    /// </summary>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <returns>The source of the file.</returns>
+    public SourceFile SourceOf(string fullPath)
+    {
+        return sources.GetOrAdd(fullPath, path => SourceFile.Of(ProjectPath.From(path)));
+    }
 
     /// <summary>
     /// Gets the number of files that were parsed in this run. A file that could not be read is counted too.
