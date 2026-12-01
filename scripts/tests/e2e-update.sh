@@ -224,6 +224,7 @@ check_update_while_locked() {
     ready_file="$work/lock-ready"
     local before
     before="$(digest_of "$slnfgen")"
+    # shellcheck disable=SC2016  # the quoted text is PowerShell; its $env: names must reach powershell unexpanded.
     HOLD_PATH="$(native_path "$slnfgen")" HOLD_READY="$(native_path "$ready_file")" \
         powershell -NoProfile -NonInteractive -Command \
         '$stream = [System.IO.File]::Open($env:HOLD_PATH, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read); Set-Content -LiteralPath $env:HOLD_READY -Value locked; Start-Sleep -Seconds 300; $stream.Close()' \
