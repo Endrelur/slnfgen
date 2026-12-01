@@ -6,11 +6,13 @@ using System.Xml;
 namespace SlnfGen.Infrastructure.ErrorMapping;
 
 /// <summary>
-/// Runs file, parsing and external-library work at the Infrastructure boundary, and converts the known exception types
+/// Runs file, parsing, network and archive work at the Infrastructure boundary, and converts the known exception types
 /// into failures. It is the only place in Infrastructure that catches exceptions, so callers see Result values only.
 /// </summary>
 internal static class BoundaryGuard
 {
+    private const string TimeLimitDetail = "did not finish before the time limit";
+
     /// <summary>
     /// Runs an operation that produces a value.
     /// </summary>
@@ -30,33 +32,9 @@ internal static class BoundaryGuard
 
             return Result.Success(value);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (IsKnownFailure(exception))
         {
-            return Failed<T>(failure, $"does not match the expected format{JsonFailureDetail.Of(exception)}");
-        }
-        catch (XmlException exception)
-        {
-            return Failed<T>(failure, $"is not valid XML: {exception.Message}");
-        }
-        catch (SolutionException exception)
-        {
-            return Failed<T>(failure, $"could not be parsed: {exception.Message}");
-        }
-        catch (IOException exception)
-        {
-            return Failed<T>(failure, $"could not be accessed: {exception.Message}");
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            return Failed<T>(failure, $"could not be accessed: {exception.Message}");
-        }
-        catch (NotSupportedException exception)
-        {
-            return Failed<T>(failure, $"has an unsupported path or format: {exception.Message}");
-        }
-        catch (ArgumentException exception)
-        {
-            return Failed<T>(failure, $"has an unsupported path or format: {exception.Message}");
+            return Failed<T>(failure, DescribeFailure(exception));
         }
     }
 
@@ -79,6 +57,34 @@ internal static class BoundaryGuard
         }
 
         return Result.Success();
+    }
+
+    private static bool IsKnownFailure(Exception exception)
+    {
+        return exception is JsonException or XmlException or SolutionException or IOException
+            or UnauthorizedAccessException or NotSupportedException or ArgumentException or HttpRequestException
+            or OperationCanceledException or InvalidDataException;
+    }
+
+    private static string DescribeFailure(Exception exception)
+    {
+        return exception switch
+        {
+            JsonException json => $"does not match the expected format{JsonFailureDetail.Of(json)}",
+            XmlException xml => $"is not valid XML: {xml.Message}",
+            SolutionException solution => $"could not be parsed: {solution.Message}",
+
+            // A response that stops arriving fails with the time limit of the HTTP client, which is not a file problem.
+            IOException { InnerException: OperationCanceledException } => TimeLimitDetail,
+            IOException or UnauthorizedAccessException => $"could not be accessed: {exception.Message}",
+            NotSupportedException or ArgumentException => $"has an unsupported path or format: {exception.Message}",
+            HttpRequestException => $"could not be reached: {exception.Message}",
+
+            // The caller tells a user's cancellation apart from a time limit, by looking at its own token.
+            OperationCanceledException => TimeLimitDetail,
+            InvalidDataException => $"is not a valid archive: {exception.Message}",
+            _ => exception.Message,
+        };
     }
 
     private static Result<T> Failed<T>(BoundaryFailure failure, string detail)
