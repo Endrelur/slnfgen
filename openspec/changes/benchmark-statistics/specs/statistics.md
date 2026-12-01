@@ -4,10 +4,11 @@
 
 `docs/data/statistics.json`:
 
-- `schemaVersion` (integer, 1), `generatedBy` (script name), `tool` (`version`, `commit`, `buildConfiguration`, `runtime`), `machine` (`cpu`, `cores`, `threads`, `memoryGiB`, `os`, `dotnetSdk`).
+- `schemaVersion` (integer, 1), `collectedOn` (a date, `YYYY-MM-DD`; it is data, not a timestamp in a generated file), `generatedBy` (script name), `tool` (`version`, `commit`, `buildConfiguration`, `runtime`), `machine` (`cpu`, `cores`, `threads`, `memoryGiB`, `os`, `dotnetSdk`).
+- `provenance`: `collector` (script and its git commit), `warmUpRuns`, `recordedRuns`, `howToRepeat` (the one command line that repeats the whole collection).
 - `repositories`: a list. Each entry has `name`, `url`, `commit` (full SHA, equal to the pin in `fixtures.json`), `solution`, `projectCount`, `timing` and `accuracy`.
-- `timing` has one object per mode (`single`, `parallelAuto`, `parallel4`). Each has `medianMs`, `minMs`, `maxMs` and `runs`. Runs are fresh processes after two warm-up runs.
-- `accuracy` has `method` (`msbuild-evaluated` or `static-upper-bound`), `sampledProjects`, `projectsWithMiss`, `groundTruthProjects` (sum over the sample), `missedProjects` and `controlProjectsWithMiss`. The upper-bound method is labelled as such in every table and chart.
+- `timing` has one object per mode (`single`, `parallelAuto`, `parallel4`). Each has `medianMs`, `minMs`, `maxMs`, `runs` and `runsMs` (every recorded run in milliseconds, so a reader can recompute the median) and `command` (the exact command line that was timed, with the config path relative to the repository). Runs are fresh processes after two warm-up runs.
+- `accuracy` has `samples` (the list of sampled project paths, each marked `affected` or `control`, so the sample is visible and repeatable), `method` (`msbuild-evaluated` or `static-upper-bound`), `sampledProjects`, `projectsWithMiss`, `groundTruthProjects` (sum over the sample), `missedProjects` and `controlProjectsWithMiss`. The upper-bound method is labelled as such in every table and chart.
 
 Scenarios:
 
@@ -47,3 +48,12 @@ Scenarios:
 
 19. Python tests in `scripts/tests/` (run by `scripts/tests/run.sh`): validation refusals (1 to 3), a golden file for each SVG and for the table blocks from a small fixture data file, marker handling (6), determinism (run twice, compare bytes), `--check` exit codes (9), well-formedness and `<title>`/`<desc>` (5).
 20. A repository test (xUnit, Documentation category) checks that every image the README and `docs/benchmarks.md` reference exists, and that every `statistics.json` repository commit equals the `fixtures.json` pin.
+
+## Understand and reproduce
+
+21. `docs/benchmarks.md` has a section "How these numbers were made", in plain language, in this order: what is measured and what is not; the machine; prerequisites (SDK version from `global.json`, Python 3, git, about 3 GiB of disk); how the repositories are fetched at the pinned commits; how the CLI is built (`dotnet publish` with the settings of the release) or downloaded (a released version, with its checksum); how a time is taken (fresh process, 2 warm-ups, at least 7 recorded runs, the median is charted); how accuracy is measured, with one worked example of a miss (the importing file, the project that is missing, how MSBuild reports it); what a number means and does not mean.
+22. The same section has a "Repeat it" block with the exact commands, in order, that go from a clean clone to a regenerated data file, and a plain statement of how much the numbers may differ on another machine (a ratio between modes holds; absolute milliseconds do not).
+23. `scripts/collect-statistics.py --verify [--repo NAME]` repeats the measurement for one or all repositories and compares each result with the stored value. It prints stored value, new value and difference, and exits 0 when every median is within the stated tolerance (default 25% for time, exact for project counts and accuracy), and 1 otherwise. It never writes the data file.
+24. `scripts/collect-statistics.py --help` and the Repeat-it block use the same option names, and a script test fails if the block mentions an option or script that does not exist.
+25. The accuracy samples are listed in `docs/data/accuracy-samples.json` with a one-line reason for each project (why it is expected to be affected, or why it is a control), and `docs/benchmarks.md` links to the file.
+26. Every table in `docs/benchmarks.md` has a caption line that names the source field in `statistics.json`, so a reader can go from a number to the data and then to the command that produced it.

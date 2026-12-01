@@ -1,6 +1,8 @@
 # Proposal: benchmark and accuracy statistics
 
-Revision: 1 (2026-12-01). Status: awaiting approval.
+Revision: 2 (2026-12-01). Status: awaiting approval.
+
+Revision 2 adds a reproducibility requirement: a reader must be able to understand how each number was made, and to repeat the measurement and compare.
 
 ## Why
 
@@ -14,7 +16,8 @@ The import scan (a read-only measurement of project references that come from MS
 2. `scripts/collect-statistics.py` produces entries for the data file by running the released or built CLI on the pinned repositories, and by running the accuracy comparison. It is the only way numbers get into the file.
 3. `scripts/render-statistics.py` (Python standard library only) reads the data file and writes the SVG bar charts in `docs/img/` and the generated tables inside marked blocks of `docs/benchmarks.md` and `README.md`. `--check` fails when any generated file differs from what the data would produce.
 4. `docs/benchmarks.md` holds the full statistics: machine, method, end-to-end time per repository, closure accuracy per repository, how to refresh, and the limits. The README shows one chart and a short table, and links to it.
-5. CI runs `render-statistics.py --check` and its tests, so a number and its chart cannot drift apart.
+5. A reader can reproduce the numbers. Each data point stores how it was made (command, warm-ups, every recorded run). `scripts/collect-statistics.py --verify` repeats a measurement and compares it with the stored one. `docs/benchmarks.md` has a plain-language "How these numbers were made" section with prerequisites and exact commands.
+6. CI runs `render-statistics.py --check` and its tests, so a number and its chart cannot drift apart.
 
 Repositories: `dotnet/sdk`, `dotnet/roslyn`, `dotnet/aspnetcore` (already pinned in `fixtures.json`), and `dotnet/iot` and `microsoft/garnet` (new pins).
 
