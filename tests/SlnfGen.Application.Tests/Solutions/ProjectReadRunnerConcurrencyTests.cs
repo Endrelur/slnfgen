@@ -1,5 +1,4 @@
 using NSubstitute;
-using System.Collections.Concurrent;
 using Shouldly;
 using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Progress;
@@ -8,6 +7,7 @@ using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.TestSupport;
+using System.Collections.Concurrent;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Solutions;
