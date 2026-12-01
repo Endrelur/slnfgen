@@ -476,3 +476,100 @@ SHIM
     [ ! -L "$SCRATCH/bin/slnfgen" ] || { echo "    the installed slnfgen is a symlink"; exit 1; }
     assert_eq "0.2.0" "$("$SCRATCH/bin/slnfgen" --version)"
 }
+
+# Writes a .tar.gz whose slnfgen member is the given number of zero bytes. The bytes are streamed, so the test does not hold
+# them in memory. A few hundred mebibytes of zeros compress to a few hundred kilobytes, the shape of a gzip bomb.
+make_zero_filled_tar_gz() {
+    local path="$1"
+    local size="$2"
+    if [ -z "$python_cmd" ]; then
+        find_python || return 1
+    fi
+    "$python_cmd" - "$path" "$size" << 'PY'
+import gzip
+import io
+import sys
+import tarfile
+
+
+class Zeros(io.RawIOBase):
+    def __init__(self, count):
+        self.left = count
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        count = min(len(buffer), self.left)
+        buffer[:count] = bytes(count)
+        self.left -= count
+        return count
+
+
+path, size = sys.argv[1], int(sys.argv[2])
+with gzip.open(path, "wb") as gz:
+    with tarfile.open(fileobj=gz, mode="w") as tar:
+        info = tarfile.TarInfo("slnfgen")
+        info.size = size
+        info.mode = 0o755
+        tar.addfile(info, Zeros(size))
+PY
+}
+
+# Replaces the linux-x64 archive of 0.2.0 with a zero-filled member of the given size, rewrites SHA256SUMS so that the digest
+# is correct, and publishes 0.2.0 as the latest release. Only the size of the executable can make the install fail.
+replace_with_zero_filled_member() {
+    local site="$1"
+    local size="$2"
+    local folder="$site/download/v0.2.0"
+    rm -f -- "$folder/slnfgen-0.2.0-linux-x64.tar.gz"
+    make_zero_filled_tar_gz "$folder/slnfgen-0.2.0-linux-x64.tar.gz" "$size"
+    bash "$scripts_dir/write-checksums.sh" "$folder" > /dev/null
+    publish_latest "$site" 0.2.0
+}
+
+# Runs install.sh in the background and samples the size of the scratch temporary folder while it runs. Sets peak_kib to the
+# largest size seen, and CAPTURED_OUT and CAPTURED_STATUS as run_install does.
+run_install_sampling_peak()
+{
+    mkdir -p -- "$SCRATCH/home" "$SCRATCH/tmp"
+    (
+        env -i PATH="$PATH" HOME="$SCRATCH/home" TMPDIR="$SCRATCH/tmp" SLNFGEN_RELEASE_BASE_URL="$site_base" \
+            sh "$scripts_dir/install.sh" "$@" > "$SCRATCH/install.out" 2>&1
+        echo $? > "$SCRATCH/install.status"
+    ) &
+    local runner=$!
+    peak_kib=0
+    while kill -0 "$runner" 2> /dev/null; do
+        local now
+        now="$(du -sk -- "$SCRATCH/tmp" | cut -f 1)"
+        if [ "$now" -gt "$peak_kib" ]; then
+            peak_kib="$now"
+        fi
+        sleep 0.05
+    done
+    wait "$runner" 2> /dev/null || true
+    CAPTURED_OUT="$(cat -- "$SCRATCH/install.out")"
+    CAPTURED_STATUS="$(cat -- "$SCRATCH/install.status")"
+}
+
+# An executable that is larger than the limit is refused while it is extracted, so the scratch folder never holds more than
+# the limit. The limit is 300 MiB, and the archive is far below its own 200 MiB limit, so only the executable check can refuse it.
+test_install_sh_refuses_an_executable_larger_than_the_limit_and_keeps_the_disk_small()
+{
+    build_standard_site
+    replace_with_zero_filled_member "$SCRATCH/site" 419430400
+    serve_site
+    mkdir -p -- "$SCRATCH/bin"
+    printf 'previous\n' > "$SCRATCH/bin/slnfgen"
+    run_install_sampling_peak --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "is larger than 314572800 bytes" "$CAPTURED_OUT"
+    assert_eq "previous" "$(cat -- "$SCRATCH/bin/slnfgen")"
+    assert_eq "slnfgen" "$(ls -A -- "$SCRATCH/bin" | tr '\n' ' ' | sed 's/ $//')"
+    assert_no_leftovers
+    if [ "$peak_kib" -gt 317440 ]; then
+        echo "    the scratch folder reached $peak_kib KiB, above the 310 MiB bound"
+        exit 1
+    fi
+}

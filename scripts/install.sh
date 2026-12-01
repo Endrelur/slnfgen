@@ -15,6 +15,8 @@ set -eu
 readonly DEFAULT_RELEASE_BASE='https://github.com/Endrelur/slnfgen/releases'
 readonly MAX_CHECKSUM_BYTES=1048576
 readonly MAX_ARCHIVE_BYTES=209715200
+# The largest executable that is extracted. It is the same 300 MiB limit as the update command.
+readonly MAX_EXECUTABLE_BYTES=314572800
 readonly NEWLINE='
 '
 
@@ -367,13 +369,28 @@ fail_archive_members() {
     fail "The archive $archive_name must hold slnfgen, LICENSE and README.md, each once, and nothing else. It holds: $(tr '\n' ' ' < "$members_file"). Nothing was installed."
 }
 
+# The member goes to stdout and through head, which stops it at one byte over the limit, so a member of any size cannot fill
+# the folder. tar stops when head closes the pipe. The status of tar is written to a file, because a pipeline reports only
+# the status of its last command, as download_with_wget does. The size is checked on the written file. head -c is in GNU,
+# BSD and busybox, the systems that the installer runs on.
 extract_executable() {
     extract_dir="$work_dir/extract"
     mkdir -p -- "$extract_dir"
-    tar -xzf "$work_dir/$archive_name" --no-same-owner -C "$extract_dir" slnfgen \
-        || fail "could not extract slnfgen from $archive_name. Nothing was installed."
     staged_executable="$extract_dir/slnfgen"
-    [ -f "$staged_executable" ] || fail "the archive did not give a slnfgen file. Nothing was installed."
+    extract_status_file="$work_dir/extract.status"
+    (
+        extract_exit=0
+        tar -xzOf "$work_dir/$archive_name" slnfgen 2> /dev/null || extract_exit=$?
+        printf '%s\n' "$extract_exit" > "$extract_status_file"
+    ) | head -c "$((MAX_EXECUTABLE_BYTES + 1))" > "$staged_executable"
+    extracted_size="$(wc -c < "$staged_executable" | tr -d ' ')"
+    if [ "$extracted_size" -gt "$MAX_EXECUTABLE_BYTES" ]; then
+        rm -f -- "$staged_executable"
+        fail "the slnfgen in the archive is larger than $MAX_EXECUTABLE_BYTES bytes. Nothing was installed."
+    fi
+    if [ "$(cat "$extract_status_file")" -ne 0 ]; then
+        fail "could not extract slnfgen from $archive_name. Nothing was installed."
+    fi
     chmod 755 -- "$staged_executable"
 }
 
