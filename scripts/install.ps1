@@ -129,6 +129,8 @@ function Resolve-InstallFolder([string]$RequestedFolder) {
 # Uses HttpClient, which follows the system proxy settings. Redirects are limited to five, and a request times out after 300
 # seconds as a whole, because HttpClient has no separate connect timeout.
 function New-HttpClient {
+    # Windows PowerShell 5.1 does not load System.Net.Http by default; PowerShell 7 already has it.
+    Add-Type -AssemblyName System.Net.Http
     $handler = New-Object System.Net.Http.HttpClientHandler
     $handler.MaxAutomaticRedirections = 5
     $client = New-Object System.Net.Http.HttpClient -ArgumentList $handler
