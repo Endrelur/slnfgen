@@ -176,10 +176,7 @@ public sealed class ArchiveExtractorTests
         using var temp = new TempDirectory();
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
         const int unixSymbolicLinkMode = 0xA1FF << 16;
-        ArchiveFixtures.WriteZip(
-            archive,
-            new ZipItem(linkName, "/etc/passwd"u8.ToArray(), unixSymbolicLinkMode),
-            new ZipItem("slnfgen.exe", Executable));
+        ArchiveFixtures.WriteZip(archive, new ZipItem(linkName, "/etc/passwd"u8.ToArray(), unixSymbolicLinkMode));
 
         AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "contains a link");
     }
