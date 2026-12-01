@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2154  # scripts_dir, repo_root and SCRATCH are set by lib.sh and run.sh.
 # Tests for scripts/check-release-version.sh. Each test writes its own props file in the scratch folder.
 
 # Writes a props file with the given <Version> lines. Each argument is one <Version> element.
@@ -60,6 +61,7 @@ test_check_release_version_does_not_run_shell_metacharacters_in_a_tag()
 {
     write_props "$SCRATCH/Directory.Build.props" 0.1.0
     local tag
+    # shellcheck disable=SC2016  # the backticks and dollar signs are literal characters in a tag.
     local -a tags=(
         "v0.1.0;touch marker"
         "v0.1.0 && touch marker"
