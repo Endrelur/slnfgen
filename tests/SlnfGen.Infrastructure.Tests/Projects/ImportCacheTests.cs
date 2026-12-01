@@ -3,6 +3,7 @@ using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Projects;
+using SlnfGen.Infrastructure.Projects.Evaluation;
 using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using Xunit;
@@ -34,7 +35,7 @@ public sealed class ImportCacheTests : IDisposable
         WriteSdkProject("src/A/A.csproj");
         WriteSdkProject("src/B/B.csproj");
         var index = new ImportIndex();
-        var reader = new ProjectReferenceReader(index);
+        var reader = new ProjectReferenceReader(index, new EvaluationRun(), followImports: false);
 
         Read(reader, "src/A/A.csproj");
         index.ParsedFileCount.ShouldBe(2);
@@ -55,10 +56,10 @@ public sealed class ImportCacheTests : IDisposable
             paths.Add(path);
         }
 
-        var sequentialReader = new ProjectReferenceReader(new ImportIndex());
+        var sequentialReader = new ProjectReferenceReader(new ImportIndex(), new EvaluationRun(), followImports: false);
         var sequential = paths.Select(path => Read(sequentialReader, path)).ToList();
 
-        var parallelReader = new ProjectReferenceReader(new ImportIndex());
+        var parallelReader = new ProjectReferenceReader(new ImportIndex(), new EvaluationRun(), followImports: false);
         var parallel = new Result<ProjectReferences>[paths.Count];
         Parallel.For(0, paths.Count, new ParallelOptions { MaxDegreeOfParallelism = 8 }, index =>
         {

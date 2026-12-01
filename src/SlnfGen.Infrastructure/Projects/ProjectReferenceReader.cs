@@ -3,13 +3,14 @@ using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
 using SlnfGen.Infrastructure.Files;
+using SlnfGen.Infrastructure.Projects.Evaluation;
 
 namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
 /// Reads the references of one project file without evaluating MSBuild.
 /// </summary>
-internal sealed class ProjectReferenceReader(ImportIndex imports) : IProjectReferenceReader
+internal sealed class ProjectReferenceReader(ImportIndex imports, EvaluationRun run, bool followImports) : IProjectReferenceReader
 {
     private const string ProjectDescription = "Project file";
 
@@ -31,6 +32,11 @@ internal sealed class ProjectReferenceReader(ImportIndex imports) : IProjectRefe
                 Path: projectFile.Value));
         }
 
+        if (followImports)
+        {
+            return ReadEvaluated(request, projectFile, solutionDirectory);
+        }
+
         ReferenceResolver resolver = new(
             projectDirectory: projectFile.Directory,
             solutionDirectory: solutionDirectory,
@@ -43,6 +49,18 @@ internal sealed class ProjectReferenceReader(ImportIndex imports) : IProjectRefe
             failure,
             stream => ProjectXmlFile.Scan(stream, request.Project, scanner))
             .Map(scan => WithImportFindings(scan, projectFile, solutionDirectory));
+    }
+
+    private Result<ProjectReferences> ReadEvaluated(ProjectReadRequest request, ProjectPath projectFile, ProjectPath solutionDirectory)
+    {
+        var evaluator = new ProjectEvaluator(run, solutionDirectory, request.Properties);
+        BoundaryFailure failure = new(ErrorCode.ProjectUnreadable, projectFile.Value, ProjectDescription);
+        return BoundedFileReader.Read(
+            projectFile.Value,
+            FileSizeLimits.SolutionAndProjectBytes,
+            failure,
+            stream => DocumentParser.Read(stream, projectFile.Value, isProject: true))
+            .Map(document => evaluator.Evaluate(document, projectFile, request.Project));
     }
 
     private ProjectReferences WithImportFindings(ProjectScan scan, ProjectPath projectFile, ProjectPath solutionDirectory)

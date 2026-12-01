@@ -1,4 +1,5 @@
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Infrastructure.Projects.Evaluation;
 
 namespace SlnfGen.Infrastructure.Projects;
 
@@ -14,6 +15,6 @@ internal sealed class ProjectReferenceReaderFactory : IProjectReferenceReaderFac
     /// <returns>A new reader for one run.</returns>
     public IProjectReferenceReader Create(bool followImports)
     {
-        return new ProjectReferenceReader(new ImportIndex());
+        return new ProjectReferenceReader(new ImportIndex(), new EvaluationRun(), followImports);
     }
 }

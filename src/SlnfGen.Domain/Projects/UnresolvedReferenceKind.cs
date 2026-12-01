@@ -40,6 +40,7 @@ public enum UnresolvedReferenceKind
     /// The reference has no usable Include, because the attribute is missing or empty.
     /// </summary>
     MissingInclude,
+
     /// <summary>
     /// The reference is longer than <see cref="ReferenceText.MaxFollowedLength"/> after property expansion, so it is not
     /// followed.
@@ -65,4 +66,25 @@ public enum UnresolvedReferenceKind
     /// The import walk stopped at the depth limit or the count limit, so the rest of the chain is not read.
     /// </summary>
     ImportLimit,
+
+    /// <summary>
+    /// A condition could not be decided, so the element it guards is kept and the file and line are reported.
+    /// </summary>
+    UnknownCondition,
+
+    /// <summary>
+    /// A construct that the evaluator does not support, such as an item transform or an unsupported function. The
+    /// reference is not followed, or it is kept when its condition is the only unknown part.
+    /// </summary>
+    UnsupportedConstruct,
+
+    /// <summary>
+    /// An import whose path could not be decided, so the imported file is not read.
+    /// </summary>
+    ImportUndecided,
+
+    /// <summary>
+    /// A property that is not defined anywhere the evaluator can see. It counts as empty, as it does in MSBuild.
+    /// </summary>
+    UndefinedPropertyEmpty,
 }
