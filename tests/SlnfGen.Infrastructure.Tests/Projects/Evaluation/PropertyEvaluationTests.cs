@@ -143,4 +143,31 @@ public sealed class PropertyEvaluationTests : IDisposable
             .Single(reference => string.Equals(reference.Include, "Missing", StringComparison.Ordinal))
             .Line.ShouldBe(3);
     }
+
+    [Fact]
+    public void EnvironmentVariable_WithThePropertyName_DoesNotDefineTheProperty()
+    {
+        const string name = "TF_BUILD";
+        string? previous = Environment.GetEnvironmentVariable(name);
+        Environment.SetEnvironmentVariable(name, "true");
+        try
+        {
+            solution.WriteText(ProjectPath, SdkProject("""
+                <ItemGroup>
+                  <ProjectReference Include="Lib.csproj" Condition=" '$(TF_BUILD)' == 'true' " />
+                </ItemGroup>
+                """));
+
+            ProjectReferences references = Read(solution, ProjectPath);
+
+            Edges(references).ShouldBeEmpty();
+            Findings(references, UnresolvedReferenceKind.UndefinedPropertyEmpty)
+                .Count(reference => string.Equals(reference.Include, name, StringComparison.Ordinal))
+                .ShouldBe(1);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name, previous);
+        }
+    }
 }
