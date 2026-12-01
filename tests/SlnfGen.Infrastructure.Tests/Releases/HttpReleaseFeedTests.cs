@@ -6,6 +6,7 @@ using SlnfGen.Domain.Versions;
 using SlnfGen.Infrastructure.Releases;
 using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Xunit;
 
@@ -149,7 +150,28 @@ public sealed class HttpReleaseFeedTests
             ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
 
         error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
-        error.Message.ShouldContain("time limit");
+        error.Message.ShouldContain("timed out after 1 second");
+    }
+
+    // The body trickles one byte every 100 ms, so every read is quick, and the body takes about 30 seconds in all. The
+    // deadline is the whole download, so the run stops after about one second.
+    [Fact]
+    public void ReadChecksums_BodyThatKeepsTrickling_IsStoppedAtTheTotalDeadline()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(1));
+        harness.Server.Serve("/latest/download/SHA256SUMS", new ServedResponse(
+            200,
+            new byte[300],
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            ByteInterval: TimeSpan.FromMilliseconds(100)));
+        var clock = Stopwatch.StartNew();
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.ReadChecksums(
+            ReleaseTarget.Latest, OneMebibyte, TestContext.Current.CancellationToken));
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
+        error.Message.ShouldContain("timed out after 1 second");
     }
 
     [Fact]
@@ -263,6 +285,27 @@ public sealed class HttpReleaseFeedTests
         Directory.GetFiles(harness.TemporaryDirectory).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void DownloadArchive_BodyThatKeepsTrickling_IsStoppedAtTheTotalDeadlineAndLeavesNoFile()
+    {
+        using var harness = new FeedHarness(TimeSpan.FromSeconds(1));
+        harness.Server.Serve("/download/v0.2.0/a.zip", new ServedResponse(
+            200,
+            new byte[300],
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            ByteInterval: TimeSpan.FromMilliseconds(100)));
+        var target = ReleaseTarget.ForVersion(ResultAssertions.ValueOf(SemanticVersion.Parse("0.2.0")));
+        var clock = Stopwatch.StartNew();
+
+        Error error = ResultAssertions.ErrorOf(harness.Feed.DownloadArchive(
+            target, "a.zip", 200 * OneMebibyte, new RecordingProgress(), TestContext.Current.CancellationToken));
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        error.Code.ShouldBe(ErrorCode.UpdateFeedUnreachable);
+        error.Message.ShouldContain("timed out after 1 second");
+        Directory.GetFiles(harness.TemporaryDirectory).ShouldBeEmpty();
+    }
+
     /// <summary>
     /// Owns the server, the client, the feed and a folder for downloads, and releases them when the test ends.
     /// </summary>
@@ -275,10 +318,11 @@ public sealed class HttpReleaseFeedTests
         public FeedHarness(TimeSpan timeout, string? baseUrl = null)
         {
             Server = new ReleaseTestServer();
-            client = new HttpClient(handler) { Timeout = timeout };
+            client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
             string address = baseUrl ?? Server.BaseUrl;
             var variables = new FakeEnvironmentVariables(("SLNFGEN_RELEASE_BASE_URL", address));
-            Feed = new HttpReleaseFeed(() => client, variables, temporary.FullPath, "slnfgen/test", timeout);
+            var deadlines = new ReleaseDeadlines(Checksums: timeout, Archive: timeout);
+            Feed = new HttpReleaseFeed(() => client, variables, temporary.FullPath, "slnfgen/test", deadlines);
         }
 
         public ReleaseTestServer Server

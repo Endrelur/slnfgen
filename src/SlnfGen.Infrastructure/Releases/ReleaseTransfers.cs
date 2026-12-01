@@ -26,13 +26,11 @@ internal static class ReleaseTransfers
     /// </summary>
     /// <param name="response">The response whose body is read.</param>
     /// <param name="maxBytes">The largest body that is accepted.</param>
-    /// <param name="readTimeout">The longest wait for the next piece of the body. A stalled body fails after this time.</param>
-    /// <param name="cancellationToken">Stops the read when the user cancels it.</param>
+    /// <param name="cancellationToken">Stops the read when the run is cancelled or its deadline passes.</param>
     /// <returns>The text, or a failure.</returns>
     public static Result<string> ReadText(
         HttpResponseMessage response,
         long maxBytes,
-        TimeSpan readTimeout,
         CancellationToken cancellationToken)
     {
         if (response.Content.Headers.ContentLength is long declared && declared > maxBytes)
@@ -41,7 +39,7 @@ internal static class ReleaseTransfers
         }
 
         var failure = new BoundaryFailure(ErrorCode.UpdateFeedUnreachable, FileDescription, FileDescription);
-        return Guarded(failure, () => ReadBounded(response, maxBytes, readTimeout, cancellationToken), cancellationToken)
+        return Guarded(failure, () => ReadBounded(response, maxBytes, cancellationToken), cancellationToken)
             .Bind(bytes => bytes.Map(content => Encoding.UTF8.GetString(content)));
     }
 
@@ -50,7 +48,6 @@ internal static class ReleaseTransfers
     /// </summary>
     /// <param name="response">The response whose body is saved.</param>
     /// <param name="maxBytes">The largest body that is accepted.</param>
-    /// <param name="readTimeout">The longest wait for the next piece of the body. A stalled body fails after this time.</param>
     /// <param name="temporaryDirectory">The folder that receives the file.</param>
     /// <param name="progress">Receives the progress: percent steps when the size is known, otherwise one step.</param>
     /// <param name="cancellationToken">Stops the download when the user cancels it.</param>
@@ -58,7 +55,6 @@ internal static class ReleaseTransfers
     public static Result<DownloadedArchive> SaveDownload(
         HttpResponseMessage response,
         long maxBytes,
-        TimeSpan readTimeout,
         string temporaryDirectory,
         IProgressReporter progress,
         CancellationToken cancellationToken)
@@ -75,7 +71,7 @@ internal static class ReleaseTransfers
         progress.Start(ProgressPhase, steps);
         Result<string> digest = Guarded(
                 failure,
-                () => CopyToFile(response, path, maxBytes, readTimeout, declared, progress, cancellationToken),
+                () => CopyToFile(response, path, maxBytes, declared, progress, cancellationToken),
                 cancellationToken)
             .Bind(inner => inner);
         progress.Complete();
@@ -130,7 +126,6 @@ internal static class ReleaseTransfers
     private static Result<byte[]> ReadBounded(
         HttpResponseMessage response,
         long maxBytes,
-        TimeSpan readTimeout,
         CancellationToken cancellationToken)
     {
         using Stream source = response.Content.ReadAsStream(cancellationToken);
@@ -144,7 +139,7 @@ internal static class ReleaseTransfers
                 return Result.Failure<byte[]>(Cancelled());
             }
 
-            int read = ReadChunk(source, chunk, readTimeout, cancellationToken);
+            int read = ReadChunk(source, chunk, cancellationToken);
             if (read == 0)
             {
                 return Result.Success(buffer.ToArray());
@@ -164,7 +159,6 @@ internal static class ReleaseTransfers
         HttpResponseMessage response,
         string path,
         long maxBytes,
-        TimeSpan readTimeout,
         long? declared,
         IProgressReporter progress,
         CancellationToken cancellationToken)
@@ -182,7 +176,7 @@ internal static class ReleaseTransfers
                 return Result.Failure<string>(Cancelled());
             }
 
-            int read = ReadChunk(source, chunk, readTimeout, cancellationToken);
+            int read = ReadChunk(source, chunk, cancellationToken);
             if (read == 0)
             {
                 break;
@@ -203,22 +197,12 @@ internal static class ReleaseTransfers
     }
 
     /// <summary>
-    /// Reads the next piece of a body. The wait is limited to the read timeout, so that a stalled server cannot hold the run.
+    /// Reads the next piece of a body. The token is the deadline of the whole request, so a body that trickles in cannot
+    /// hold the run past the limit.
     /// </summary>
-    private static int ReadChunk(Stream source, byte[] chunk, TimeSpan readTimeout, CancellationToken cancellationToken)
+    private static int ReadChunk(Stream source, byte[] chunk, CancellationToken cancellationToken)
     {
-        return ReadChunkAsync(source, chunk, readTimeout, cancellationToken).GetAwaiter().GetResult();
-    }
-
-    private static async Task<int> ReadChunkAsync(
-        Stream source,
-        byte[] chunk,
-        TimeSpan readTimeout,
-        CancellationToken cancellationToken)
-    {
-        using var waitLimit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        waitLimit.CancelAfter(readTimeout);
-        return await source.ReadAsync(chunk.AsMemory(), waitLimit.Token).ConfigureAwait(false);
+        return source.ReadAsync(chunk.AsMemory(), cancellationToken).AsTask().GetAwaiter().GetResult();
     }
 
     private static int ReportProgress(IProgressReporter progress, long total, long? declared, int advanced)

@@ -17,7 +17,7 @@ internal sealed class HttpReleaseFeed(
     IEnvironmentVariables variables,
     string temporaryDirectory,
     string userAgent,
-    TimeSpan readTimeout) : IReleaseFeed, IDisposable
+    ReleaseDeadlines deadlines) : IReleaseFeed, IDisposable
 {
     private readonly HttpClient client = createClient();
 
@@ -36,11 +36,13 @@ internal sealed class HttpReleaseFeed(
     {
         return ReleaseBaseUrl.Resolve(variables).Bind(releaseBase =>
         {
+            using var deadline = new TransferDeadline(limit: deadlines.Checksums, runToken: cancellationToken);
             Uri url = UrlFor(releaseBase, target, ChecksumsFileName);
             string missingMessage = MissingReleaseMessage(releaseBase, target);
-            return Fetch(releaseBase, url, redirects: 0, cancellationToken).Bind(response =>
+            Result<string> text = Fetch(releaseBase, url, redirects: 0, deadline.Token).Bind(response =>
                 Consume(response, current => WhenSuccessful(current, missingMessage, () =>
-                    ReleaseTransfers.ReadText(current, maxBytes, readTimeout, cancellationToken))));
+                    ReleaseTransfers.ReadText(current, maxBytes, deadline.Token))));
+            return deadline.Apply(text);
         });
     }
 
@@ -62,11 +64,13 @@ internal sealed class HttpReleaseFeed(
     {
         return ReleaseBaseUrl.Resolve(variables).Bind(releaseBase =>
         {
+            using var deadline = new TransferDeadline(limit: deadlines.Archive, runToken: cancellationToken);
             Uri url = UrlFor(releaseBase, target, fileName);
             string missingMessage = $"Release {target.Version} has no archive named {fileName}.";
-            return Fetch(releaseBase, url, redirects: 0, cancellationToken).Bind(response =>
+            Result<DownloadedArchive> archive = Fetch(releaseBase, url, redirects: 0, deadline.Token).Bind(response =>
                 Consume(response, current => WhenSuccessful(current, missingMessage, () =>
-                    ReleaseTransfers.SaveDownload(current, maxBytes, readTimeout, temporaryDirectory, progress, cancellationToken))));
+                    ReleaseTransfers.SaveDownload(current, maxBytes, temporaryDirectory, progress, deadline.Token))));
+            return deadline.Apply(archive);
         });
     }
 

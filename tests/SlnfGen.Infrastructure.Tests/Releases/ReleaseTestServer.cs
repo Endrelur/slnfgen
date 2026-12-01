@@ -141,6 +141,18 @@ internal sealed class ReleaseTestServer : IDisposable
             return;
         }
 
+        if (response.ByteInterval is TimeSpan interval)
+        {
+            foreach (byte value in response.Body)
+            {
+                await stream.WriteAsync(new[] { value }).ConfigureAwait(false);
+                await stream.FlushAsync().ConfigureAwait(false);
+                await Task.Delay(interval).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
         await stream.WriteAsync(response.Body).ConfigureAwait(false);
         await stream.FlushAsync().ConfigureAwait(false);
     }

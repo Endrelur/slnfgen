@@ -10,12 +10,14 @@ namespace SlnfGen.Infrastructure.Tests.Releases;
 /// <param name="Headers">Extra headers, such as Location for a redirect.</param>
 /// <param name="SendContentLength">True when the response declares its length; false for a body that ends with the connection.</param>
 /// <param name="StallAfterFirstByte">When set, the server sends one byte of the body and waits this long before it ends.</param>
+/// <param name="ByteInterval">When set, the server sends the body one byte at a time with this pause after each byte.</param>
 internal sealed record ServedResponse(
     int StatusCode,
     byte[] Body,
     IReadOnlyDictionary<string, string> Headers,
     bool SendContentLength = true,
-    TimeSpan? StallAfterFirstByte = null)
+    TimeSpan? StallAfterFirstByte = null,
+    TimeSpan? ByteInterval = null)
 {
     /// <summary>
     /// Creates a response with a text body.

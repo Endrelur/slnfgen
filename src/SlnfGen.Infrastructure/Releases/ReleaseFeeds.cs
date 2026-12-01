@@ -4,8 +4,9 @@ using SlnfGen.Infrastructure.Probes;
 namespace SlnfGen.Infrastructure.Releases;
 
 /// <summary>
-/// Builds the release feed that the update command uses in a real run: an HTTP client with a 30 second limit that does not
-/// follow redirects by itself, and a user agent that names the version of slnfgen.
+/// Builds the release feed that the update command uses in a real run: an HTTP client with a 30 second limit per request
+/// that does not follow redirects by itself, the total deadlines of <see cref="ReleaseDeadlines.Standard"/>, and a user
+/// agent that names the version of slnfgen.
 /// </summary>
 internal static class ReleaseFeeds
 {
@@ -22,7 +23,7 @@ internal static class ReleaseFeeds
             variables: new SystemEnvironmentVariables(),
             temporaryDirectory: Path.GetTempPath(),
             userAgent: $"slnfgen/{ReadVersion()}",
-            readTimeout: RequestTimeout);
+            deadlines: ReleaseDeadlines.Standard);
     }
 
     private static string ReadVersion()
