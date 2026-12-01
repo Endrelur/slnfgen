@@ -162,7 +162,7 @@ function Save-Download {
         }
         $source = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
         try {
-            Copy-Bounded -Source $source -Destination $Destination -Limit $Limit -Url $Url
+            Copy-Bounded -Source $source -Destination $Destination -Limit $Limit -Subject $Url
         }
         finally {
             $source.Dispose()
@@ -173,12 +173,14 @@ function Save-Download {
     }
 }
 
+# Copies a stream to a new file and counts the bytes as it goes, so that a copy stops at the limit whatever the source
+# declares. Subject names what is copied, for the message.
 function Copy-Bounded {
     param(
         [System.IO.Stream]$Source,
         [string]$Destination,
         [long]$Limit,
-        [string]$Url
+        [string]$Subject
     )
 
     $buffer = New-Object byte[] 65536
@@ -192,7 +194,7 @@ function Copy-Bounded {
             }
             $total += $count
             if ($total -gt $Limit) {
-                throw "$Url is larger than $Limit bytes. Nothing was installed."
+                throw "$Subject is larger than $Limit bytes. Nothing was installed."
             }
             $file.Write($buffer, 0, $count)
         }
@@ -355,13 +357,7 @@ function Copy-ExecutableFromArchive([string]$ArchivePath, [string]$Destination, 
         }
         $source = $entry.Open()
         try {
-            $file = [System.IO.File]::Create($Destination)
-            try {
-                $source.CopyTo($file)
-            }
-            finally {
-                $file.Dispose()
-            }
+            Copy-Bounded -Source $source -Destination $Destination -Limit $Limit -Subject 'The slnfgen.exe in the archive'
         }
         finally {
             $source.Dispose()

@@ -463,6 +463,95 @@ function Test-ContainsNoSudoOrElevation {
     Assert-NotContains 'runas' $text.ToLowerInvariant() 'the script'
 }
 
+# Finds the first occurrence of a byte sequence at or after a start offset, and fails when there is none.
+function Find-Bytes([byte[]]$Haystack, [byte[]]$Needle, [int]$Start) {
+    for ($index = $Start; $index -le $Haystack.Length - $Needle.Length; $index++) {
+        $matched = $true
+        for ($offset = 0; $offset -lt $Needle.Length; $offset++) {
+            if ($Haystack[$index + $offset] -ne $Needle[$offset]) {
+                $matched = $false
+                break
+            }
+        }
+        if ($matched) {
+            return $index
+        }
+    }
+    throw 'the zip signature was not found'
+}
+
+# Writes a zip whose slnfgen.exe holds ActualSize zero bytes, then sets the uncompressed size in its local and central headers
+# to DeclaredSize. A zip can declare a size that its data does not have, so the copy must count the bytes itself.
+function New-ZipWithFalseDeclaredSize([string]$Path, [long]$ActualSize, [uint32]$DeclaredSize) {
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (Test-Path -LiteralPath $Path) {
+        Remove-Item -LiteralPath $Path -Force
+    }
+    $zip = [System.IO.Compression.ZipFile]::Open($Path, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $entry = $zip.CreateEntry('slnfgen.exe', [System.IO.Compression.CompressionLevel]::Optimal)
+        $stream = $entry.Open()
+        try {
+            $zeros = New-Object byte[] 65536
+            $left = $ActualSize
+            while ($left -gt 0) {
+                $count = [int][Math]::Min([long]$zeros.Length, $left)
+                $stream.Write($zeros, 0, $count)
+                $left -= $count
+            }
+        }
+        finally {
+            $stream.Dispose()
+        }
+    }
+    finally {
+        $zip.Dispose()
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($Path)
+    $declared = [System.BitConverter]::GetBytes($DeclaredSize)
+    $localOffset = Find-Bytes -Haystack $bytes -Needle ([byte[]](0x50, 0x4b, 0x03, 0x04)) -Start 0
+    $centralOffset = Find-Bytes -Haystack $bytes -Needle ([byte[]](0x50, 0x4b, 0x01, 0x02)) -Start 0
+    [Array]::Copy($declared, 0, $bytes, $localOffset + 22, 4)
+    [Array]::Copy($declared, 0, $bytes, $centralOffset + 24, 4)
+    [System.IO.File]::WriteAllBytes($Path, $bytes)
+}
+
+# The declared size is 1000 bytes and the member holds 400 MiB. A runtime may trust the declared size, and then the install
+# is refused by the zip reader; a runtime that does not trust it is refused by the count in Copy-Bounded. Either way nothing
+# may be installed.
+function Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse {
+    $site = Start-Scenario -Name 'bomb' -Versions @('0.2.0') -Latest $null -Platforms @('win-x64')
+    $bin = Join-Path $script:CurrentFolder 'bin'
+    $folder = Join-Path $site 'download\v0.2.0'
+    New-ZipWithFalseDeclaredSize -Path (Join-Path $folder 'slnfgen-0.2.0-win-x64.zip') -ActualSize 419430400 -DeclaredSize 1000
+    Write-Checksums $folder
+    Publish-Latest -Site $site -Version '0.2.0'
+    $result = Invoke-Installer @('-Dir', $bin)
+    Assert-Equal 1 $result.ExitCode 'exit code'
+    Assert-Missing (Join-Path $bin 'slnfgen.exe')
+}
+
+# Copy-Bounded stops at the limit even when the source has more bytes than it. The file keeps at most the limit.
+function Test-CopyBoundedStopsAtTheLimit {
+    $source = New-Object System.IO.MemoryStream
+    $source.SetLength(2MB)
+    $destination = Join-Path $script:Scratch 'bounded.bin'
+    try {
+        Copy-Bounded -Source $source -Destination $destination -Limit 1MB -Subject 'The test source'
+        throw 'a source longer than the limit was copied'
+    }
+    catch {
+        if ($_.Exception.Message -notlike '*is larger than*') {
+            throw
+        }
+    }
+    $written = (Get-Item -LiteralPath $destination).Length
+    if ($written -gt 1MB) {
+        throw "the destination holds $written bytes, more than the limit"
+    }
+}
+
 $tests = @(
     'Test-InstallsTheLatestReleaseIntoTheFolder',
     'Test-InstallsTheVersionItIsAskedFor',
@@ -474,6 +563,8 @@ $tests = @(
     'Test-RefusesAnOversizedChecksumFile',
     'Test-RefusesAnArchiveWithAnExtraMember',
     'Test-RefusesAnArchiveWithAMemberThatLeavesTheFolder',
+    'Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse',
+    'Test-CopyBoundedStopsAtTheLimit',
     'Test-RefusesAReleaseBaseThatIsNotHttps',
     'Test-RefusesAVersionThatIsNotExact',
     'Test-PrintsThePathHintOnlyWhenTheFolderIsNotOnPath',
