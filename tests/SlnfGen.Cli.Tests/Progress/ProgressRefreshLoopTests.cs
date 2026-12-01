@@ -14,6 +14,7 @@ public sealed class ProgressRefreshLoopTests
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(10);
     private static readonly TimeSpan Wait = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan FirstRedrawLimit = TimeSpan.FromSeconds(10);
 
     [Fact]
     public void WhileAlive_RedrawsTheDisplayOnItsInterval()
@@ -22,19 +23,20 @@ public sealed class ProgressRefreshLoopTests
         inner.Interactive();
         inner.EmitAnsiSequences();
         var console = new WriteCountingConsole(inner);
-        int writesWhenStarted = 0;
-        int writesWhileAlive = 0;
+        bool drewAgain = false;
 
         console.Progress().AutoRefresh(enabled: false).Start(context =>
         {
             using var stopRequested = new ManualResetEventSlim(initialState: false);
             using var redraws = new ProgressRefreshLoop(context, Interval, stopRequested);
-            writesWhenStarted = console.Writes;
-            Thread.Sleep(Wait);
-            writesWhileAlive = console.Writes;
+            int writesWhenStarted = console.Writes;
+
+            // A loaded machine can start the redraw thread late, so the test waits for the first redraw, up to a long limit,
+            // and does not rely on a fixed pause.
+            drewAgain = SpinWait.SpinUntil(() => console.Writes > writesWhenStarted, FirstRedrawLimit);
         });
 
-        writesWhileAlive.ShouldBeGreaterThan(writesWhenStarted);
+        drewAgain.ShouldBeTrue(customMessage: "The loop did not redraw the display while it was alive.");
     }
 
     [Fact]
