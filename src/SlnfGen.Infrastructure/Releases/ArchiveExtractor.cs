@@ -20,6 +20,8 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
     private const long Mebibyte = 1024L * 1024L;
     private const string ZipExtension = "zip";
     private const string ArchiveDescription = "Archive";
+    private const int UnixFileTypeMask = 0xF000;
+    private const int UnixSymbolicLinkType = 0xA000;
     private const UnixFileMode ExecutableMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
         | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
 
@@ -145,6 +147,11 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
                 return Result.Failure(UnsafeEntry());
             }
 
+            if (IsSymbolicLink(entry))
+            {
+                return Result.Failure(LinkEntry());
+            }
+
             if (!string.Equals(entry.FullName, executableName, StringComparison.Ordinal))
             {
                 continue;
@@ -171,13 +178,20 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
     {
         if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
         {
-            return Result.Failure(new Error(
-                Code: ErrorCode.UpdateArchiveInvalid,
-                Message: "The archive contains a link, which slnfgen does not accept.",
-                Path: null));
+            return Result.Failure(LinkEntry());
         }
 
         return IsSafeName(entry.Name) ? Result.Success() : Result.Failure(UnsafeEntry());
+    }
+
+    /// <summary>
+    /// Tells a symbolic link in a zip archive. The archiver stores the Unix mode of the file in the high 16 bits of the
+    /// external attributes. An archive made on Windows stores no mode, so its entries are never links.
+    /// </summary>
+    private static bool IsSymbolicLink(ZipArchiveEntry entry)
+    {
+        int unixMode = entry.ExternalAttributes >> 16;
+        return (unixMode & UnixFileTypeMask) == UnixSymbolicLinkType;
     }
 
     private static bool IsExecutable(string entryName, string executableName, TarEntryType type)
@@ -227,6 +241,14 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
         {
             File.SetUnixFileMode(path, ExecutableMode);
         }
+    }
+
+    private static Error LinkEntry()
+    {
+        return new Error(
+            Code: ErrorCode.UpdateArchiveInvalid,
+            Message: "The archive contains a link, which slnfgen does not accept.",
+            Path: null);
     }
 
     private static Error UnsafeEntry()

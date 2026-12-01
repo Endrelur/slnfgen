@@ -89,7 +89,7 @@ public sealed class ArchiveExtractorTests
         using var temp = new TempDirectory();
         string archive = WriteTarGz(temp, new TarItem("LICENSE", "license"u8.ToArray()));
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "has no slnfgen file");
     }
 
     [Fact]
@@ -98,7 +98,17 @@ public sealed class ArchiveExtractorTests
         using var temp = new TempDirectory();
         string archive = WriteTarGz(temp, new TarItem("slnfgen", Executable), new TarItem("slnfgen", Executable));
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "more than one slnfgen file");
+    }
+
+    [Fact]
+    public void Zip_WithTwoExecutables_IsRefusedInsteadOfTakingTheLast()
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
+        ArchiveFixtures.WriteZip(archive, new ZipItem("slnfgen.exe", Executable), new ZipItem("slnfgen.exe", Executable));
+
+        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "more than one slnfgen.exe file");
     }
 
     [Theory]
@@ -111,7 +121,7 @@ public sealed class ArchiveExtractorTests
         using var temp = new TempDirectory();
         string archive = WriteTarGz(temp, new TarItem(unsafeName, Executable), new TarItem("slnfgen", Executable));
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "unsafe path");
     }
 
     [Theory]
@@ -125,7 +135,7 @@ public sealed class ArchiveExtractorTests
             new TarItem(linkName, Type: TarEntryType.SymbolicLink, LinkName: "/etc/passwd"),
             new TarItem("slnfgen", Executable));
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "contains a link");
     }
 
     [Fact]
@@ -136,7 +146,42 @@ public sealed class ArchiveExtractorTests
             temp,
             new TarItem("slnfgen", Type: TarEntryType.HardLink, LinkName: "/etc/passwd"));
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "contains a link");
+    }
+
+    [Fact]
+    public void TarGz_WithADirectoryNamedLikeTheExecutable_IsRefusedAsMissing()
+    {
+        using var temp = new TempDirectory();
+        string archive = WriteTarGz(temp, new TarItem("slnfgen", Type: TarEntryType.Directory));
+
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "has no slnfgen file");
+    }
+
+    [Fact]
+    public void Zip_WithADirectoryNamedLikeTheExecutable_IsRefusedAsMissing()
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
+        ArchiveFixtures.WriteZip(archive, new ZipItem("slnfgen.exe/", Array.Empty<byte>()));
+
+        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "has no slnfgen.exe file");
+    }
+
+    [Theory]
+    [InlineData("LICENSE")]
+    [InlineData("slnfgen.exe")]
+    public void Zip_WithASymbolicLink_IsRefused(string linkName)
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
+        const int unixSymbolicLinkMode = 0xA1FF << 16;
+        ArchiveFixtures.WriteZip(
+            archive,
+            new ZipItem(linkName, "/etc/passwd"u8.ToArray(), unixSymbolicLinkMode),
+            new ZipItem("slnfgen.exe", Executable));
+
+        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "contains a link");
     }
 
     [Theory]
@@ -149,7 +194,7 @@ public sealed class ArchiveExtractorTests
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
         ArchiveFixtures.WriteZip(archive, new ZipItem(unsafeName, Executable), new ZipItem("slnfgen.exe", Executable));
 
-        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "unsafe path");
     }
 
     [Fact]
@@ -159,7 +204,7 @@ public sealed class ArchiveExtractorTests
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
         ArchiveFixtures.WriteZip(archive, new ZipItem("bin/slnfgen.exe", Executable));
 
-        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "win-x64", ErrorCode.UpdateArchiveInvalid, "has no slnfgen.exe file");
     }
 
     [Fact]
@@ -171,6 +216,7 @@ public sealed class ArchiveExtractorTests
         Error error = ResultAssertions.ErrorOf(Extract(archive, "linux-x64", temp.FullPath, maxBytes: 1000));
 
         error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("larger than the");
         Directory.GetFiles(temp.FullPath, "*.tar.gz").Length.ShouldBe(1);
         Directory.GetFiles(temp.FullPath).Length.ShouldBe(1);
     }
@@ -182,8 +228,10 @@ public sealed class ArchiveExtractorTests
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
         ArchiveFixtures.WriteZip(archive, new ZipItem("slnfgen.exe", ArchiveFixtures.Executable(5000)));
 
-        ResultAssertions.ErrorOf(Extract(archive, "win-x64", temp.FullPath, maxBytes: 1000)).Code
-            .ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        Error error = ResultAssertions.ErrorOf(Extract(archive, "win-x64", temp.FullPath, maxBytes: 1000));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("larger than the");
         Directory.GetFiles(temp.FullPath).Length.ShouldBe(1);
     }
 
@@ -197,8 +245,12 @@ public sealed class ArchiveExtractorTests
             new TarItem("README.md", bulk),
             new TarItem("slnfgen", Executable));
 
-        ResultAssertions.ErrorOf(Extract(archive, "linux-x64", temp.FullPath, maxBytes: 1000)).Code
-            .ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        Error error = ResultAssertions.ErrorOf(Extract(archive, "linux-x64", temp.FullPath, maxBytes: 1000));
+
+        // The budget ends the stream early, and the tar reader then fails on the cut entry. The failure is refused with
+        // the same code, and the message says the file could not be read. It does not name the budget.
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("could not be accessed");
     }
 
     [Fact]
@@ -208,8 +260,10 @@ public sealed class ArchiveExtractorTests
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
         WriteSparseZip(archive, RealExecutableLimit + 1);
 
-        ResultAssertions.ErrorOf(Extract(archive, "win-x64", temp.FullPath, RealExecutableLimit)).Code
-            .ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        Error error = ResultAssertions.ErrorOf(Extract(archive, "win-x64", temp.FullPath, RealExecutableLimit));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("larger than the");
         Directory.GetFiles(temp.FullPath).Length.ShouldBe(1);
     }
 
@@ -247,7 +301,7 @@ public sealed class ArchiveExtractorTests
         string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-linux-x64.tar.gz");
         File.WriteAllText(archive, "this is not an archive");
 
-        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid);
+        AssertRefused(temp, archive, "linux-x64", ErrorCode.UpdateArchiveInvalid, "is not a valid archive");
     }
 
     private static string WriteTarGz(TempDirectory temp, params TarItem[] items)
@@ -279,11 +333,12 @@ public sealed class ArchiveExtractorTests
         return new ArchiveExtractor().ExtractExecutable(archive, platform, destination, maxBytes ?? RealExecutableLimit);
     }
 
-    private static void AssertRefused(TempDirectory temp, string archive, string rid, ErrorCode code)
+    private static void AssertRefused(TempDirectory temp, string archive, string rid, ErrorCode code, string messageFragment)
     {
         Error error = ResultAssertions.ErrorOf(Extract(archive, rid, temp.FullPath));
 
         error.Code.ShouldBe(code);
+        error.Message.ShouldContain(messageFragment);
         Directory.GetFiles(temp.FullPath).ShouldBe([archive]);
     }
 }

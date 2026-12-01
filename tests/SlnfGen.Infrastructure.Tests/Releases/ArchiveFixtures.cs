@@ -52,6 +52,7 @@ internal static class ArchiveFixtures
         foreach (ZipItem item in items)
         {
             ZipArchiveEntry entry = zip.CreateEntry(item.Name, CompressionLevel.Fastest);
+            entry.ExternalAttributes = item.ExternalAttributes;
             using Stream stream = entry.Open();
             stream.Write(item.Content);
         }
