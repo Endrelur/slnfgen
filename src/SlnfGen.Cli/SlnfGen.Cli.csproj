@@ -9,6 +9,10 @@
         <ToolCommandName>slnfgen</ToolCommandName>
         <Description>Generates Visual Studio solution filters (.slnf) from a JSON config.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <!-- Dynamic PGO instruments code during the first calls. A generate run is short, so the instrumentation
+             costs more than it saves. Measured with DOTNET_TieredPGO=0 on the aspnetcore fixture: 515 ms to 458 ms
+             median over 10 runs, sdk 351 ms to 339 ms. See docs/performance.md. -->
+        <TieredPGO>false</TieredPGO>
     </PropertyGroup>
 
     <ItemGroup>
