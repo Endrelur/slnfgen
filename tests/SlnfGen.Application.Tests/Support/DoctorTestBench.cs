@@ -4,6 +4,7 @@ using SlnfGen.Application.Selection;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
+using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Results;
 using SlnfGen.TestSupport;
@@ -109,6 +110,24 @@ internal sealed class DoctorTestBench
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
+        return BuildContext(cancellation.Token);
+    }
+
+    /// <summary>
+    /// Loads the doctor context for the configured filters, with the run cancelled while the first project is read, so
+    /// that the solution graph cannot be built.
+    /// </summary>
+    /// <returns>The loaded context.</returns>
+    public DoctorContext LoadContextCancelledDuringRead()
+    {
+        using var cancellation = new CancellationTokenSource();
+        Ports.ProjectReader
+            .Read(Arg.Any<ProjectReadRequest>())
+            .Returns(_ =>
+            {
+                cancellation.Cancel();
+                return Result.Failure<ProjectReferences>(new Error(ErrorCode.ProjectUnreadable, "Cancelled while reading."));
+            });
         return BuildContext(cancellation.Token);
     }
 

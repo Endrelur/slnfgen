@@ -1,5 +1,6 @@
 using NSubstitute;
 using Shouldly;
+using SlnfGen.Application.Doctor;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Domain.Findings;
@@ -147,5 +148,17 @@ public sealed class DoctorContextLoadingTests
 
         solution.Graph.ShouldNotBeNull();
         solution.LoadFindings.ShouldBeFinding("GEN003", Severity.Error, GenerateScenario.LibPath, "Broken XML.");
+    }
+
+    [Fact]
+    public void LoadContext_GraphCannotBeBuilt_ReportsAnErrorFindingAndNoGraph()
+    {
+        bench.AddAppSolution();
+        bench.UseConfig(DoctorTestBench.AppFilter());
+
+        DoctorSolution solution = bench.LoadContextCancelledDuringRead().Solutions.Single();
+
+        solution.Graph.ShouldBeNull();
+        solution.LoadFindings.ShouldBeFinding(GraphCheck.FindingId, Severity.Error, "could not be built");
     }
 }
