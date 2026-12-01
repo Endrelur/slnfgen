@@ -43,6 +43,7 @@ public sealed class ReleaseBaseUrlTests
     [InlineData("ftp://example.com/releases")]
     [InlineData("https://user:secret@example.com/releases")]
     [InlineData("https://example.com/releases?token=1")]
+    [InlineData("https://example.com/releases#section")]
     [InlineData("not a url")]
     public void Resolve_RejectsAValueThatIsNotAllowed_AndNamesTheVariable(string value)
     {

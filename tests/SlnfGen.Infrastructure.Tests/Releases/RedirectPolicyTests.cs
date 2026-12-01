@@ -51,4 +51,22 @@ public sealed class RedirectPolicyTests
         RedirectPolicy.IsAllowed(new Uri("http://127.0.0.1:8080/download/v0.2.0/SHA256SUMS"), loopback).ShouldBeTrue();
         RedirectPolicy.IsAllowed(new Uri("http://localhost:8080/download/v0.2.0/SHA256SUMS"), loopback).ShouldBeFalse();
     }
+
+    [Fact]
+    public void IsAllowed_WithAnOverriddenBase_RefusesTheSameHostOnAnotherPort()
+    {
+        ReleaseBase loopback = ResultAssertions.ValueOf(ReleaseBaseUrl.Resolve(
+            new FakeEnvironmentVariables(("SLNFGEN_RELEASE_BASE_URL", "http://127.0.0.1:8080"))));
+
+        RedirectPolicy.IsAllowed(new Uri("http://127.0.0.1:9090/download/v0.2.0/SHA256SUMS"), loopback).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void IsAllowed_WithAnHttpsBase_RefusesHttpOnTheSameHostAndPort()
+    {
+        ReleaseBase mirror = ResultAssertions.ValueOf(ReleaseBaseUrl.Resolve(
+            new FakeEnvironmentVariables(("SLNFGEN_RELEASE_BASE_URL", "https://mirror.example.com:8443/releases"))));
+
+        RedirectPolicy.IsAllowed(new Uri("http://mirror.example.com:8443/files/SHA256SUMS"), mirror).ShouldBeFalse();
+    }
 }
