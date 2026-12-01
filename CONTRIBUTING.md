@@ -117,7 +117,7 @@ Checklist for every change:
 - [ ] Lines are at most 120 columns. Long argument lists put one argument per line.
 - [ ] LF line endings, UTF-8 without a byte order mark, four spaces, a final newline, no trailing spaces.
 
-Enforced by the build: `dotnet build -warnaserror` fails on unused usings (IDE0005), formatting (IDE0055), blank lines (IDE2000), missing literal names (MA0003), and on methods or types that are too complex or coupled (CA1502, CA1505, CA1506). The limits are in `CodeMetricsConfig.txt`.
+Enforced by the build: `dotnet build -warnaserror` fails on unused usings (IDE0005), formatting (IDE0055), blank lines (IDE2000), missing literal names (MA0003), and on methods or types that are too complex or coupled (CA1502, CA1505, CA1506). The limits are in `CodeMetricsConfig.txt`. CA1506 is 40, which the owner approved. A class is split along a real responsibility, not only to stay under the limit.
 
 Not enforced by a tool, so reviewers check them: method size, cohesion, duplication, and names.
 

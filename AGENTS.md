@@ -76,7 +76,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **Spectre `FlagValue<string>`** is used for `--parallel [N]`. A bare flag with an optional number needs it. Reading the number as text lets `0` and "no number" both mean processor count. Do not change the type to `int` without a test for the bare form.
 - **Option order.** `generate --parallel slnfgen.json` reads the config path as the number and exits 2. Put the config first.
 - **Live and progress.** `Live` is not used. It is not thread-safe and cannot be mixed with status or progress. Progress task updates are thread-safe, so `--parallel` can report progress.
-- **CA1506 (class coupling)** is set to 20 in `CodeMetricsConfig.txt`. A class that needs many collaborators is split. `CliJsonContext` has a scoped `SuppressMessage` with a `Justification` because source generation emits many types.
+- **CA1506 (class coupling)** is set to 40 in `CodeMetricsConfig.txt` (owner approved). The rule counts framework types, so a class that needs many collaborators is split along a real responsibility, not only to stay under the limit. `CliJsonContext` has a scoped `SuppressMessage` with a `Justification` because source generation emits many types.
 - **IDE0290 and internal constructors.** IDE0290 reports simple internal constructors that only assign fields, but it skips some shapes. An architecture test fails on any explicit instance constructor in Application, Infrastructure and Cli, so write a primary constructor by hand.
 - **Root `-v` is version**, on commands `-v` is verbose. Do not reuse `-v` for a new meaning.
 - **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
