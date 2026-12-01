@@ -10,8 +10,9 @@ Project references that come from imported build files are followed, so `generat
 
 - `followImports` defaults to `true`. Project references in `Directory.Build.props`, `Directory.Build.targets` and plain literal `<Import>` elements (also inside imported files) are evaluated and followed. Set `"followImports": false` to get the 0.1.1 graph back.
 - A small evaluator of MSBuild properties and items: properties in document order with config `properties` winning over every file, `MSBuildThisFileDirectory` per file, tri-state conditions (`==`, `!=`, `and`, `or`, `!`, `Exists()`, `HasTrailingSlash()`), `Choose`, the framework identifier from `TargetFramework` (or the first of `TargetFrameworks`), and the path functions `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory` and `Path.Combine`.
-- `GEN007` (warning) for a property that is used but not defined. It counts as empty, as in MSBuild, and is reported once per solution with the first file that uses it. The hint says to set it under `properties`.
-- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit in an imported file.
+- `GEN007` (warning) for a property that is used but not defined. It counts as empty, as in MSBuild. One finding per run gives the count and the first ten names; every name, with its first use, is in the `details` of the finding (shown with `-v`, and in JSON). The hint says to set it under `properties`, and that environment variables are not read.
+- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit in an imported file. One finding per file per run gives the count and the first line; the other lines are in `details`.
+- JSON findings have an optional `details` array, written only for the summary findings.
 
 ### Changed
 
@@ -27,8 +28,8 @@ Project references that come from imported build files are followed, so `generat
 ### Known limits
 
 - Wildcards in `Include` are not expanded (`GEN002`). Item transforms (`@()`, `%()`) and targets are not evaluated.
-- Environment variables and properties defined by the SDK are not read, so they appear as `GEN007`.
-- The evaluator runs on every project. It adds allocation and time to `generate` (see the change notes); caching the imported files across projects is the next step.
+- Environment variables and properties defined by the SDK or Arcade are not read, so they appear as `GEN007`. A `properties` value applies to every project; define project-specific values in the project file.
+- The evaluator runs for every project, so `generate` is slower and allocates more than in 0.1.1. Measured on the pinned fixtures, end to end, the median of five runs, single-threaded: sdk +114 ms, roslyn +183 ms, aspnetcore +547 ms (parallel: +72 to +102 ms, and +275 to +336 ms). The in-process allocation budgets of the integration suite are not met (about 4 times the 0.1.1 allocation). Set `"followImports": false` to get the 0.1.1 cost and graph.
 
 ## [0.1.1] - 2026-12-01
 
