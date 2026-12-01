@@ -42,7 +42,7 @@ Enforcement:
 - Missing XML comments on public types and members: compiler warning CS1591 with `GenerateDocumentationFile`, an error through warnings-as-errors.
 - Missing XML comments on internal types: a test in `SlnfGen.ArchitectureTests` reads each assembly's generated XML documentation file and fails for any type without a non-empty `<summary>`. (CS1591 does not cover internal types.)
 - Named arguments for literals: Meziantou rule MA0003 at warning level.
-- Complexity and coupling: code metrics rules CA1502 (cyclomatic complexity), CA1505 (maintainability index) and CA1506 (class coupling) enabled as warnings through `CodeMetricsConfig.txt`. Thresholds are tighter than the defaults. Starting values are chosen in T1 and recorded in the file with a reason.
+- Complexity and coupling: code metrics rules CA1502 (cyclomatic complexity), CA1505 (maintainability index) and CA1506 (class coupling) enabled as warnings through `CodeMetricsConfig.txt`. Thresholds are tighter than the defaults: CA1502 is 10, CA1505 is 20, and CA1506 is 40 (rev 16, approved by the owner; it was 20 in T1 and that limit forced many tiny forwarding classes, because the rule also counts framework types). A class is split along a real responsibility, never only to get under the limit.
 - `.editorconfig`: block bodies for methods, explicit types unless apparent, no nested ternaries where an analyzer exists.
 - Not machine-checkable, so enforced in review: explaining variables, method size and cohesion, DRY, naming. The maintainer reviewer on the review panel owns readability explicitly, and the same checklist is in `CONTRIBUTING.md` and `AGENTS.md`.
 
