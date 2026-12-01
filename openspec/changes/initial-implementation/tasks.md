@@ -63,3 +63,8 @@ Branch: `feat/initial-implementation`. One draft PR, opened after T1.
 - Contracts, Application and Infrastructure parts of the update use case, the `update` command, `install.sh`, `install.ps1`, `docs/install.md`, README install section, skill and `AGENTS.md` updated, exit code 6.
 - Check: unit tests with fake feed and replacer (up to date, newer, `--check`, checksum mismatch, missing asset, non-self-contained, read-only folder, replace failure keeps the original), architecture tests, an end-to-end test that serves a fake release from a local HTTP server on `127.0.0.1` and runs `install.sh` and `slnfgen update` against it, shellcheck, a PowerShell syntax check on the Windows runner.
 - Done: all scenarios in the install and update sections pass. A failing checksum is shown to leave the installed file unchanged.
+
+## T13: own `.slnx` reader (spec `specs/solution-reading.md`)
+- A streaming `.slnx` reader in Infrastructure behind the existing `ISolutionReader` contract, chosen by file extension next to the Microsoft library adapter for `.sln`. Differential tests against the library on the three fixtures and on generated samples, the `.proj` and `.pyproj` repro, malformed inputs, and a re-measurement of the 10,000 and 50,000 project synthetic solutions.
+- Check: unit tests, the three integration suites (expectations unchanged, `.slnf` hashes identical before and after), `scripts/make-layered-solution.py` measurements.
+- Done: every scenario in `specs/solution-reading.md` is covered. The unknown-type repro generates a filter.

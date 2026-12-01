@@ -29,6 +29,7 @@ Cross-cutting requirements:
 - Dependabot for NuGet and GitHub Actions.
 - Human-readable documentation, a contributor guide in the main README, `AGENTS.md` for AI agents, and an installable agent skill.
 - GitHub Releases with self-contained binaries for linux-x64, win-x64 and osx-arm64, install scripts and a `slnfgen update` command (tasks T11 and T12, spec rev 18).
+- A `.slnx` reader of our own, so project types the Microsoft library does not know (`.proj`, `.pyproj`) no longer fail the whole solution (task T13, spec rev 22).
 - Integration tests of the CLI against big real repositories (`dotnet/sdk` on every PR; `dotnet/roslyn` and `dotnet/aspnetcore` on demand through a manually triggered workflow).
 
 ## Non-goals (this change)
