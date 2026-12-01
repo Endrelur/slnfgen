@@ -8,10 +8,11 @@ archive, and extracts only slnfgen.exe. The extracted copy is run once to check 
 install folder. The downloaded program is not run before the digest check passes. The script needs no administrator rights,
 and it does not change the user PATH: when the folder is not on PATH it prints the line to add.
 
-Works in Windows PowerShell 5.1 and in PowerShell 7 on Windows. Run it with:
+Works in Windows PowerShell 5.1 and in PowerShell 7 on Windows. Run it as a file with:
   powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
-or, to run the latest release from the web:
-  irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex
+or, to run the latest release from the web, as a scriptblock. Parameters go after the closing parenthesis:
+  & ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))
+  & ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1))) -Version 0.1.0 -Dir C:\Tools\slnfgen
 
 .PARAMETER Version
 The exact version to install, such as 0.1.0 or 0.2.0-rc.1. The default is the latest stable release.
@@ -21,17 +22,21 @@ The folder to install into. The default is slnfgen\bin in %LOCALAPPDATA%. The fo
 
 .NOTES
 The environment variable SLNFGEN_RELEASE_BASE_URL replaces the release base, for a mirror. It must start with https://, or be
-http://127.0.0.1 or http://localhost, which the tests use. Any failure ends the script with exit code 1 and an error message
-that names the cause. The archive layout and the file names are described in docs/releasing.md.
+http://127.0.0.1 or http://localhost, which the tests use. A failure names its cause. Run as a file, a failure ends the script
+with exit code 1. Run in a session (the scriptblock form, or Get-Content | Invoke-Expression), it is an error message, and
+the session stays open. The archive layout and the file names are described in docs/releasing.md.
 #>
 param(
-    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$')]
+    # The version is checked in Install-Slnfgen, not here. A [ValidatePattern] attribute on this block breaks the raw form:
+    # Invoke-Expression runs the block as plain statements, and the attribute cannot be attached to a variable that holds ''.
     [string]$Version = '',
+    # In a session, these two assignments replace a user's variables with the same names. The script removes them when it
+    # ends there (see the end of this file), so the names are not left changed. The scriptblock form has its own scope.
     [string]$Dir = ''
 )
 
-# The script body is in a function, so that Set-StrictMode and $ErrorActionPreference apply to the install only. With
-# "irm | iex" the script runs in the user's own session, and a session-wide setting would outlive the install.
+# The script body is in a function, so that Set-StrictMode and $ErrorActionPreference apply to the install only. In a
+# session the script runs in the user's own session, and a session-wide setting would outlive the install.
 function Install-Slnfgen {
     param(
         [string]$RequestedVersion,
@@ -46,6 +51,11 @@ function Install-Slnfgen {
     $maxArchiveBytes = [long]209715200
     $maxExecutableBytes = [long]314572800
     $releaseVersionPattern = '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+
+    # Checked before anything else, so that a bad version installs nothing and makes no request.
+    if ($RequestedVersion -ne '' -and $RequestedVersion -notmatch $releaseVersionPattern) {
+        throw "Version '$(Get-PrintableText $RequestedVersion)' does not match X.Y.Z or X.Y.Z-suffix, such as 0.1.0 or 0.2.0-rc.1. Nothing was installed."
+    }
 
     # Windows PowerShell 5.1 negotiates TLS 1.0 unless TLS 1.2 is added, and the release host needs TLS 1.2.
     [System.Net.ServicePointManager]::SecurityProtocol = `
@@ -130,7 +140,7 @@ function Resolve-InstallFolder([string]$RequestedFolder) {
         return [System.IO.Path]::GetFullPath([System.IO.Path]::Combine((Get-Location).ProviderPath, $RequestedFolder))
     }
     if ([string]::IsNullOrEmpty($env:LOCALAPPDATA)) {
-        throw 'LOCALAPPDATA is not set, so the default folder is unknown. Give a folder with -Dir.'
+        throw 'LOCALAPPDATA is not set, so the default folder is unknown. Give a folder with -Dir, in the scriptblock form (see docs/install.md).'
     }
     return Join-Path $env:LOCALAPPDATA 'slnfgen\bin'
 }
@@ -469,4 +479,22 @@ function Write-PathHint([string]$FolderPath) {
     Write-Host "  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';$FolderPath', 'User')"
 }
 
-Install-Slnfgen -RequestedVersion $Version -TargetFolder $Dir
+# A script that runs as a file has its own scope, and its variables and functions end with it. Otherwise the script was run
+# in the user's session (Invoke-Expression, or the scriptblock form), and the names below are removed when it ends, so that
+# a user's own variables and functions are not left changed. A user variable named Version or Dir, or a function with one
+# of these names, is replaced at the start and cannot be restored: that is the price of the raw form. The finally block
+# runs after a failure too, and the failure is still reported.
+$runFromFile = -not [string]::IsNullOrEmpty($PSCommandPath)
+try {
+    Install-Slnfgen -RequestedVersion $Version -TargetFolder $Dir
+}
+finally {
+    if (-not $runFromFile) {
+        foreach ($name in @('Version', 'Dir', 'runFromFile')) {
+            Remove-Variable -Name $name -ErrorAction SilentlyContinue
+        }
+        foreach ($name in @('Install-Slnfgen', 'Get-PrintableText', 'Get-ReleaseBase', 'Resolve-InstallFolder', 'New-HttpClient', 'Save-Download', 'Copy-Bounded', 'Assert-AddressAllowed', 'Read-ChecksumList', 'Split-ArchiveName', 'Assert-FileDigest', 'Assert-ArchiveMembers', 'Copy-ExecutableFromArchive', 'Assert-ReportedVersion', 'Invoke-Program', 'Test-ExecutableRunning', 'Put-Executable', 'Write-PathHint')) {
+            Remove-Item -LiteralPath "Function:\$name" -ErrorAction SilentlyContinue
+        }
+    }
+}
