@@ -4,7 +4,6 @@ using SlnfGen.Cli.Host;
 using SlnfGen.Cli.Rendering;
 using SlnfGen.Cli.Rendering.Generate;
 using SlnfGen.Contracts.Generate;
-using SlnfGen.Domain.Results;
 using System.ComponentModel;
 
 namespace SlnfGen.Cli.Commands.Generate;
@@ -31,14 +30,13 @@ internal sealed class GenerateCommand(
     protected override int Perform(GenerateSettings settings, CancellationToken cancellationToken)
     {
         GenerateRequest request = settings.ToRequest(environment.ProcessorCount);
-        Result<GenerationReport> result = Runtime.RunWithProgress(
-            settings.ProgressOptions,
-            LoadingLabel,
-            () => useCase.Execute(request, cancellationToken));
-
-        return result.Match(
+        return RunWithReport(
+            options: settings.ProgressOptions,
+            label: LoadingLabel,
+            work: () => useCase.Execute(request, cancellationToken),
+            format: settings.Format,
             onSuccess: report => RenderReport(report, settings),
-            onFailure: error => ReportFailure(error, settings.Format, cancellationToken));
+            cancellationToken: cancellationToken);
     }
 
     private int RenderReport(GenerationReport report, GenerateSettings settings)

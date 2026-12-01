@@ -3,7 +3,6 @@ using SlnfGen.Cli.Composition;
 using SlnfGen.Cli.Rendering;
 using SlnfGen.Cli.Rendering.Doctor;
 using SlnfGen.Contracts.Doctor;
-using SlnfGen.Domain.Results;
 using System.ComponentModel;
 
 namespace SlnfGen.Cli.Commands.Doctor;
@@ -29,14 +28,13 @@ internal sealed class DoctorCommand(
     protected override int Perform(DoctorSettings settings, CancellationToken cancellationToken)
     {
         DoctorRequest request = settings.ToRequest();
-        Result<DoctorReport> result = Runtime.RunWithProgress(
-            settings.ProgressOptions,
-            ChecksLabel,
-            () => useCase.Execute(request, cancellationToken));
-
-        return result.Match(
+        return RunWithReport(
+            options: settings.ProgressOptions,
+            label: ChecksLabel,
+            work: () => useCase.Execute(request, cancellationToken),
+            format: settings.Format,
             onSuccess: report => RenderReport(report, settings),
-            onFailure: error => ReportFailure(error, settings.Format, cancellationToken));
+            cancellationToken: cancellationToken);
     }
 
     private int RenderReport(DoctorReport report, DoctorSettings settings)

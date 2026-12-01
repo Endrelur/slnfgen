@@ -31,9 +31,11 @@ internal sealed class InitCommand(
         InitRequest request = settings.ToRequest(environment.WorkingDirectory);
         Result<InitResult> result = useCase.Execute(request);
 
-        return result.Match(
+        return Finish(
+            result,
+            settings.Format,
             onSuccess: created => RenderCreated(created, settings),
-            onFailure: error => ReportFailure(error, settings.Format, cancellationToken));
+            cancellationToken);
     }
 
     private int RenderCreated(InitResult created, InitSettings settings)
