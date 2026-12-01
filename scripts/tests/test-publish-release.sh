@@ -21,9 +21,25 @@ test_publish_release_refuses_a_folder_that_has_files()
     assert_eq "old" "$(cat "$SCRATCH/out/slnfgen")"
 }
 
-test_publish_release_needs_two_arguments()
+test_publish_release_needs_two_or_three_arguments()
 {
     capture bash "$scripts_dir/publish-release.sh" linux-x64
     assert_status 2
-    assert_contains "Usage: scripts/publish-release.sh <rid> <out-dir>" "$CAPTURED_OUT"
+    assert_contains "Usage: scripts/publish-release.sh <rid> <out-dir> [version]" "$CAPTURED_OUT"
+}
+
+test_publish_release_refuses_a_version_that_is_not_a_release_version()
+{
+    capture bash "$scripts_dir/publish-release.sh" linux-x64 "$SCRATCH/out" "1.2"
+    assert_status 1
+    assert_contains "version '1.2' is not X.Y.Z or X.Y.Z-suffix" "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/out"
+}
+
+test_publish_release_refuses_a_version_with_a_shell_character()
+{
+    capture bash "$scripts_dir/publish-release.sh" linux-x64 "$SCRATCH/out" "0.2.0;rm"
+    assert_status 1
+    assert_contains "is not X.Y.Z or X.Y.Z-suffix" "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/out"
 }
