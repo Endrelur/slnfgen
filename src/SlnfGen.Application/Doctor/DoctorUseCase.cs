@@ -4,6 +4,7 @@ using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
+using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Doctor;
@@ -22,7 +23,10 @@ internal sealed class DoctorUseCase(
 {
     private readonly DoctorContextBuilder contextBuilder = new(
         configLoader,
-        new DoctorSolutionLoader(solutionReader, projectReferenceReader, selectionResolver, filterStore));
+        solutionReader,
+        projectReferenceReader,
+        selectionResolver,
+        filterStore);
 
     /// <summary>
     /// Runs every doctor check against the configuration and reports the findings.
@@ -38,6 +42,22 @@ internal sealed class DoctorUseCase(
             return Result.Failure<DoctorReport>(CancellationErrors.Cancelled());
         }
 
-        return Result.Success(DoctorReportFactory.Create(checks, context));
+        return Result.Success(RunChecks(context));
+    }
+
+    /// <summary>
+    /// Runs the checks in their registered order and gathers their findings into one report.
+    /// </summary>
+    /// <param name="context">What doctor loaded for the run.</param>
+    /// <returns>The report with the findings of every check, in check order.</returns>
+    private DoctorReport RunChecks(DoctorContext context)
+    {
+        List<Finding> findings = [];
+        foreach (IDoctorCheck check in checks)
+        {
+            findings.AddRange(check.Run(context));
+        }
+
+        return new DoctorReport(findings);
     }
 }

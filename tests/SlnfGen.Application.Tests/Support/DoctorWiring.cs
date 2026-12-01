@@ -18,12 +18,12 @@ internal static class DoctorWiring
     /// <returns>The loaded context.</returns>
     public static DoctorContext LoadContext(GenerateTestBench ports, CancellationToken cancellationToken)
     {
-        var solutionLoader = new DoctorSolutionLoader(
+        var builder = new DoctorContextBuilder(
+            configLoader: ports.ConfigLoader,
             solutionReader: ports.SolutionReader,
             projectReader: ports.ProjectReader,
             selectionResolver: new SelectionResolver(),
             filterStore: ports.FilterStore);
-        var builder = new DoctorContextBuilder(configLoader: ports.ConfigLoader, solutionLoader: solutionLoader);
         return builder.Build(TestConfig.ConfigPath, cancellationToken);
     }
 
