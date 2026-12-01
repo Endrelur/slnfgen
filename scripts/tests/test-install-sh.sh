@@ -630,6 +630,23 @@ test_install_sh_parses_as_posix_sh()
     fi
 }
 
+# The one-liner of the docs, curl ... | sh -s -- --version 0.1.0 --dir <folder>, run against the local release. sh reads the
+# script from the pipe, and the arguments after -s -- reach the script. The release attaches install.sh, so the test serves it.
+test_install_sh_runs_from_a_pipe_with_arguments()
+{
+    build_standard_site
+    cp -- "$scripts_dir/install.sh" "$SCRATCH/site/install.sh"
+    serve_site
+    mkdir -p -- "$SCRATCH/home" "$SCRATCH/tmp"
+    capture env -i PATH="$PATH" HOME="$SCRATCH/home" TMPDIR="$SCRATCH/tmp" SLNFGEN_RELEASE_BASE_URL="$site_base" \
+        sh -c 'curl -fsSL "$SLNFGEN_RELEASE_BASE_URL/install.sh" | sh -s -- --version 0.1.0 --dir "$1"' sh "$SCRATCH/bin"
+    assert_status 0
+    assert_contains "Installed slnfgen 0.1.0 to $SCRATCH/bin/slnfgen" "$CAPTURED_OUT"
+    assert_eq "0.1.0" "$("$SCRATCH/bin/slnfgen" --version)"
+    assert_only_slnfgen_in "$SCRATCH/bin"
+    assert_no_leftovers
+}
+
 # The archive names are written by package-release.sh and parsed by install.sh. This test builds all three platforms with the
 # packager, then checks that the checksum list holds the names the packager wrote and that the installer requests the one for
 # this platform by exactly that name. A change to one side alone fails here.
