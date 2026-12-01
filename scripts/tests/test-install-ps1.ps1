@@ -424,8 +424,11 @@ function Test-PrintsNoControlCharactersFromTheReleaseFiles {
     $result = Invoke-Installer @('-Dir', $bin)
     Assert-Equal 1 $result.ExitCode 'exit code'
     Assert-Contains 'is not a slnfgen archive name' $result.Output 'the message'
-    Assert-NotContains ([string][char]27) $result.Output 'the message holds an escape character'
-    Assert-NotContains ([string][char]7) $result.Output 'the message holds a bell character'
+    # PowerShell 7 colours its own error text with SGR sequences (ESC [ ... m). Those are removed first, so that any other
+    # escape character in the output is one that came from the release file.
+    $withoutColours = [regex]::Replace($result.Output, [string][char]27 + '\[[0-9;]*m', '')
+    Assert-NotContains ([string][char]27) $withoutColours 'the message holds an escape character'
+    Assert-NotContains ([string][char]7) $withoutColours 'the message holds a bell character'
 }
 
 function Test-RefusesAVersionThatIsNotExact {
