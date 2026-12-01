@@ -1,0 +1,62 @@
+using Microsoft.Extensions.DependencyInjection;
+using SlnfGen.Cli.Composition;
+using SlnfGen.Contracts.Generate;
+using SlnfGen.Domain.Results;
+using System.Diagnostics;
+
+namespace SlnfGen.IntegrationTests.Performance;
+
+/// <summary>
+/// Runs the generate pipeline in process, through the composition the program uses, and measures what one run allocates and
+/// how long it takes. Only the first warm-up run writes the filter files; later runs find them unchanged, which is the steady
+/// state of a repeated run.
+/// </summary>
+internal sealed class GenerateMeasurement(string configPath)
+{
+    private readonly IGenerateFiltersUseCase useCase = new ServiceCollection()
+        .AddSlnfGen()
+        .BuildServiceProvider()
+        .GetRequiredService<IGenerateFiltersUseCase>();
+
+    /// <summary>
+    /// Runs the warm-up runs, then the measured runs, and records each run's allocated bytes and wall time.
+    /// </summary>
+    /// <param name="warmUpRuns">Runs that are not recorded.</param>
+    /// <param name="measuredRuns">Runs that are recorded.</param>
+    /// <returns>The samples of the measured runs.</returns>
+    public MeasurementSamples Measure(int warmUpRuns, int measuredRuns)
+    {
+        for (int run = 0; run < warmUpRuns; run++)
+        {
+            RunOnce();
+        }
+
+        long[] allocatedBytes = new long[measuredRuns];
+        double[] wallMilliseconds = new double[measuredRuns];
+        for (int run = 0; run < measuredRuns; run++)
+        {
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            long startedAt = Stopwatch.GetTimestamp();
+            RunOnce();
+            wallMilliseconds[run] = Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+            allocatedBytes[run] = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+        }
+
+        return new MeasurementSamples(allocatedBytes, wallMilliseconds);
+    }
+
+    private void RunOnce()
+    {
+        var request = new GenerateRequest(
+            ConfigPath: configPath,
+            DryRun: false,
+            ShowDiff: false,
+            CheckOnly: false,
+            Parallelism: 1);
+        Result<GenerationReport> result = useCase.Execute(request, CancellationToken.None);
+        if (!result.TryGetValue(out GenerationReport? report) || report.Filters.Count == 0)
+        {
+            throw new InvalidOperationException($"The generate run failed for '{configPath}'.");
+        }
+    }
+}

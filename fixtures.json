@@ -41,7 +41,12 @@
         "referencesWithCaseOnlyMismatch": 0
       }
     },
-    "centralProject": "dotnet"
+    "centralProject": "dotnet",
+    "performance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
+      "allocatedBytes": 9918592,
+      "wallMilliseconds": 28.8
+    }
   },
   "roslyn": {
     "url": "https://github.com/dotnet/roslyn",
@@ -85,7 +90,12 @@
         "referencesWithCaseOnlyMismatch": 0
       }
     },
-    "centralProject": "Microsoft.CodeAnalysis.LanguageServer"
+    "centralProject": "Microsoft.CodeAnalysis.LanguageServer",
+    "performance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
+      "allocatedBytes": 23129080,
+      "wallMilliseconds": 94.3
+    }
   },
   "aspnetcore": {
     "url": "https://github.com/dotnet/aspnetcore",
@@ -131,6 +141,11 @@
         "referencesWithCaseOnlyMismatch": 0
       }
     },
-    "centralProject": "Microsoft.AspNetCore"
+    "centralProject": "Microsoft.AspNetCore",
+    "performance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
+      "allocatedBytes": 54149592,
+      "wallMilliseconds": 210.3
+    }
   }
 }

@@ -10,10 +10,12 @@ namespace SlnfGen.IntegrationTests.Support;
 /// <param name="Properties">The property values the configuration sets, such as RepoRoot. Each is a path relative to the
 /// solution folder, as the oracle reads it. The scenario writes it relative to the configuration file.</param>
 /// <param name="Expectations">The numbers the run must produce, observed on the pinned commit and computed by the oracle.</param>
+/// <param name="Performance">The recorded baseline that the performance guard compares with, or null before one is recorded.</param>
 internal sealed record FixturePin(
     string Url,
     string Commit,
     string Solution,
     string CentralProject,
     IReadOnlyDictionary<string, string> Properties,
-    FixtureExpectations Expectations);
+    FixtureExpectations Expectations,
+    FixturePerformance? Performance = null);
