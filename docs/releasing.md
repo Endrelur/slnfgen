@@ -68,6 +68,10 @@ gh attestation verify slnfgen-0.2.0-linux-x64.tar.gz --repo Endrelur/slnfgen
 
 A passing check exits 0. Compare the source commit that the attestation names with the tagged commit before you trust the archive.
 
+## Check the update path by hand
+
+`scripts/tests/e2e-update.sh` publishes the linux-x64 binary as 0.1.0 and 0.2.0, packages both, serves the release tree on `127.0.0.1`, and runs `slnfgen update` through the real HTTP feed. It covers `--check`, the update, up to date, a downgrade, a checksum mismatch that leaves the file unchanged, a missing version, and a copy started through `dotnet`. It needs the dotnet SDK, `python3`, GNU tar and gzip, and takes a few minutes, so `scripts/tests/run.sh` does not run it. Run it before tagging a release that changes the update command or the archive layout.
+
 ## When a smoke job fails
 
 Nothing is published when a smoke job fails. The `release` job does not run.
