@@ -30,6 +30,24 @@ test_package_release_writes_a_tar_gz_with_the_executable_and_documents()
     [ -x "$SCRATCH/extracted/slnfgen" ] || { echo "    the executable is not executable after extraction"; exit 1; }
 }
 
+# Every member of a tar.gz is owned by user 0 and group 0, so an archive does not carry the packager's account.
+test_package_release_owns_every_member_by_root()
+{
+    make_publish_dir "$SCRATCH/publish"
+    capture bash "$scripts_dir/package-release.sh" 0.1.0 linux-x64 "$SCRATCH/publish" "$SCRATCH/out"
+    assert_status 0
+    local line
+    local owner
+    local members=0
+    while IFS= read -r line; do
+        # Fields of tar -tv: mode, owner/group, size, date, time, name.
+        read -r _mode owner _rest <<< "$line"
+        assert_eq "0/0" "$owner"
+        members=$((members + 1))
+    done < <(tar -tvzf "$SCRATCH/out/slnfgen-0.1.0-linux-x64.tar.gz")
+    assert_eq "3" "$members"
+}
+
 test_package_release_names_the_osx_archive_with_its_runtime_identifier()
 {
     make_publish_dir "$SCRATCH/publish"

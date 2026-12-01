@@ -78,3 +78,16 @@ test_write_checksums_accepts_a_relative_folder()
     assert_status 0
     assert_file "$SCRATCH/dist/SHA256SUMS"
 }
+
+# The tar.gz names are collected before the zip names, so the sort is what puts the zip first here.
+test_write_checksums_sorts_the_names_of_both_archive_kinds_together()
+{
+    mkdir -p -- "$SCRATCH/dist"
+    printf 'zip\n' > "$SCRATCH/dist/slnfgen-a.zip"
+    printf 'tar\n' > "$SCRATCH/dist/slnfgen-b.tar.gz"
+    capture bash "$scripts_dir/write-checksums.sh" "$SCRATCH/dist"
+    assert_status 0
+    local names
+    names="$(sed 's/^[^ ]*  //' "$SCRATCH/dist/SHA256SUMS")"
+    assert_eq $'slnfgen-a.zip\nslnfgen-b.tar.gz' "$names"
+}
