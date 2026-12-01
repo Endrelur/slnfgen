@@ -14,7 +14,9 @@ namespace SlnfGen.Benchmarks.Support;
 internal sealed class RunnerStage(SlnfGenConfig config, ConfigPathResolver paths)
 {
     private readonly FilterRunner runner = new(
-        new FilterGenerator(StageFactory.CreateSelectionResolver(), new SlnfFileStore(), new FilterDiffer()),
+        StageFactory.CreateSelectionResolver(),
+        new SlnfFileStore(),
+        new FilterDiffer(),
         new NullProgress());
 
     /// <summary>

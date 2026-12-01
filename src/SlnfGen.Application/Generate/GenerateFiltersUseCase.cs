@@ -1,15 +1,18 @@
+using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
+using SlnfGen.Domain.Filters;
+using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Generate;
 
 /// <summary>
-/// Runs the generate pipeline for one request: loads the configuration, then hands it to the pipeline.
+/// Runs one generate request: loads the configuration, loads the solution graphs, produces the filters and reports them.
 /// </summary>
 internal sealed class GenerateFiltersUseCase(
     IConfigLoader configLoader,
@@ -20,13 +23,8 @@ internal sealed class GenerateFiltersUseCase(
     IFilterDiffer filterDiffer,
     IProgressReporter progressReporter) : IGenerateFiltersUseCase
 {
-    private readonly GenerationPipeline pipeline = new(
-        solutionReader,
-        projectReferenceReader,
-        filterStore,
-        selectionResolver,
-        filterDiffer,
-        progressReporter);
+    private readonly SolutionGraphLoader graphLoader = new(solutionReader, projectReferenceReader, progressReporter);
+    private readonly FilterRunner filterRunner = new(selectionResolver, filterStore, filterDiffer, progressReporter);
 
     /// <summary>
     /// Generates every filter in the configuration.
@@ -37,6 +35,29 @@ internal sealed class GenerateFiltersUseCase(
     public Result<GenerationReport> Execute(GenerateRequest request, CancellationToken cancellationToken)
     {
         return configLoader.Load(request.ConfigPath)
-            .Bind(config => pipeline.Run(config, request, cancellationToken));
+            .Bind(config => Run(config, request, cancellationToken));
+    }
+
+    private Result<GenerationReport> Run(SlnfGenConfig config, GenerateRequest request, CancellationToken cancellationToken)
+    {
+        ConfigPathResolver paths = new(config);
+        WriteMode writeMode = request.DryRun || request.CheckOnly ? WriteMode.Preview : WriteMode.Write;
+        return graphLoader.Load(config, paths, request.Parallelism, cancellationToken)
+            .Bind(graphs => filterRunner.RunAll(config, graphs, paths, writeMode, cancellationToken)
+                .Map(runs => CreateReport(runs, graphs.Findings)));
+    }
+
+    /// <summary>
+    /// Assembles the report from the outcome of each filter, so that the drift rule lives in one place.
+    /// </summary>
+    /// <param name="runs">What each filter produced, in configuration order.</param>
+    /// <param name="loadFindings">Findings from loading the solutions, which come before the filter findings.</param>
+    /// <returns>The report. It shows drift when any filter differs from the file on disk or has none.</returns>
+    private static GenerationReport CreateReport(IReadOnlyList<FilterRun> runs, IReadOnlyList<Finding> loadFindings)
+    {
+        var outcomes = runs.Select(run => run.Outcome).ToList();
+        List<Finding> findings = [.. loadFindings, .. runs.SelectMany(run => run.Findings)];
+        bool hasDrift = outcomes.Any(outcome => outcome.Diff.Kind != FilterChangeKind.Unchanged);
+        return new GenerationReport(Filters: outcomes, Findings: findings, HasDrift: hasDrift);
     }
 }
