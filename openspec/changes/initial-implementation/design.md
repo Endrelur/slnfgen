@@ -10,11 +10,12 @@ src/
   SlnfGen.Contracts/       public interfaces + request/response types. References Domain only.
     Configuration/  Solutions/  Projects/  Filters/  Generate/  Doctor/  Init/  Progress/
   SlnfGen.Application/     use case and pure-logic implementations. All types internal.
-    Generate/  Selection/  Diff/  Doctor/ (one class per check)  Init/  DependencyInjection/ (AddApplication)
+    Generate/  Solutions/ (shared loading for generate and doctor)  Selection/  Diff/  Findings/  Cancellation/
+    Doctor/ (one class per check, plus the use case and its context builder)  Init/  DependencyInjection/ (AddApplication)
   SlnfGen.Infrastructure/  adapters. All types internal.
-    Configuration/  Solutions/  Projects/  Filters/  ErrorMapping/  DependencyInjection/ (AddInfrastructure)
+    Configuration/  Solutions/  Projects/  Filters/  Files/  Probes/  ErrorMapping/  DependencyInjection/ (AddInfrastructure)
   SlnfGen.Cli/             commands, renderers, composition root.
-    Program.cs  Commands/  Rendering/  Console/  Composition/ (TypeRegistrar, TypeResolver, ExitCodes)
+    Program.cs  Commands/  Rendering/  Host/  Progress/  Timing/  Composition/ (TypeRegistrar, TypeResolver, ExitCodes)
 tests/
   SlnfGen.Domain.Tests, .Application.Tests, .Infrastructure.Tests, .Cli.Tests,
   .ArchitectureTests, .IntegrationTests
@@ -72,7 +73,7 @@ Interfaces (declared in `SlnfGen.Contracts`):
 - `ISolutionReader`: path -> `Result<SolutionModel>` (project paths only, folders excluded).
 - `IProjectReferenceReader`: project path -> `Result<ProjectReferences>` (resolved targets, plus unresolved items with reason).
 - `IFilterStore`: read an existing `.slnf`, write an `.slnf` atomically.
-- `IProgressReporter`: `Started(phase, total)`, `Advanced()`, `Completed()`. The Cli supplies a Spectre implementation, tests supply NSubstitute or a recording fake.
+- `IProgressReporter`: `Start(phase, total)`, `Advance()`, `Complete()`. The Cli supplies a Spectre implementation, tests supply NSubstitute or a recording fake.
 - `ISelectionResolver`, `IFilterDiffer`: pure logic.
 - `IGenerateFiltersUseCase`, `IDoctorUseCase`, `IInitConfigUseCase`: use cases, with request and response types (`GenerateRequest`, `GenerationReport`, `DoctorRequest`, `DoctorReport`).
 - `IDoctorCheck`: one implementation per check, injected as `IEnumerable<IDoctorCheck>`.
@@ -80,10 +81,10 @@ Interfaces (declared in `SlnfGen.Contracts`):
 
 Use cases (one class each, one reason to change):
 
-- `GenerateFiltersUseCase`: load config, load solution, read projects (sequential, or `Parallel.ForEachAsync` with the requested degree), build graph, resolve each filter via `SelectionResolver`, compute diffs via `FilterDiffer`, write unless dry-run, return a `GenerationReport`.
+- `GenerateFiltersUseCase`: load config, load solutions through the shared `SolutionGraphLoader`, run each filter through `FilterRunner` (selection by `SelectionResolver`, diff by `FilterDiffer`, writes and reads by `FilterPersister`), return a `GenerationReport`. Project reading is `ProjectReadRunner` (sequential, or `Parallel.For` with the requested degree). The flow with class names is in `docs/architecture.md`.
 - `SelectionResolver`: pure function, no IO.
 - `FilterDiffer`: pure function.
-- `DoctorUseCase`: runs a list of `IDoctorCheck` implementations. Open for extension: add a check, do not edit the use case.
+- `DoctorUseCase`: builds a context through `DoctorContextBuilder` (which reuses `SolutionGraphLoader`), then runs a list of `IDoctorCheck` implementations. Open for extension: add a check, do not edit the use case.
 - `InitConfigUseCase`.
 
 Pattern matching: exact-name dictionary plus glob via `Microsoft.Extensions.FileSystemGlobbing` `Matcher` against in-memory path lists. Chosen over hand-written glob code to avoid bugs. Revisit only if a benchmark shows measurable cost.
@@ -101,7 +102,7 @@ Pattern matching: exact-name dictionary plus glob via `Microsoft.Extensions.File
 - `GenerateCommand`, `DoctorCommand`, `InitCommand`, `SchemaCommand`, with settings classes that validate through Spectre `ValidationResult`.
 - DI through a `TypeRegistrar` and `TypeResolver` over `Microsoft.Extensions.DependencyInjection` (rules under Layers and projects). Command classes are created with `ActivatorUtilities`. `IAnsiConsole` is injected so tests substitute `TestConsole`.
 - Animations: `AnsiConsole.Status` while loading, `Progress` for per-project parsing and per-filter writing. Progress task updates are thread-safe, so `--parallel` works. `Live` is not used (not thread-safe, cannot be mixed with status/progress). A `ConsoleCapabilities` helper decides animated or plain output.
-- Renderers (text and JSON) are separate classes behind an `IReportRenderer` interface, so adding a format does not touch the commands.
+- Renderers (text and JSON) are separate classes behind per-command interfaces (`IGenerateReportRenderer`, `IDoctorReportRenderer`, `IInitReportRenderer`, all deriving from `IFormatRenderer`), so adding a format does not touch the commands.
 - Exit code mapping lives in one `ExitCodes` class.
 
 ## Concurrency
