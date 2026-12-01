@@ -451,3 +451,28 @@ test_install_sh_reads_the_archive_names_that_package_release_writes()
     assert_status 0
     assert_contains "GET /download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz" "$(cat "$SCRATCH/site.server.log")"
 }
+
+# A planted symlink at the temporary name must not redirect the copy. The shim stands in for an attacker who creates the
+# name before cp runs: it links the destination of cp to a victim file when no file exists there yet. Creating the file
+# with mktemp, which refuses an existing name, leaves nothing for the attacker to plant.
+test_install_sh_does_not_write_through_a_planted_symlink()
+{
+    serve_standard_site
+    local victim="$SCRATCH/victim.txt"
+    local real_cp
+    real_cp="$(command -v cp)"
+    printf 'keep me\n' > "$victim"
+    mkdir -p -- "$SCRATCH/shim" "$SCRATCH/bin"
+    cat > "$SCRATCH/shim/cp" << SHIM
+#!/bin/sh
+for dest in "\$@"; do :; done
+if [ ! -e "\$dest" ] && [ ! -L "\$dest" ]; then ln -s -- "$victim" "\$dest"; fi
+exec "$real_cp" "\$@"
+SHIM
+    chmod 0755 -- "$SCRATCH/shim/cp"
+    install_path="$SCRATCH/shim:$PATH"
+    run_install --dir "$SCRATCH/bin"
+    assert_eq "keep me" "$(cat -- "$victim")"
+    [ ! -L "$SCRATCH/bin/slnfgen" ] || { echo "    the installed slnfgen is a symlink"; exit 1; }
+    assert_eq "0.2.0" "$("$SCRATCH/bin/slnfgen" --version)"
+}

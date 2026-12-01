@@ -395,7 +395,9 @@ install_executable() {
     if [ -d "$target" ]; then
         fail "$target is a folder. Nothing was installed. Choose another folder with --dir."
     fi
-    install_temp="$install_dir/.slnfgen-install.$$"
+    # mktemp creates the name exclusively, so a symlink that someone planted at a guessable name cannot receive the copy.
+    install_temp="$(mktemp "$install_dir/.slnfgen-install.XXXXXX")" \
+        || fail "could not create a file in $install_dir. Nothing was installed. Choose another folder with --dir."
     cp -- "$staged_executable" "$install_temp" \
         || fail "could not write to $install_dir. Nothing was installed. Choose another folder with --dir."
     chmod 755 -- "$install_temp"
