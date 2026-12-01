@@ -13,8 +13,6 @@ namespace SlnfGen.Infrastructure.Filters;
 /// </summary>
 internal static class SlnfDocumentFormat
 {
-    private const char UnixSeparator = '/';
-    private const char WindowsSeparator = '\\';
     private const byte LineFeed = (byte)'\n';
 
     private static readonly JsonWriterOptions WriterOptions = new()
@@ -78,7 +76,7 @@ internal static class SlnfDocumentFormat
 
     private static string ToWindowsSeparators(string path)
     {
-        return path.Replace(UnixSeparator, WindowsSeparator);
+        return path.Replace(PathSeparators.Forward, PathSeparators.Backslash);
     }
 
     private static Result<string> TextOf(JsonObject solution, string name, string fullPath)

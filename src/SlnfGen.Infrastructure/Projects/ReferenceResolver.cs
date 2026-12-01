@@ -51,7 +51,7 @@ internal sealed class ReferenceResolver(
 
     private static ProjectPath AbsoluteTargetOf(string expanded, ProjectPath projectDirectory)
     {
-        if (RootedPath.IsRooted(expanded))
+        if (ProjectPath.IsRooted(expanded))
         {
             return RootedPath.Normalise(expanded);
         }

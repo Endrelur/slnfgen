@@ -12,9 +12,9 @@ namespace SlnfGen.Domain.Projects;
 /// </remarks>
 public readonly record struct ProjectPath
 {
-    private const char Separator = '/';
-    private const char WindowsSeparator = '\\';
-    private const char DriveSeparator = ':';
+    private const char Separator = PathSeparators.Forward;
+    private const char WindowsSeparator = PathSeparators.Backslash;
+    private const char DriveSeparator = PathSeparators.Drive;
     private const string ParentSegment = "..";
 
     private readonly string? value;
@@ -85,6 +85,19 @@ public readonly record struct ProjectPath
     }
 
     /// <summary>
+    /// Tells whether a path text is rooted: it starts with a separator, or with an ASCII drive letter and a colon. A rooted
+    /// path does not depend on the folder it is read from, so it is never resolved against one.
+    /// </summary>
+    /// <param name="text">The path text with either separator style.</param>
+    /// <returns>True when the path text is rooted.</returns>
+    public static bool IsRooted(string text)
+    {
+        bool startsWithSeparator = text.Length > 0 && PathSeparators.IsSeparator(text[0]);
+        bool startsWithDrive = text.Length >= 2 && char.IsAsciiLetter(text[0]) && text[1] == DriveSeparator;
+        return startsWithSeparator || startsWithDrive;
+    }
+
+    /// <summary>
     /// Resolves a path relative to this directory, applying <c>..</c> segments.
     /// </summary>
     /// <remarks>
@@ -97,7 +110,7 @@ public readonly record struct ProjectPath
     public ProjectPath Combine(string relative)
     {
         string forwardSlashes = relative.Replace(WindowsSeparator, Separator);
-        if (IsAbsolute(forwardSlashes))
+        if (IsRooted(forwardSlashes))
         {
             return From(forwardSlashes);
         }
@@ -167,12 +180,6 @@ public readonly record struct ProjectPath
     public override string ToString()
     {
         return Text;
-    }
-
-    private static bool IsAbsolute(string forwardSlashes)
-    {
-        bool hasDrive = forwardSlashes.Length >= 2 && forwardSlashes[1] == DriveSeparator;
-        return forwardSlashes.StartsWith(Separator) || hasDrive;
     }
 
     private static List<string> SplitSegments(string forwardSlashes)

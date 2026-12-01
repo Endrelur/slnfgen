@@ -96,7 +96,7 @@ internal sealed class MSBuildPropertyExpander(
     {
         if (string.Equals(name, ThisFileDirectoryName, StringComparison.OrdinalIgnoreCase))
         {
-            return ExpansionOutcome.Expanded(projectDirectory.Value + "/");
+            return ExpansionOutcome.Expanded(projectDirectory.Value + PathSeparators.Forward);
         }
 
         if (string.Equals(name, ProjectDirectoryName, StringComparison.OrdinalIgnoreCase))

@@ -9,11 +9,9 @@ namespace SlnfGen.Application.Selection;
 /// </summary>
 internal sealed class ProjectPatternMatcher(string pattern)
 {
-    private const char Separator = '/';
-    private const char WindowsSeparator = '\\';
     private const char Wildcard = '*';
 
-    private static readonly char[] GlobCharacters = [Separator, WindowsSeparator, Wildcard];
+    private static readonly char[] GlobCharacters = [PathSeparators.Forward, PathSeparators.Backslash, Wildcard];
 
     private readonly string normalizedPattern = NormalizeSeparators(pattern);
     private readonly bool matchesByName = pattern.IndexOfAny(GlobCharacters) < 0;
@@ -93,7 +91,7 @@ internal sealed class ProjectPatternMatcher(string pattern)
 
     private static string NormalizeSeparators(string rawPattern)
     {
-        return rawPattern.Replace(WindowsSeparator, Separator);
+        return rawPattern.Replace(PathSeparators.Backslash, PathSeparators.Forward);
     }
 
     private static Matcher CreatePathMatcher(string rawPattern)

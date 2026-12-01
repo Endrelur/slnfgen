@@ -397,4 +397,19 @@ public sealed class ProjectPathTests
 
         relative.Value.ShouldBe("src/App.csproj");
     }
+
+    [Theory]
+    [InlineData("/x", true)]
+    [InlineData("\\x", true)]
+    [InlineData("C:", true)]
+    [InlineData("C:lib", true)]
+    [InlineData("c:\\x", true)]
+    [InlineData("1:x", false)]
+    [InlineData(":x", false)]
+    [InlineData("lib", false)]
+    [InlineData("", false)]
+    public void IsRooted_OneRuleForEveryReader_NeedsASeparatorOrAnAsciiDriveLetter(string text, bool expected)
+    {
+        ProjectPath.IsRooted(text).ShouldBe(expected);
+    }
 }

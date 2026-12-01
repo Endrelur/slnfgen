@@ -9,11 +9,6 @@ namespace SlnfGen.Application.Solutions;
 /// </summary>
 internal static class PropertyValueResolver
 {
-    private const char UnixSeparator = '/';
-    private const char WindowsSeparator = '\\';
-    private const char DriveSeparator = ':';
-    private static readonly char[] PathSeparators = [UnixSeparator, WindowsSeparator];
-
     /// <summary>
     /// Resolves every property value of a configuration.
     /// </summary>
@@ -48,7 +43,7 @@ internal static class PropertyValueResolver
         }
 
         string folder = configDirectory.Combine(value).Value;
-        return EndsWithSeparator(folder) ? folder : folder + UnixSeparator;
+        return EndsWithSeparator(folder) ? folder : folder + PathSeparators.Forward;
     }
 
     /// <summary>
@@ -64,18 +59,11 @@ internal static class PropertyValueResolver
             return true;
         }
 
-        return IsRooted(value) || value.IndexOfAny(PathSeparators) >= 0;
-    }
-
-    private static bool IsRooted(string value)
-    {
-        bool startsWithSeparator = value.Length > 0 && value[0] is UnixSeparator or WindowsSeparator;
-        bool startsWithDrive = value.Length >= 2 && char.IsAsciiLetter(value[0]) && value[1] == DriveSeparator;
-        return startsWithSeparator || startsWithDrive;
+        return ProjectPath.IsRooted(value) || value.IndexOfAny(PathSeparators.Both) >= 0;
     }
 
     private static bool EndsWithSeparator(string folder)
     {
-        return folder.EndsWith(UnixSeparator);
+        return folder.EndsWith(PathSeparators.Forward);
     }
 }

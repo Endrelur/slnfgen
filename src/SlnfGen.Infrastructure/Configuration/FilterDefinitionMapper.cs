@@ -10,7 +10,6 @@ namespace SlnfGen.Infrastructure.Configuration;
 internal static class FilterDefinitionMapper
 {
     private const string SlnfExtension = ".slnf";
-    private static readonly char[] PathSeparators = ['/', '\\'];
 
     /// <summary>
     /// Maps one filter, checking its name, output file name and rules.
@@ -97,7 +96,7 @@ internal static class FilterDefinitionMapper
             return "is '.' or '..'";
         }
 
-        if (name.IndexOfAny(PathSeparators) >= 0)
+        if (name.IndexOfAny(PathSeparators.Both) >= 0)
         {
             return "contains a path separator";
         }
@@ -142,7 +141,7 @@ internal static class FilterDefinitionMapper
     private static Result<string> FileNameOf(string fileName, string filterName, int index, string configPath)
     {
         string fileNamePath = $"$.filters[{index}].output.fileName";
-        if (fileName.IndexOfAny(PathSeparators) >= 0)
+        if (fileName.IndexOfAny(PathSeparators.Both) >= 0)
         {
             return ConfigErrors.Invalid<string>(
                 $"Filter '{Shown(filterName)}' has output.fileName '{Shown(fileName)}' at {fileNamePath} "
