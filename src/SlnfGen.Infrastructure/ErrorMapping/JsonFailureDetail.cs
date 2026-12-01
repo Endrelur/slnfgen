@@ -13,6 +13,7 @@ internal static class JsonFailureDetail
     private const string RootPath = "$";
     private const string UnmappedMemberMarker = "could not be mapped to any .NET member";
     private const string ConversionMarker = "could not be converted to ";
+    private const string DuplicateMarker = "Duplicate property '";
     private const string PathSuffixMarker = " Path: ";
 
     /// <summary>
@@ -41,6 +42,11 @@ internal static class JsonFailureDetail
         if (message.Contains(ConversionMarker, StringComparison.Ordinal))
         {
             return "the value does not have the expected type.";
+        }
+
+        if (message.Contains(DuplicateMarker, StringComparison.Ordinal))
+        {
+            return $"the property '{LastSegmentOf(exception.Path!)}' appears more than once in the same object.";
         }
 
         return WithoutPathSuffix(message);

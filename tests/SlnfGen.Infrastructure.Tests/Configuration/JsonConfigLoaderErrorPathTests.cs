@@ -79,6 +79,37 @@ public sealed class JsonConfigLoaderErrorPathTests : IDisposable
         error.Message.ShouldContain("the property 'colour' is not part of the format");
     }
 
+    [Fact]
+    public void Load_DuplicateTopLevelKey_FailsNamingTheJsonPathAndTheKey()
+    {
+        string configPath = WriteConfig("""
+            { "solution": "App.sln", "filters": [ { "name": "a" } ],
+              "filters": [ { "name": "b" } ] }
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new JsonConfigLoader().Load(configPath));
+
+        error.Code.ShouldBe(ErrorCode.ConfigInvalid);
+        error.Message.ShouldContain("at $.filters:");
+        error.Message.ShouldContain("the property 'filters' appears more than once");
+        error.Message.ShouldNotContain("ConfigDocument");
+    }
+
+    [Fact]
+    public void Load_DuplicateNestedKey_FailsNamingTheJsonPathAndTheKey()
+    {
+        string configPath = WriteConfig("""
+            { "solution": "App.sln", "filters": [ { "name": "backend", "name": "front" } ] }
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new JsonConfigLoader().Load(configPath));
+
+        error.Code.ShouldBe(ErrorCode.ConfigInvalid);
+        error.Message.ShouldContain("at $.filters[0].name:");
+        error.Message.ShouldContain("the property 'name' appears more than once");
+        error.Message.ShouldNotContain("ConfigFilterDocument");
+    }
+
     private string WriteConfig(string json)
     {
         return directory.WriteText("slnfgen.json", json);
