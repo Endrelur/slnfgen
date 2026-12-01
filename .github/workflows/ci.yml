@@ -124,7 +124,10 @@ jobs:
         run: bash scripts/lint-workflows.sh
 
       - name: Run shellcheck on the scripts
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh scripts/tests/*.sh
+
+      - name: Run the script tests
+        run: bash scripts/tests/run.sh
 
   secrets:
     name: Scan the pull request commits for secrets
