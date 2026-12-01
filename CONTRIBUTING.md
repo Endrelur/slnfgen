@@ -225,7 +225,7 @@ Example: a `--my-option` flag on `generate`.
 
 1. **Settings.** Add the property to `GenerateSettings` with `[CommandOption("--my-option")]` and a `[Description]`. Describe the option in one short sentence. This text is the help text.
 2. **Request.** Add the value to the request record, `GenerateRequest` in `SlnfGen.Contracts/Generate`, and pass it in `ToRequest`.
-3. **Use case.** Read the request in `GenerateFiltersUseCase` or the step it affects. Keep the logic in the Application layer. A request option reaches selection only by extending `GenerateRequest` and the `ISelectionResolver.Resolve` signature in `SlnfGen.Contracts/Filters/ISelectionResolver.cs`, passed down from `GenerationPipeline` through `FilterRunner` and `FilterGenerator`. Otherwise the use case reads it. Selection runs once per filter, so a per-filter setting belongs in `FilterSpec`, as in the config field recipe.
+3. **Use case.** Read the request in `GenerateFiltersUseCase` or the step it affects. Keep the logic in the Application layer. A request option reaches selection only by extending `GenerateRequest` and the `ISelectionResolver.Resolve` signature in `SlnfGen.Contracts/Filters/ISelectionResolver.cs`, passed down from `GenerateFiltersUseCase` through `FilterRunner`. Otherwise the use case reads it. Selection runs once per filter, so a per-filter setting belongs in `FilterSpec`, as in the config field recipe.
 4. **Test the option.** In `tests/SlnfGen.Cli.Tests/Commands/Generate/GenerateOptionTests.cs`, add a test that runs `host.Run("generate", "--my-option")` and checks `host.UseCases.Generate.ReceivedRequest()`.
 5. **Docs.** Add the option to the table in `docs/commands.md` under the command. The `DocsCoverage` test fails until you do.
 

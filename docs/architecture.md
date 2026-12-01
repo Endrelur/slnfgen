@@ -41,17 +41,17 @@ What each layer holds:
 
 ## How a generate run flows
 
-The classes below are the ones a run passes through, in call order. Each arrow is a call; the Contracts interface at the end of a branch is what the class depends on.
+The classes below are the ones a run passes through, in call order. Each arrow is a call; the Contracts interface at the end of a branch is what the class depends on. A run passes through eight application classes and three static helpers. They are in `Application/Generate` and `Application/Solutions`.
 
 1. **Parse.** Spectre.Console.Cli reads the arguments. `GenerateSettings` checks them and builds a `GenerateRequest`.
 2. **Use case.** `GenerateFiltersUseCase.Execute` calls `IConfigLoader.Load`. `JsonConfigLoader` reads the file, maps it to typed filters, and checks the rules (unique names, file names, a solution for each filter).
-3. **Pipeline.** `GenerationPipeline.Run` builds a `ConfigPathResolver` for the config. It resolves each solution and filter path and the property values.
-4. **Load the solutions.** `SolutionGraphLoader.Load` reads each distinct solution once through `SolutionModelReader` and `ISolutionReader`. Solution folders are not projects.
-5. **Read the project files.** `SolutionGraphBuilder` runs `ProjectReadRunner`, which calls `IProjectReferenceReader` for each project. With `--parallel`, the files are read by several workers. Results go into an array indexed by project, so the order never changes.
-6. **Build the graph.** `SolutionGraphAssembler.Assemble` gives each project an integer id and adds the references as edges. References outside the solution, unresolved references and cycles are recorded as findings: `SolutionFindings` for the load-time ones, `GraphCheck` for doctor.
-7. **Run the filters.** `FilterRunner.RunAll` calls `FilterGenerator.Generate` for each filter in order. `FilterGenerator` calls `ISelectionResolver.Resolve`, which builds the start set and the removal set and subtracts. `SolutionFilterComposer.Compose` turns the selection into a filter.
-8. **Persist.** `FilterPersister.Persist` reads the `.slnf` on disk through `ExistingFilterReader` and `IFilterStore`, compares it with `IFilterDiffer`, and writes it unless the run is a dry run or a check. `SlnfFileStore` writes through a temp file, and only when the content changed.
-9. **Report.** `GenerationReportFactory.Create` makes the report. The report goes to a renderer (text or JSON), and `ExitCodes` maps the outcome to the exit code, the only place that does.
+3. **Paths.** The use case builds a `ConfigPathResolver` for the config. It resolves each solution and filter path, and the property values through `PropertyValueResolver`.
+4. **Load the solutions.** `SolutionGraphLoader.Load` reads each distinct solution once through `ISolutionReader`. Solution folders are not projects.
+5. **Read the project files.** `ProjectReadRunner` calls `IProjectReferenceReader` for each project. With `--parallel`, the files are read by several workers. Results go into an array indexed by project, so the order never changes.
+6. **Build the graph.** `SolutionGraphAssembler.Build` gives each project an integer id and adds the references as edges. References outside the solution, unresolved references and unreadable projects are recorded as findings by `SolutionFindings` (GEN001 to GEN003). Cycles are found later by `GraphCheck` in doctor.
+7. **Run the filters.** `FilterRunner.RunAll` runs each filter in order. For each one it calls `ISelectionResolver.Resolve`, which builds the start set and the removal set and subtracts, then composes the filter content: the projects sorted, without duplicates.
+8. **Persist.** `FilterPersister.Persist` reads the `.slnf` on disk through `IFilterStore` (a missing file is normal; an unreadable one is GEN004), compares it with `IFilterDiffer`, and writes it unless the run is a dry run or a check. `SlnfFileStore` writes through a temp file, and only when the content changed.
+9. **Report.** `GenerateFiltersUseCase` builds the `GenerationReport`, which shows drift when a filter differs from disk or has no file. The report goes to a renderer (text or JSON), and `ExitCodes` maps the outcome to the exit code, the only place that does.
 
 ```text
 slnfgen.json ──> config ──┐
@@ -61,7 +61,7 @@ Sample.slnx ──> projects ─┘                                             
                                                                     report (text or json) ──> exit code
 ```
 
-`doctor` uses the same reading steps for each solution: `DoctorContextBuilder` calls `DoctorSolutionLoader`, which uses `DoctorGraphLoader` (a silent, single-worker version of step 4 to 6) and `DoctorFilterLoader`. It then runs a list of checks. Each check is one class and returns findings. The use case does not change when a check is added.
+`doctor` uses the same loader for each solution. `DoctorContextBuilder` reads the configuration, then for each solution calls `SolutionGraphLoader` with a silent progress reporter and one worker, loads the filters that use the solution, and selects them against its graph. `DoctorUseCase` then runs a list of checks. Each check is one class and returns findings, and the use case does not change when a check is added.
 
 The shared solution loading lives in `Application/Solutions`. Generate and doctor both use it. Doctor and generate do not import each other; an architecture test checks this.
 
