@@ -10,7 +10,8 @@ set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
-pins_file="$repo_root/fixtures.json"
+# The pins file can be replaced for a test with SLNFGEN_FIXTURES_PINS, so that the validation can be exercised on a copy.
+pins_file="${SLNFGEN_FIXTURES_PINS:-$repo_root/fixtures.json}"
 fixtures_dir="${SLNFGEN_FIXTURES_DIR:-$repo_root/.fixtures}"
 
 fail() {
@@ -57,13 +58,66 @@ with open(sys.argv[1], encoding="utf-8") as pins_file:
 PYTHON
 }
 
-# Removes a target only when it lies inside the fixtures folder, so that a bad name can never delete other files.
+# Checks every entry of the pins file before anything is fetched or removed. A name, commit, URL or solution path in
+# another form could point a removal outside the fixtures folder or pass an option to git.
+validate_pins() {
+    python3 - "$pins_file" <<'PYTHON' || fail "$pins_file has an invalid entry, see the messages above"
+import json
+import re
+import sys
+
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+URL = re.compile(r"https://github\.com/[A-Za-z0-9._/-]+")
+SOLUTION = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
+
+
+def problems_of(entry_name, entry):
+    if not isinstance(entry, dict):
+        return [f"'{entry_name}' must be a JSON object"]
+    found = []
+    url = entry.get("url")
+    if not isinstance(url, str) or not URL.fullmatch(url):
+        found.append(f"'{entry_name}' url must start with https://github.com/ and hold only letters, digits, dots, dashes, underscores and slashes")
+    commit = entry.get("commit")
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        found.append(f"'{entry_name}' commit must be 40 lowercase hexadecimal characters")
+    solution = entry.get("solution")
+    if not isinstance(solution, str) or not SOLUTION.fullmatch(solution) or ".." in solution.split("/"):
+        found.append(f"'{entry_name}' solution must be a relative path without '..' segments")
+    return found
+
+
+pins_path = sys.argv[1]
+with open(pins_path, encoding="utf-8") as pins_file:
+    pins = json.load(pins_file)
+if not isinstance(pins, dict):
+    sys.stderr.write("fetch-fixtures: the pins file must hold a JSON object\n")
+    sys.exit(1)
+
+errors = []
+for entry_name, entry in pins.items():
+    if not NAME.fullmatch(entry_name):
+        errors.append(f"name '{entry_name}' must start with a letter or digit and hold only letters, digits, dots, dashes and underscores; '.' and '..' are not allowed")
+    errors.extend(problems_of(entry_name, entry))
+
+for error in errors:
+    sys.stderr.write(f"fetch-fixtures: {error}\n")
+sys.exit(1 if errors else 0)
+PYTHON
+}
+
+# Removes a fixture folder only when it is a direct child of the fixtures folder. Both paths are resolved first, so a
+# name, or a symbolic link, that leads anywhere else is refused and nothing is removed.
 remove_fixture_folder() {
     local target="$1"
-    case "$target" in
-        "$fixtures_dir"/?*) rm -rf -- "$target" ;;
-        *) fail "refusing to remove '$target', which is outside $fixtures_dir" ;;
-    esac
+    local root resolved
+    root="$(realpath -m -- "$fixtures_dir")"
+    resolved="$(realpath -m -- "$target")"
+    if [ "$(dirname -- "$resolved")" != "$root" ] || [ "$resolved" = "$root" ]; then
+        fail "refusing to remove '$target': it is not a folder directly inside $fixtures_dir"
+    fi
+    rm -rf -- "$target"
 }
 
 is_checked_out_at() {
@@ -87,7 +141,7 @@ clone_at_commit() {
     mkdir -p -- "$target"
     if ! git -C "$target" init --quiet ||
         ! git -C "$target" remote add origin "$url" ||
-        ! git -C "$target" fetch --quiet --depth 1 --no-tags origin "$commit" ||
+        ! git -C "$target" fetch --quiet --depth 1 --no-tags -- origin "$commit" ||
         ! git -C "$target" -c advice.detachedHead=false checkout --quiet --detach "$commit"; then
         remove_fixture_folder "$target"
         fail "could not fetch $name at $commit from $url. Check the network, and that the pinned commit still exists."
@@ -147,6 +201,7 @@ main() {
     [ "$#" -eq 1 ] || usage
     local requested="$1"
     require_python
+    validate_pins
     command -v git >/dev/null 2>&1 || fail "git is required"
 
     local names=()
