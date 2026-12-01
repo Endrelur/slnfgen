@@ -71,4 +71,15 @@ public sealed class PropertyValueResolverTests
     {
         PropertyValueResolver.IsPathLike(value).ShouldBe(expected);
     }
+
+    [Theory]
+    [InlineData("C:", true)]
+    [InlineData("C:lib", true)]
+    [InlineData("c:\\x", true)]
+    [InlineData("1:x", false)]
+    [InlineData(":x", false)]
+    public void IsPathLike_DriveLetterRule_NeedsAnAsciiLetterBeforeTheColon(string value, bool expected)
+    {
+        PropertyValueResolver.IsPathLike(value).ShouldBe(expected);
+    }
 }
