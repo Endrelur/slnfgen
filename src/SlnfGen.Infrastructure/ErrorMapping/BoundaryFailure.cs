@@ -20,9 +20,20 @@ internal sealed record BoundaryFailure(ErrorCode Code, string Path, string Descr
     /// <returns>A failed result with this failure's code and path.</returns>
     public Result<T> Fail<T>(string detail)
     {
-        return Result.Failure<T>(new Error(
+        return Result.Failure<T>(ErrorFor(detail));
+    }
+
+    /// <summary>
+    /// Creates the error for this file, with the same message and code that <see cref="Fail{T}"/> reports. It is for
+    /// results that are not typed, so a reader can report a failure in a method that returns no value.
+    /// </summary>
+    /// <param name="detail">What went wrong, written so that it follows the path, such as "is not a regular file".</param>
+    /// <returns>The error with this failure's code and path.</returns>
+    public Error ErrorFor(string detail)
+    {
+        return new Error(
             Code: Code,
             Message: $"{Description} '{ReferenceText.Shorten(Path)}' {detail}",
-            Path: Path));
+            Path: Path);
     }
 }

@@ -1,5 +1,6 @@
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
+using SlnfGen.Infrastructure.Files;
 using System.Xml;
 
 namespace SlnfGen.Infrastructure.Projects;
@@ -18,19 +19,7 @@ internal static class ProjectXmlFile
     /// <returns>The references of the project.</returns>
     public static ProjectReferences Scan(Stream stream, ProjectPath project, ProjectFileScanner scanner)
     {
-        using var reader = XmlReader.Create(stream, CreateSettings());
+        using var reader = XmlReader.Create(stream, UntrustedXmlSettings.Create());
         return scanner.Scan(reader, project);
-    }
-
-    private static XmlReaderSettings CreateSettings()
-    {
-        return new XmlReaderSettings
-        {
-            DtdProcessing = DtdProcessing.Prohibit,
-            IgnoreComments = true,
-            IgnoreWhitespace = true,
-            Async = false,
-            XmlResolver = null,
-        };
     }
 }

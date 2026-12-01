@@ -1,26 +1,25 @@
 using SlnfGen.Domain.Projects;
-using LibrarySolution = Microsoft.VisualStudio.SolutionPersistence.Model.SolutionModel;
 
 namespace SlnfGen.Infrastructure.Solutions;
 
 /// <summary>
-/// Converts the projects that the solution library reports into project paths relative to the solution folder, in a
-/// stable order without duplicates.
+/// Converts the project paths that a solution lists into paths relative to the solution folder, in a stable order without
+/// duplicates. Both solution readers end here, so a project is normalised by one rule.
 /// </summary>
 internal static class SolutionProjectList
 {
     /// <summary>
     /// Lists the projects of a solution as paths relative to its folder.
     /// </summary>
-    /// <param name="library">The solution as the library parsed it. The library lists solution folders separately, so
-    /// only projects appear here.</param>
+    /// <param name="projectPaths">The Path of each listed project as the solution writes it, with either separator. Solution
+    /// folders are not included.</param>
     /// <param name="solutionDirectory">The full path of the folder that holds the solution file.</param>
     /// <returns>The project paths, sorted ignoring case and without duplicates.</returns>
-    public static List<ProjectPath> From(LibrarySolution library, string solutionDirectory)
+    public static List<ProjectPath> From(IEnumerable<string> projectPaths, string solutionDirectory)
     {
         var directory = ProjectPath.From(solutionDirectory);
-        return library.SolutionProjects
-            .Select(project => ProjectPath.Relative(directory, directory.Combine(project.FilePath)))
+        return projectPaths
+            .Select(path => ProjectPath.Relative(directory, directory.Combine(path)))
             .Distinct()
             .OrderBy(path => path.Value, StringComparer.OrdinalIgnoreCase)
             .ToList();

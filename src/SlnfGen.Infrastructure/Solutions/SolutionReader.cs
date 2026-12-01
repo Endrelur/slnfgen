@@ -1,16 +1,20 @@
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
-using LibrarySolution = Microsoft.VisualStudio.SolutionPersistence.Model.SolutionModel;
 
 namespace SlnfGen.Infrastructure.Solutions;
 
 /// <summary>
 /// Reads a <c>.sln</c> or <c>.slnx</c> file and returns the projects it lists, so that generation works from the same
-/// project list that Visual Studio shows.
+/// project list that Visual Studio shows. A <c>.slnx</c> file is read by slnfgen's own reader, and a <c>.sln</c> file by the
+/// solution library.
 /// </summary>
 internal sealed class SolutionReader : ISolutionReader
 {
+    private const string SlnExtension = ".sln";
+    private const string SlnxExtension = ".slnx";
+    private const string SolutionDescription = "Solution file";
+
     /// <summary>
     /// Reads the solution at a path.
     /// </summary>
@@ -24,7 +28,7 @@ internal sealed class SolutionReader : ISolutionReader
 
     private static Result<string> FullPathOf(string solutionPath)
     {
-        BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, solutionPath, "Solution file");
+        BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, solutionPath, SolutionDescription);
         return BoundaryGuard.Run(failure, () => Path.GetFullPath(solutionPath));
     }
 
@@ -38,15 +42,36 @@ internal sealed class SolutionReader : ISolutionReader
                 Path: fullPath));
         }
 
-        return SolutionDocumentOpener.Open(fullPath).Map(library => ModelOf(fullPath, library));
+        return ProjectPathsOf(fullPath).Map(projectPaths => ModelOf(fullPath, projectPaths));
     }
 
-    private static SolutionModel ModelOf(string fullPath, LibrarySolution library)
+    private static Result<IReadOnlyList<string>> ProjectPathsOf(string fullPath)
+    {
+        if (IsExtension(fullPath, SlnExtension))
+        {
+            return SolutionDocumentOpener.ReadSlnProjectPaths(fullPath);
+        }
+
+        if (IsExtension(fullPath, SlnxExtension))
+        {
+            return SlnxProjectReader.ReadFile(fullPath);
+        }
+
+        BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
+        return failure.Fail<IReadOnlyList<string>>($"must end in {SlnExtension} or {SlnxExtension}.");
+    }
+
+    private static bool IsExtension(string fullPath, string extension)
+    {
+        return string.Equals(Path.GetExtension(fullPath), extension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static SolutionModel ModelOf(string fullPath, IReadOnlyList<string> projectPaths)
     {
         string solutionDirectory = Path.GetDirectoryName(fullPath)!;
         return new SolutionModel(
             FullPath: fullPath,
             Directory: solutionDirectory,
-            Projects: SolutionProjectList.From(library, solutionDirectory));
+            Projects: SolutionProjectList.From(projectPaths, solutionDirectory));
     }
 }

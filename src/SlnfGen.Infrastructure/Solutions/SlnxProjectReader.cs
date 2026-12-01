@@ -1,0 +1,201 @@
+using SlnfGen.Domain.Projects;
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
+using System.Xml;
+
+namespace SlnfGen.Infrastructure.Solutions;
+
+/// <summary>
+/// Reads the project paths of a <c>.slnx</c> file with an XML reader that slnfgen owns. A project of a type that the
+/// solution library does not know is listed like any other, because the type is not read. The reader takes the Project
+/// elements directly under the Solution element and under its direct Folder elements, in document order, and skips every
+/// other element with its content, as the library does.
+/// </summary>
+internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failure)
+{
+    private const string SolutionDescription = "Solution file";
+    private const string RootElement = "Solution";
+    private const string FolderElement = "Folder";
+    private const string ProjectElement = "Project";
+    private const string PathAttribute = "Path";
+
+    // A solution nests a few levels at most. The limit keeps a skipped element from being read without end.
+    private const int MaxNestingDepth = 64;
+
+    private readonly List<string> projectPaths = [];
+    private readonly HashSet<ProjectPath> listedPaths = [];
+
+    /// <summary>
+    /// Reads the projects of a <c>.slnx</c> file. The file is checked and opened through BoundedFileReader, so a device, a
+    /// pipe, a folder or a file above the size limit is refused before it is read.
+    /// </summary>
+    /// <param name="fullPath">The full path of the solution file.</param>
+    /// <returns>The Path of each project in document order, or a failure that names the file and the line.</returns>
+    public static Result<IReadOnlyList<string>> ReadFile(string fullPath)
+    {
+        BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
+        Result<Result<IReadOnlyList<string>>> outcome = BoundedFileReader.Read(
+            fullPath,
+            FileSizeLimits.SolutionAndProjectBytes,
+            failure,
+            stream => ReadStream(stream, failure));
+        return outcome.Bind(read => read);
+    }
+
+    private static Result<IReadOnlyList<string>> ReadStream(Stream stream, BoundaryFailure failure)
+    {
+        using var xml = XmlReader.Create(stream, UntrustedXmlSettings.Create());
+        return new SlnxProjectReader(xml, failure).ReadSolution();
+    }
+
+    private Result<IReadOnlyList<string>> ReadSolution()
+    {
+        if (!MoveToRootElement())
+        {
+            return failure.Fail<IReadOnlyList<string>>("has no root element.");
+        }
+
+        if (!IsNamed(RootElement))
+        {
+            return failure.Fail<IReadOnlyList<string>>(
+                $"has the root element <{reader.LocalName}> on line {LineOf()}, not <{RootElement}>.");
+        }
+
+        Result children = ReadChildren(insideSolution: true);
+        if (children.TryGetError(out Error error))
+        {
+            return Result.Failure<IReadOnlyList<string>>(error);
+        }
+
+        return Result.Success<IReadOnlyList<string>>(projectPaths);
+    }
+
+    private bool MoveToRootElement()
+    {
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Reads the child elements of the element the reader is on, up to the end of that element.
+    /// </summary>
+    /// <param name="insideSolution">True for the children of the Solution element. A Folder is entered only from there,
+    /// because the library lists no project under a folder that is nested in another folder.</param>
+    private Result ReadChildren(bool insideSolution)
+    {
+        if (reader.IsEmptyElement)
+        {
+            return Result.Success();
+        }
+
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                return Result.Success();
+            }
+
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                Result child = ReadChild(insideSolution);
+                if (child.IsFailure)
+                {
+                    return child;
+                }
+            }
+        }
+
+        return Truncated();
+    }
+
+    private Result ReadChild(bool insideSolution)
+    {
+        if (IsNamed(ProjectElement))
+        {
+            return ReadProject();
+        }
+
+        if (insideSolution && IsNamed(FolderElement))
+        {
+            return ReadChildren(insideSolution: false);
+        }
+
+        return SkipElement();
+    }
+
+    private Result ReadProject()
+    {
+        int line = LineOf();
+        string? path = reader.GetAttribute(PathAttribute);
+        if (string.IsNullOrEmpty(path))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"has a {ProjectElement} without a {PathAttribute} attribute on line {line}."));
+        }
+
+        // The same comparison as the library's duplicate check: separators and letter case do not make two paths differ.
+        if (!listedPaths.Add(ProjectPath.From(path)))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"lists '{path}' more than once; the second listing is on line {line}."));
+        }
+
+        projectPaths.Add(path);
+        return SkipElement();
+    }
+
+    /// <summary>
+    /// Moves the reader past the element it is on, including its content, and checks that no element of the content is
+    /// nested deeper than the limit.
+    /// </summary>
+    private Result SkipElement()
+    {
+        if (reader.IsEmptyElement)
+        {
+            return Result.Success();
+        }
+
+        int startDepth = reader.Depth;
+        while (reader.Read())
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == startDepth)
+            {
+                return Result.Success();
+            }
+
+            if (reader.NodeType == XmlNodeType.Element && reader.Depth > MaxNestingDepth)
+            {
+                return Result.Failure(failure.ErrorFor(
+                    $"is nested more than {MaxNestingDepth} levels deep on line {LineOf()}."));
+            }
+        }
+
+        return Truncated();
+    }
+
+    private Result Truncated()
+    {
+        return Result.Failure(failure.ErrorFor("ends before its Solution element is closed."));
+    }
+
+    private bool IsNamed(string name)
+    {
+        return string.Equals(reader.LocalName, name, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Gets the line of the element the reader is on, or 0 when the reader does not keep line information.
+    /// </summary>
+    private int LineOf()
+    {
+        return reader is IXmlLineInfo lineInfo && lineInfo.HasLineInfo() ? lineInfo.LineNumber : 0;
+    }
+}

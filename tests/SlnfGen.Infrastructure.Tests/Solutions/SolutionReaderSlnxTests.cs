@@ -70,6 +70,27 @@ public sealed class SolutionReaderSlnxTests : IDisposable
     }
 
     [Fact]
+    public void Read_ProjectWithUnknownExtensionAndNoType_ListsTheProject()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Solution>
+              <Project Path="src/C/C.csproj" />
+              <Project Path="src/G/G.proj" />
+              <Project Path="src/P/P.pyproj" />
+            </Solution>
+            """);
+
+        SolutionModel model = ResultAssertions.ValueOf(new SolutionReader().Read(solutionPath));
+
+        model.Projects.Select(project => project.Value).ShouldBe(
+        [
+            "src/C/C.csproj",
+            "src/G/G.proj",
+            "src/P/P.pyproj",
+        ]);
+    }
+
+    [Fact]
     public void Read_SameProjectListedTwiceInOneFile_FailsWithSolutionUnreadable()
     {
         string solutionPath = directory.WriteText("App.slnx", """
