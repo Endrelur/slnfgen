@@ -1,7 +1,6 @@
 using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Install;
-using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using Xunit;
 
@@ -110,7 +109,12 @@ public sealed class FileBinaryReplacerTests
 
         ResultAssertions.ShouldSucceed(Replace(files, windows: true));
 
-        files.Deletes[0].ShouldBeSamePathAs("/opt/slnfgen.exe.old");
+        files.Operations.ShouldBe([
+            "delete /opt/slnfgen.exe.old",
+            "move /opt/slnfgen.exe -> /opt/slnfgen.exe.old",
+            "move /opt/slnfgen.exe.new.tmp -> /opt/slnfgen.exe",
+            "delete /opt/slnfgen.exe.old",
+        ]);
         files.Get("/opt/slnfgen.exe").ShouldBe(New);
     }
 
@@ -141,8 +145,29 @@ public sealed class FileBinaryReplacerTests
         Error error = ResultAssertions.ErrorOf(Replace(files, windows: true));
 
         error.Code.ShouldBe(ErrorCode.UpdateReplaceFailed);
+        error.Message.ShouldNotContain("put back");
         files.Get("/opt/slnfgen.exe").ShouldBe(Old);
         files.Get("/opt/slnfgen.exe.old").ShouldBeNull();
+        files.Get("/opt/slnfgen.exe.new.tmp").ShouldBeNull();
+    }
+
+    [Fact]
+    public void Windows_WhenTheNewFileAndTheOriginalCannotBeMoved_SaysWhereTheOriginalIs()
+    {
+        var files = new InMemoryReplacementFiles();
+        files.Put("/opt/slnfgen.exe", Old);
+        files.Put("/opt/slnfgen.exe.new.tmp", New);
+        files.LockForMove("/opt/slnfgen.exe.new.tmp");
+        files.LockForMove("/opt/slnfgen.exe.old");
+
+        Error error = ResultAssertions.ErrorOf(Replace(files, windows: true));
+
+        error.Code.ShouldBe(ErrorCode.UpdateReplaceFailed);
+        error.Message.ShouldBe(
+            "The new executable could not be moved in, and the original could not be put back. It is at '/opt/slnfgen.exe.old'.");
+        error.Path.ShouldBe("/opt/slnfgen.exe");
+        files.Get("/opt/slnfgen.exe.old").ShouldBe(Old);
+        files.Get("/opt/slnfgen.exe").ShouldBeNull();
         files.Get("/opt/slnfgen.exe.new.tmp").ShouldBeNull();
     }
 

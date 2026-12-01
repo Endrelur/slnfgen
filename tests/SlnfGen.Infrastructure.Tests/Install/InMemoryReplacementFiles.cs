@@ -23,6 +23,11 @@ internal sealed class InMemoryReplacementFiles : IReplacementFiles
     public List<string> Deletes { get; } = [];
 
     /// <summary>
+    /// Gets every move and delete in the order it was made, so that a test can check the sequence of the steps.
+    /// </summary>
+    public List<string> Operations { get; } = [];
+
+    /// <summary>
     /// Gets whether the permissions were copied at least once.
     /// </summary>
     public bool PermissionsCopied
@@ -89,6 +94,7 @@ internal sealed class InMemoryReplacementFiles : IReplacementFiles
         }
 
         Moves.Add((source, destination));
+        Operations.Add($"move {source} -> {destination}");
         contents[destination] = content;
         contents.Remove(source);
     }
@@ -102,6 +108,7 @@ internal sealed class InMemoryReplacementFiles : IReplacementFiles
         }
 
         Deletes.Add(path);
+        Operations.Add($"delete {path}");
         contents.Remove(path);
     }
 
