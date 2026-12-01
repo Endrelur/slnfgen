@@ -1,3 +1,4 @@
+using SlnfGen.Application.Findings;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Findings;
@@ -11,6 +12,8 @@ namespace SlnfGen.Application.Generate;
 /// </summary>
 internal sealed class SolutionGraphBuilder(ProjectReadRunner readRunner)
 {
+    private const string SummaryHint = "Fix the findings listed above and run again to see the rest.";
+
     /// <summary>
     /// Builds one graph per solution and collects the findings made while reading.
     /// </summary>
@@ -31,8 +34,14 @@ internal sealed class SolutionGraphBuilder(ProjectReadRunner readRunner)
         List<Finding> findings = [];
         foreach (ProjectPath solutionPath in solutionPaths)
         {
+            List<Finding> solutionFindings = [];
             Result<ProjectGraph> graph =
-                Build(models[solutionPath], properties, parallelism, findings, cancellationToken);
+                Build(models[solutionPath], properties, parallelism, solutionFindings, cancellationToken);
+            findings.AddRange(FindingCap.Limit(
+                findings: solutionFindings,
+                limit: FindingCap.GraphLimit,
+                scope: $"solution '{solutionPath.Value}'",
+                summaryHint: SummaryHint));
             if (!graph.TryGetValue(out ProjectGraph? projectGraph))
             {
                 graph.TryGetError(out Error graphError);

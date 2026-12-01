@@ -1,3 +1,4 @@
+using SlnfGen.Application.Findings;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Findings;
@@ -14,6 +15,7 @@ internal sealed class SelectionResolver : ISelectionResolver
 {
     private const string IncludeListName = "include";
     private const string ExcludeListName = "exclude";
+    private const string SummaryHint = "Narrow the rules of this filter to see the rest. slnfgen doctor applies the same cap.";
 
     /// <summary>
     /// Applies the include and exclude rules of a filter to the graph.
@@ -37,7 +39,15 @@ internal sealed class SelectionResolver : ISelectionResolver
         findings.AddRange(diagnostics.ExcludedReferences(filter.Name, selected, excluded.Projects));
 
         return diagnostics.CyclesAmong(filter.Name, selected).Map(cycleFindings =>
-            new SelectionResult(Projects: selected, Findings: [.. findings, .. cycleFindings]));
+        {
+            List<Finding> allFindings = [.. findings, .. cycleFindings];
+            IReadOnlyList<Finding> capped = FindingCap.Limit(
+                findings: allFindings,
+                limit: FindingCap.SelectionLimit,
+                scope: $"filter '{filter.Name}'",
+                summaryHint: SummaryHint);
+            return new SelectionResult(Projects: selected, Findings: capped);
+        });
     }
 
     private static ProjectSet StartingSet(FilterSpec filter, ProjectGraph graph, RuleApplication included)
