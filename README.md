@@ -13,7 +13,7 @@ curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.
 Windows, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))
 ```
 
 The script downloads the latest release, checks its SHA-256 digest, and installs `slnfgen` into a folder you own, without administrator rights. [docs/install.md](docs/install.md) covers pinning a version, the PATH line, upgrades, checking the download, proxies, mirrors and the supported systems. Use `slnfgen update` to upgrade later.
