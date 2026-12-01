@@ -1,5 +1,5 @@
+using SlnfGen.Cli.Commands.Shared;
 using SlnfGen.Cli.Rendering.Text;
-using SlnfGen.Cli.Timing;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -55,6 +55,6 @@ internal static class AppExceptionHandler
 
     private static bool IsVerbose(ITypeResolver? resolver)
     {
-        return resolver?.Resolve(typeof(IRunVerbosity)) is IRunVerbosity verbosity && verbosity.IsVerbose;
+        return resolver?.Resolve(typeof(ICommandRuntime)) is ICommandRuntime runtime && runtime.IsVerbose;
     }
 }

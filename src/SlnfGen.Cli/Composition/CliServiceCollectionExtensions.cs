@@ -45,7 +45,6 @@ internal static class CliServiceCollectionExtensions
         var timings = new RunTimings();
         services.AddSingleton<IRunTimings>(timings);
         services.AddSingleton<IRunTimingRecorder>(timings);
-        services.AddSingleton<IRunVerbosity, RunVerbosity>();
     }
 
     private static void AddProgress(IServiceCollection services)

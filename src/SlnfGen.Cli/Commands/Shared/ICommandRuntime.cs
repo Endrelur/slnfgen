@@ -11,6 +11,14 @@ namespace SlnfGen.Cli.Commands.Shared;
 internal interface ICommandRuntime
 {
     /// <summary>
+    /// Gets a value that is true when the user passed --verbose.
+    /// </summary>
+    bool IsVerbose
+    {
+        get;
+    }
+
+    /// <summary>
     /// Records whether the run asked for verbose output, for the last-resort error handler.
     /// </summary>
     /// <param name="verbose">True when the user passed --verbose.</param>

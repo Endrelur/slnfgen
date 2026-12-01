@@ -2,26 +2,34 @@ using SlnfGen.Cli.Composition;
 using SlnfGen.Cli.Progress;
 using SlnfGen.Cli.Rendering;
 using SlnfGen.Cli.Rendering.Failure;
-using SlnfGen.Cli.Timing;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Cli.Commands.Shared;
 
 /// <summary>
-/// Gives every command the same run-time behaviour.
+/// Gives every command the same run-time behaviour, and keeps the verbosity of the current run for the last-resort error
+/// handler.
 /// </summary>
 internal sealed class CommandRuntime(
-    IRunVerbosity verbosity,
     IProgressSession progressSession,
     IEnumerable<IFailureRenderer> failureRenderers) : ICommandRuntime
 {
+    /// <summary>
+    /// Gets a value that is true when the user passed --verbose.
+    /// </summary>
+    public bool IsVerbose
+    {
+        get;
+        private set;
+    }
+
     /// <summary>
     /// Records whether the run asked for verbose output, for the last-resort error handler.
     /// </summary>
     /// <param name="verbose">True when the user passed --verbose.</param>
     public void RecordVerbosity(bool verbose)
     {
-        verbosity.IsVerbose = verbose;
+        IsVerbose = verbose;
     }
 
     /// <summary>
