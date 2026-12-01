@@ -58,6 +58,22 @@ public sealed class SolutionFindingsTests
     }
 
     [Fact]
+    public void UnresolvedReferenceIn_Condition_MessageSaysTheReferenceIsKeptAndDoesNotSayNotResolved()
+    {
+        UnresolvedReference reference = new(
+            Include: "Lib\\Lib.csproj",
+            Reason: "has a Condition that is not evaluated",
+            Kind: UnresolvedReferenceKind.Condition,
+            Line: 3);
+
+        Finding finding = SolutionFindings.UnresolvedReferenceIn(Project, reference);
+
+        finding.Message.ShouldBe(
+            "Reference 'Lib\\Lib.csproj' in 'App/App.csproj' (line 3) has a Condition that is not evaluated; the reference is kept.");
+        finding.Message.ShouldNotContain("not resolved");
+    }
+
+    [Fact]
     public void UnresolvedReferenceIn_UndefinedProperty_HintStillSaysGenerationSkippedTheReference()
     {
         UnresolvedReference reference = new(

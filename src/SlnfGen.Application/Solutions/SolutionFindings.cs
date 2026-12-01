@@ -34,11 +34,23 @@ internal static class SolutionFindings
     public static Finding UnresolvedReferenceIn(ProjectPath project, UnresolvedReference reference)
     {
         string location = reference.Line > 0 ? $" (line {reference.Line})" : string.Empty;
+        string subject = $"Reference '{reference.Include}' in '{project}'{location}";
         return new Finding(
             Id: "GEN002",
             Severity: SeverityOf(reference.Kind),
-            Message: $"Reference '{reference.Include}' in '{project}'{location} is not resolved: {reference.Reason}",
+            Message: MessageOf(subject, reference),
             Hint: HintOf(reference.Kind));
+    }
+
+    private static string MessageOf(string subject, UnresolvedReference reference)
+    {
+        // A conditioned reference is kept, so the message must not say that it was not resolved.
+        if (reference.Kind == UnresolvedReferenceKind.Condition)
+        {
+            return $"{subject} has a Condition that is not evaluated; the reference is kept.";
+        }
+
+        return $"{subject} is not resolved: {reference.Reason}";
     }
 
     private static Severity SeverityOf(UnresolvedReferenceKind kind)

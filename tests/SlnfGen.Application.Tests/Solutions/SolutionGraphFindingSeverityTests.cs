@@ -40,7 +40,6 @@ public sealed class SolutionGraphFindingSeverityTests
     [InlineData(UnresolvedReferenceKind.ItemTransform)]
     [InlineData(UnresolvedReferenceKind.Wildcard)]
     [InlineData(UnresolvedReferenceKind.UpdateOrRemove)]
-    [InlineData(UnresolvedReferenceKind.Condition)]
     [InlineData(UnresolvedReferenceKind.MissingInclude)]
     public void Load_EveryKindExceptImport_ReportsWarning(UnresolvedReferenceKind kind)
     {
@@ -51,6 +50,23 @@ public sealed class SolutionGraphFindingSeverityTests
             kind: kind));
 
         Load().Findings.ShouldBeFinding("GEN002", Severity.Warning, AppPath, "Lib.csproj", "a reason");
+    }
+
+    [Fact]
+    public void Load_ConditionedReference_ReportsWarningThatSaysItIsKept()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath).WithUnresolvedReference(
+            path: AppPath,
+            include: "Lib.csproj",
+            reason: "has a Condition that is not evaluated",
+            kind: UnresolvedReferenceKind.Condition));
+
+        Load().Findings.ShouldBeFinding(
+            "GEN002",
+            Severity.Warning,
+            AppPath,
+            "Lib.csproj",
+            "has a Condition that is not evaluated; the reference is kept.");
     }
 
     private SolutionGraphSet Load()
