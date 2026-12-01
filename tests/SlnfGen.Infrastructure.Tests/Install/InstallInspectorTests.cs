@@ -114,6 +114,29 @@ public sealed class InstallInspectorTests
         error.Message.ShouldContain("linux-arm64");
     }
 
+    // An operating system that is neither Linux, Windows nor macOS must not be taken for Linux, even on x64.
+    [Fact]
+    public void CurrentPlatform_OfAnOperatingSystemThatIsNotLinuxWindowsOrMacOS_IsUnsupportedAndNotLinux()
+    {
+        var facts = new FakePlatformFacts { IsLinux = false, IsWindows = false, IsMacOS = false, ProcessArchitecture = Architecture.X64 };
+
+        Error error = ResultAssertions.ErrorOf(new InstallInspector(facts).CurrentPlatform());
+
+        error.Code.ShouldBe(ErrorCode.UpdateUnsupportedPlatform);
+        error.Message.ShouldContain("unknown-x64");
+    }
+
+    [Fact]
+    public void CurrentPlatform_OfAnUnknownArchitecture_IsUnsupported()
+    {
+        var facts = new FakePlatformFacts { IsLinux = true, ProcessArchitecture = Architecture.S390x };
+
+        Error error = ResultAssertions.ErrorOf(new InstallInspector(facts).CurrentPlatform());
+
+        error.Code.ShouldBe(ErrorCode.UpdateUnsupportedPlatform);
+        error.Message.ShouldContain("linux-other");
+    }
+
     [Fact]
     public void CheckWritable_InAnExistingFolder_Succeeds()
     {
