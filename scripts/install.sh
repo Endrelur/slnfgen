@@ -154,15 +154,22 @@ choose_release_base() {
     if printf '%s' "$release_base" | LC_ALL=C grep -q '[^[:graph:]]'; then
         usage_error "SLNFGEN_RELEASE_BASE_URL contains a space or a control character."
     fi
+    # A user name, a query or a fragment would let the request reach another host than the one that reads as the base.
+    case "$release_base" in
+        *[@?#]*)
+            usage_error "SLNFGEN_RELEASE_BASE_URL may not contain a user name, a query or a fragment: $release_base"
+            ;;
+    esac
     case "$release_base" in
         https://?*)
             base_protocol='=https'
             ;;
-        http://127.0.0.1 | http://127.0.0.1:* | http://127.0.0.1/* | http://localhost | http://localhost:* | http://localhost/*)
-            base_protocol='=http,https'
-            ;;
         *)
-            usage_error "SLNFGEN_RELEASE_BASE_URL must start with https:// (http://127.0.0.1 and http://localhost are for tests): $release_base"
+            # The host must be exactly the loopback name, followed by a port, a path or the end of the address.
+            if ! printf '%s' "$release_base" | grep -Eq '^http://(127\.0\.0\.1|localhost)(:[0-9]+)?(/|$)'; then
+                usage_error "SLNFGEN_RELEASE_BASE_URL must start with https:// (http://127.0.0.1 and http://localhost are for tests): $release_base"
+            fi
+            base_protocol='=http,https'
             ;;
     esac
 }

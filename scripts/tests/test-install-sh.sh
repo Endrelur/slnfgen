@@ -566,10 +566,40 @@ test_install_sh_refuses_an_executable_larger_than_the_limit_and_keeps_the_disk_s
     assert_status 1
     assert_contains "is larger than 314572800 bytes" "$CAPTURED_OUT"
     assert_eq "previous" "$(cat -- "$SCRATCH/bin/slnfgen")"
-    assert_eq "slnfgen" "$(ls -A -- "$SCRATCH/bin" | tr '\n' ' ' | sed 's/ $//')"
+    assert_only_slnfgen_in "$SCRATCH/bin"
     assert_no_leftovers
     if [ "$peak_kib" -gt 317440 ]; then
         echo "    the scratch folder reached $peak_kib KiB, above the 310 MiB bound"
+        exit 1
+    fi
+}
+
+# A release base is an address, nothing more. A user name, a query or a fragment is refused, and a loopback host must be
+# exactly 127.0.0.1 or localhost. Each address below looks like an allowed one to a prefix test. None may reach the server.
+test_install_sh_refuses_release_bases_with_a_user_name_a_query_a_fragment_or_a_lookalike_host()
+{
+    serve_standard_site
+    local base
+    for base in \
+        "http://127.0.0.1.evil.com" \
+        "http://localhost@evil.com" \
+        "http://127.0.0.1:80@evil" \
+        "http://127.0.0.1:x@evil.example:8931/ok" \
+        "https://user:pw@github.com/Endrelur/slnfgen/releases" \
+        "https://x/?a=b" \
+        "https://x/#f"; do
+        run_install_with_base "$base" --dir "$SCRATCH/bin"
+        if [ "$CAPTURED_STATUS" -ne 2 ]; then
+            echo "    base [$base]: expected exit 2, got $CAPTURED_STATUS"
+            echo "    output: $CAPTURED_OUT"
+            exit 1
+        fi
+    done
+    assert_no_file "$SCRATCH/bin/slnfgen"
+    # The server answers GET / once when it starts, so only the release paths count as a request from the installer.
+    if grep -Eq 'GET /(latest|download)/' "$SCRATCH/site.server.log"; then
+        echo "    a request reached the local server, so a refused base was used:"
+        cat -- "$SCRATCH/site.server.log"
         exit 1
     fi
 }

@@ -401,6 +401,18 @@ function Test-RefusesAReleaseBaseThatIsNotHttps {
     Assert-Missing $bin
 }
 
+function Test-RefusesAReleaseBaseWithAUserNameAQueryOrAFragment {
+    $null = Start-Scenario -Name 'base-parts' -Versions @('0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
+    $bin = Join-Path $script:CurrentFolder 'bin'
+    foreach ($base in @('https://user:pw@github.com/Endrelur/slnfgen/releases', 'https://x/?a=b', 'https://x/#f', 'http://localhost@evil.com', 'http://127.0.0.1:80@evil')) {
+        $env:SLNFGEN_RELEASE_BASE_URL = $base
+        $result = Invoke-Installer @('-Dir', $bin)
+        Assert-Equal 1 $result.ExitCode "exit code for $base"
+        Assert-Contains 'may not contain a user name, a query or a fragment' $result.Output "the message for $base"
+    }
+    Assert-Missing $bin
+}
+
 function Test-RefusesAVersionThatIsNotExact {
     $null = Start-Scenario -Name 'version' -Versions @('0.2.0') -Latest '0.2.0' -Platforms @('win-x64')
     $bin = Join-Path $script:CurrentFolder 'bin'
@@ -566,6 +578,7 @@ $tests = @(
     'Test-RefusesAnExecutableLargerThanTheLimitWhoseDeclaredSizeIsFalse',
     'Test-CopyBoundedStopsAtTheLimit',
     'Test-RefusesAReleaseBaseThatIsNotHttps',
+    'Test-RefusesAReleaseBaseWithAUserNameAQueryOrAFragment',
     'Test-RefusesAVersionThatIsNotExact',
     'Test-PrintsThePathHintOnlyWhenTheFolderIsNotOnPath',
     'Test-RefusesToReplaceARunningExecutable',

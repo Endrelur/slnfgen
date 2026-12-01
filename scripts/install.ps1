@@ -107,6 +107,9 @@ function Get-ReleaseBase {
     if ($base -match '[\x00-\x20\x7f]') {
         throw 'SLNFGEN_RELEASE_BASE_URL contains a space or a control character.'
     }
+    if ($base -match '[@?#]') {
+        throw "SLNFGEN_RELEASE_BASE_URL may not contain a user name, a query or a fragment: $base"
+    }
     if ($base -cmatch '^https://.+') {
         return $base
     }
