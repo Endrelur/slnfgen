@@ -14,6 +14,12 @@ public sealed class RoslynPerformanceTests
     [Fact]
     public void GenerateRun_StaysWithinTheRecordedBudget()
     {
-        GenerateBudgetChecks.StaysWithinBudget("roslyn");
+        GenerateBudgetChecks.StaysWithinBudget("roslyn", RegressionBudget.SingleThreadWorkers);
+    }
+
+    [Fact]
+    public void GenerateRunWithParallelReading_StaysWithinTheRecordedBudget()
+    {
+        GenerateBudgetChecks.StaysWithinBudget("roslyn", RegressionBudget.ParallelWorkers);
     }
 }

@@ -14,6 +14,12 @@ public sealed class SdkPerformanceTests
     [Fact]
     public void GenerateRun_StaysWithinTheRecordedBudget()
     {
-        GenerateBudgetChecks.StaysWithinBudget("sdk");
+        GenerateBudgetChecks.StaysWithinBudget("sdk", RegressionBudget.SingleThreadWorkers);
+    }
+
+    [Fact]
+    public void GenerateRunWithParallelReading_StaysWithinTheRecordedBudget()
+    {
+        GenerateBudgetChecks.StaysWithinBudget("sdk", RegressionBudget.ParallelWorkers);
     }
 }

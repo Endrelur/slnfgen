@@ -44,9 +44,14 @@
     },
     "centralProject": "dotnet",
     "performance": {
-      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
-      "allocatedBytes": 9918592,
-      "wallMilliseconds": 28.8
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, one worker",
+      "allocatedBytes": 10242416,
+      "wallMilliseconds": 29.7
+    },
+    "parallelPerformance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
+      "allocatedBytes": 10245072,
+      "wallMilliseconds": 24.2
     }
   },
   "roslyn": {
@@ -94,9 +99,14 @@
     },
     "centralProject": "Microsoft.CodeAnalysis.LanguageServer",
     "performance": {
-      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
-      "allocatedBytes": 23129080,
-      "wallMilliseconds": 94.3
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, one worker",
+      "allocatedBytes": 23795192,
+      "wallMilliseconds": 96.6
+    },
+    "parallelPerformance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
+      "allocatedBytes": 23797848,
+      "wallMilliseconds": 74.4
     }
   },
   "aspnetcore": {
@@ -146,9 +156,14 @@
     },
     "centralProject": "Microsoft.AspNetCore",
     "performance": {
-      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64",
-      "allocatedBytes": 54149592,
-      "wallMilliseconds": 210.3
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, one worker",
+      "allocatedBytes": 55029176,
+      "wallMilliseconds": 222.0
+    },
+    "parallelPerformance": {
+      "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
+      "allocatedBytes": 54982328,
+      "wallMilliseconds": 153.4
     }
   }
 }

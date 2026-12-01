@@ -26,4 +26,14 @@ internal static class RegressionBudget
     /// The number of recorded runs; the limits compare their medians.
     /// </summary>
     public const int MeasuredRuns = 5;
+
+    /// <summary>
+    /// The number of project reading workers of the single-thread guard, which is the default of the tool.
+    /// </summary>
+    public const int SingleThreadWorkers = 1;
+
+    /// <summary>
+    /// The number of project reading workers of the parallel guard, which exercises the parallel reading path.
+    /// </summary>
+    public const int ParallelWorkers = 4;
 }

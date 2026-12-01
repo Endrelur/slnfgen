@@ -3,7 +3,7 @@ namespace SlnfGen.IntegrationTests.Performance;
 /// <summary>
 /// The recorded runs of one measurement, with the median of each measured quantity.
 /// </summary>
-/// <param name="AllocatedBytes">The bytes allocated on the test thread by each recorded run.</param>
+/// <param name="AllocatedBytes">The bytes allocated by every thread of the process during each recorded run.</param>
 /// <param name="WallMilliseconds">The wall time of each recorded run, in milliseconds.</param>
 internal sealed record MeasurementSamples(long[] AllocatedBytes, double[] WallMilliseconds)
 {

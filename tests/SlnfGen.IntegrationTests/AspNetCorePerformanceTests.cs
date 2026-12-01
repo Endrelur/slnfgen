@@ -14,6 +14,12 @@ public sealed class AspNetCorePerformanceTests
     [Fact]
     public void GenerateRun_StaysWithinTheRecordedBudget()
     {
-        GenerateBudgetChecks.StaysWithinBudget("aspnetcore");
+        GenerateBudgetChecks.StaysWithinBudget("aspnetcore", RegressionBudget.SingleThreadWorkers);
+    }
+
+    [Fact]
+    public void GenerateRunWithParallelReading_StaysWithinTheRecordedBudget()
+    {
+        GenerateBudgetChecks.StaysWithinBudget("aspnetcore", RegressionBudget.ParallelWorkers);
     }
 }
