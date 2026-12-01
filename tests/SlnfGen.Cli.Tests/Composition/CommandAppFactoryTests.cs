@@ -1,4 +1,5 @@
 using Shouldly;
+using SlnfGen.Cli.Composition;
 using SlnfGen.Cli.Tests.Support;
 using Xunit;
 
@@ -24,6 +25,6 @@ public sealed class CommandAppFactoryTests
         CliRunResult result = CliTestHost.WithSubstitutes().Run("--version");
 
         result.ExitCode.ShouldBe(0);
-        result.Output.ShouldContain("0.1.0");
+        result.Output.ShouldContain(ApplicationVersion.Text);
     }
 }

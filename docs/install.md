@@ -186,7 +186,7 @@ To get a single-file binary that is built the way the release builds it, run `sc
 | `could not be reached` or a timeout | The network or the proxy failed. | Check the connection and `HTTPS_PROXY`, then run again. |
 | `is running` (Windows) | `slnfgen.exe` is running from the install folder. | Run `slnfgen update`, or close the program that uses it, then run the script again. |
 | `could not replace ... It may be in use` (Windows) | Another program has the file open. | Close it, then run the script again. The old file is kept. |
-| `The attribute cannot be added because variable Version with value  would no longer be valid` (Windows) | Release 0.1.0's `install.ps1` was run through `iex` after a pipe, which cannot bind its parameter block. | Use the one-liner in the Install section, or the download form. The fix is in the release after 0.1.0. |
+| `The attribute cannot be added because variable Version with value  would no longer be valid` (Windows) | Release 0.1.0's `install.ps1` was run through `iex` after a pipe, which cannot bind its parameter block. | Use the one-liner in the Install section, or the download form. The fix is in release 0.1.1. |
 | `Version '...' does not match X.Y.Z or X.Y.Z-suffix` (Windows) | `-Version` is not an exact version such as `0.1.0` or `0.2.0-rc.1`. Nothing was installed. | Give the version in that form. |
 | `slnfgen update` says `This copy was started with 'dotnet slnfgen.dll'` | The copy was built from source, not installed by the script. | Install the release binary with the script. |
 | Exit code 2 from `install.sh` | A bad option or a bad `SLNFGEN_RELEASE_BASE_URL`. | Run `sh install.sh --help`, and check the variable. |
