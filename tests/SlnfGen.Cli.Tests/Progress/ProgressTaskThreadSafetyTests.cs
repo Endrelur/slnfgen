@@ -18,7 +18,7 @@ public sealed class ProgressTaskThreadSafetyTests
         console.Interactive();
         console.EmitAnsiSequences();
 
-        double finalValue = console.Progress().Start(context =>
+        double finalValue = console.Progress().AutoRefresh(enabled: false).Start(context =>
         {
             ProgressTask task = context.AddTask("Reading projects", autoStart: true, maxValue: 20_000);
             Parallel.For(0, 20_000, _ => task.Increment(value: 1));

@@ -17,16 +17,20 @@ internal sealed class LiveProgressDisplay(IAnsiConsole console, ISwitchableProgr
     /// <returns>The value that the work returned.</returns>
     public TResult Run<TResult>(string label, Func<TResult> work)
     {
-        return console.Progress()
-            .Columns(CreateColumns())
-            .Start(context => RunInside(context, label, work));
+        // Spectre's refresh thread can outlive the display it draws, so the redraws are done by ProgressRefreshLoop.
+        Spectre.Console.Progress progress = console.Progress()
+            .AutoRefresh(enabled: false)
+            .Columns(CreateColumns());
+        return progress.Start(context => RunInside(context, progress.RefreshRate, label, work));
     }
 
-    private TResult RunInside<TResult>(Spectre.Console.ProgressContext context, string label, Func<TResult> work)
+    private TResult RunInside<TResult>(ProgressContext context, TimeSpan refreshRate, string label, Func<TResult> work)
     {
-        Spectre.Console.ProgressTask waitingTask = context.AddTask(label, autoStart: true, maxValue: 1);
+        ProgressTask waitingTask = context.AddTask(label, autoStart: true, maxValue: 1);
         waitingTask.IsIndeterminate = true;
         var liveReporter = new ConsoleProgressReporter(context, waitingTask);
+        using var stopRedraws = new ManualResetEventSlim(initialState: false);
+        using var redraws = new ProgressRefreshLoop(context, refreshRate, stopRedraws);
         try
         {
             return reporter.RunAttached(liveReporter, work);

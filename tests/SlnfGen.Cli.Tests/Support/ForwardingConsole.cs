@@ -7,7 +7,7 @@ namespace SlnfGen.Cli.Tests.Support;
 /// Forwards every call to the console it wraps, without owning it, so that the framework can hold it for a run without
 /// disposing the console the test reads.
 /// </summary>
-internal sealed class ForwardingConsole(IAnsiConsole inner) : IAnsiConsole
+internal class ForwardingConsole(IAnsiConsole inner) : IAnsiConsole
 {
     public Profile Profile => inner.Profile;
 
@@ -24,7 +24,7 @@ internal sealed class ForwardingConsole(IAnsiConsole inner) : IAnsiConsole
         inner.Clear(home);
     }
 
-    public void Write(IRenderable renderable)
+    public virtual void Write(IRenderable renderable)
     {
         inner.Write(renderable);
     }
