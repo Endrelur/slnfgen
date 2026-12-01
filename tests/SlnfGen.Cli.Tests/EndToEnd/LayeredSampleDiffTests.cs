@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using Xunit;
 
@@ -14,7 +15,7 @@ public sealed class LayeredSampleDiffTests : IDisposable
     private const string FilterName = "api-closure";
     private const string FileName = FilterName + ".slnf";
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
 
     /// <summary>

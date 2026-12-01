@@ -3,7 +3,7 @@ using SlnfGen.Contracts.Filters;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Infrastructure.Filters;
-using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Filters;

@@ -1,6 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
-
+using SlnfGen.TestSupport;
 using Spectre.Console.Testing;
 using System.Text.Json;
 using Xunit;
@@ -38,7 +38,7 @@ public sealed class GenerateEndToEndTests : IDisposable
 
         """;
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
 
     public GenerateEndToEndTests()
     {

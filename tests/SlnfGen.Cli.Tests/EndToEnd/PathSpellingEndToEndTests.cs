@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using Xunit;
 
@@ -11,7 +12,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 /// </summary>
 public sealed class PathSpellingEndToEndTests : IDisposable
 {
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
 
     /// <summary>

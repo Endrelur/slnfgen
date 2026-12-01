@@ -3,6 +3,7 @@ using SlnfGen.Application.Doctor;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Doctor;

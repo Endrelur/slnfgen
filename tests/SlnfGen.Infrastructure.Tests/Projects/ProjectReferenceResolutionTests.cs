@@ -1,6 +1,7 @@
 using Shouldly;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Projects;

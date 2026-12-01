@@ -3,6 +3,7 @@ using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Infrastructure.Filters;
 using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text;
 using Xunit;
 

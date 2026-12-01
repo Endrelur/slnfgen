@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using Xunit;
 
@@ -14,7 +15,7 @@ public sealed class ImportFindingsEndToEndTests : IDisposable
     private const string FindingId = "GEN002";
     private const string ImportMessage = "imported file is not scanned for references";
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
 
     /// <summary>

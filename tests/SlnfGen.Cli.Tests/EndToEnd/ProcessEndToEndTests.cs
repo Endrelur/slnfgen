@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.EndToEnd;
@@ -14,7 +15,7 @@ public sealed class ProcessEndToEndTests : IDisposable
     private const string WithDependenciesFilter = "with-deps";
     private const string NoTestsFilter = "no-tests";
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
 
     /// <summary>

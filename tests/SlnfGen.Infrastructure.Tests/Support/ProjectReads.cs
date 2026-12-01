@@ -2,6 +2,7 @@ using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Projects;
+using SlnfGen.TestSupport;
 
 namespace SlnfGen.Infrastructure.Tests.Support;
 

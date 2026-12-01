@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using Xunit;
 
@@ -15,7 +16,7 @@ public sealed class DependencyAndCycleEndToEndTests : IDisposable
     private const int Success = 0;
     private const int InputError = 4;
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
 
     /// <summary>

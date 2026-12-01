@@ -1,6 +1,7 @@
 using NSubstitute;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Generate;

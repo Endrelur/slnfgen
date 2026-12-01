@@ -2,6 +2,7 @@ using SlnfGen.Application.Generate;
 using SlnfGen.Application.Tests.Support;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Generate;

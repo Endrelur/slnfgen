@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.EndToEnd;
@@ -12,7 +13,7 @@ public sealed class InputFileGuardEndToEndTests : IDisposable
 {
     private const int ConfigError = 2;
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
 
     /// <summary>
     /// Removes the folder that the test used.

@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Cli.Tests.EndToEnd;
@@ -10,7 +11,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 /// </summary>
 public sealed class InitThenDoctorEndToEndTests : IDisposable
 {
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
 
     /// <summary>
     /// Writes a folder that holds one XML solution with two application projects and no test project.

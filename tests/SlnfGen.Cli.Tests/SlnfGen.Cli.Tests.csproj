@@ -2,6 +2,8 @@
 
 
     <ItemGroup>
+        <Compile Include="../Shared/TempDirectory.cs" Link="Support/TempDirectory.cs" />
+        <Compile Include="../Shared/ResultAssertions.cs" Link="Support/ResultAssertions.cs" />
         <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" />
     </ItemGroup>
 

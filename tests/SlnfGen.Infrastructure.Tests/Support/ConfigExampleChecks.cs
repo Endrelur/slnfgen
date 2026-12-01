@@ -1,5 +1,6 @@
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Infrastructure.Configuration;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 

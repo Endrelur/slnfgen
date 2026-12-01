@@ -2,6 +2,7 @@ using SlnfGen.Application.Selection;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;
+using SlnfGen.TestSupport;
 
 namespace SlnfGen.Application.Tests.Support;
 

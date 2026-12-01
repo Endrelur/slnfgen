@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Cli.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using Xunit;
 
@@ -16,7 +17,7 @@ public sealed class ConfigRelativePropertyEndToEndTests : IDisposable
     private const string UnresolvedFindingId = "GEN001";
     private const string UnresolvedTextFindingId = "GEN002";
 
-    private readonly TempFolder folder = new();
+    private readonly TempDirectory folder = new();
     private readonly SampleRepositoryBuilder repository;
     private readonly string configPath;
 

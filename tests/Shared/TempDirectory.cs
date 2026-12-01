@@ -1,9 +1,10 @@
 using System.Text;
 
-namespace SlnfGen.Infrastructure.Tests.Support;
+namespace SlnfGen.TestSupport;
 
 /// <summary>
-/// Owns a unique folder for one test, so that each test works on real files and removes them when it ends.
+/// Owns a unique folder for one test, so that each test works on real files and removes them when it ends. Every test
+/// project links this file, so the folders are created and removed the same way everywhere.
 /// </summary>
 internal sealed class TempDirectory : IDisposable
 {

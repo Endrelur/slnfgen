@@ -1,3 +1,4 @@
+using SlnfGen.TestSupport;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,7 +11,7 @@ namespace SlnfGen.Cli.Tests.Support;
 /// declare, configuration files, and a layered sample of sixty projects. End-to-end tests describe their repository through
 /// this builder, so the on-disk layout is written in one place.
 /// </summary>
-internal sealed class SampleRepositoryBuilder(TempFolder folder)
+internal sealed class SampleRepositoryBuilder(TempDirectory folder)
 {
     /// <summary>
     /// The name of the configuration file that the commands discover by default.

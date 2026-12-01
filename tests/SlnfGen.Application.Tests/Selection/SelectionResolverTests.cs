@@ -5,6 +5,7 @@ using SlnfGen.Contracts.Filters;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Application.Tests.Selection;

@@ -1,7 +1,7 @@
 using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
-using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using System.Text.Json;
 using System.Xml;
 using Xunit;

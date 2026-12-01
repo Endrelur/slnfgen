@@ -1,10 +1,12 @@
 using Shouldly;
+using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Results;
 
-namespace SlnfGen.Infrastructure.Tests.Support;
+namespace SlnfGen.TestSupport;
 
 /// <summary>
-/// Reads the outcome of a result in tests, failing with the error message when a success was expected.
+/// Reads the outcome of a result in tests, failing with a clear message when it is not the expected outcome. Every test
+/// project links this file, so a failure reads the same in every project.
 /// </summary>
 internal static class ResultAssertions
 {
@@ -54,6 +56,29 @@ internal static class ResultAssertions
     {
         bool isFailure = result.TryGetError(out Error error);
         isFailure.ShouldBeFalse(customMessage: $"Expected success but got {error.Code}: {error.Message}");
+    }
+
+    /// <summary>
+    /// Asserts that a result failed because the user cancelled the run.
+    /// </summary>
+    /// <typeparam name="T">The type of the value the result would have carried.</typeparam>
+    /// <param name="result">The result to check.</param>
+    public static void ShouldBeCancelled<T>(this Result<T> result)
+    {
+        Error error = ErrorOf(result);
+        error.Code.ShouldBe(ErrorCode.Cancelled);
+        error.Message.ShouldBe("Cancelled");
+    }
+
+    /// <summary>
+    /// Selects the findings that carry an identifier.
+    /// </summary>
+    /// <param name="findings">The findings to search.</param>
+    /// <param name="id">The identifier to match.</param>
+    /// <returns>The matching findings in their original order.</returns>
+    public static IReadOnlyList<Finding> WithId(IEnumerable<Finding> findings, string id)
+    {
+        return findings.Where(finding => string.Equals(finding.Id, id, StringComparison.Ordinal)).ToList();
     }
 
     private static string DescribeFailure<T>(Result<T> result)

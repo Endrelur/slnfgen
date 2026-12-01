@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Domain.Findings;
+using SlnfGen.TestSupport;
 
 namespace SlnfGen.Application.Tests.Support;
 

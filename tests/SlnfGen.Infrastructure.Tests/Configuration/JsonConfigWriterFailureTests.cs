@@ -3,6 +3,7 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Configuration;
 using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Configuration;

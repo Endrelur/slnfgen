@@ -1,6 +1,7 @@
 using SlnfGen.Application.Doctor;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Domain.Results;
+using SlnfGen.TestSupport;
 
 namespace SlnfGen.Application.Tests.Support;
 
