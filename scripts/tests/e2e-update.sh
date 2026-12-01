@@ -201,6 +201,26 @@ check_update_feed() {
     expect_output "slnfgen 0.2.0 is up to date."
 }
 
+# The latest release is made older than the installed one, as a mirror that lags behind would do. A plain update must not
+# downgrade: it reports up to date, exits 0, and the installed file stays byte-identical. The latest release is then
+# restored, so that the later checks see 0.2.0 as the latest again.
+check_implicit_downgrade_is_refused() {
+    step "A latest release older than the installed one: update reports up to date and changes nothing"
+    publish_latest "$work/site" 0.1.0
+    local before after
+    before="$(digest_of "$slnfgen")"
+    run_expect 0 "$slnfgen" update
+    expect_output "slnfgen 0.2.0 is up to date."
+    after="$(digest_of "$slnfgen")"
+    [ "$before" = "$after" ] || fail "the installed file changed after an update to an older latest release"
+    echo "installed file sha256 before and after the refused downgrade: $after"
+    run_expect 0 "$slnfgen" update --check
+    expect_output "slnfgen 0.2.0 is up to date."
+    publish_latest "$work/site" 0.2.0
+    run_expect 0 "$slnfgen" update
+    expect_output "slnfgen 0.2.0 is up to date."
+}
+
 # Stops the lock holder of check_update_while_locked, if it still runs. On Windows the PID of a native process is found in
 # /proc, and taskkill ends the process itself.
 stop_holder() {
@@ -333,6 +353,7 @@ main() {
     start_release_server
     install_first_version
     check_update_feed
+    check_implicit_downgrade_is_refused
     if [ "$is_windows" = yes ]; then
         check_update_while_locked
     fi
