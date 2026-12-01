@@ -12,7 +12,7 @@ namespace SlnfGen.Infrastructure.Solutions;
 /// elements directly under the Solution element and under its direct Folder elements, in document order, and skips every
 /// other element with its content, as the library does.
 /// </summary>
-internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failure)
+internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failure, SlnxReadLimits limits)
 {
     private const string SolutionDescription = "Solution file";
     private const string RootElement = "Solution";
@@ -39,19 +39,31 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     /// <returns>The Path of each project in document order, or a failure that names the file and the line.</returns>
     public static Result<IReadOnlyList<string>> ReadFile(string fullPath)
     {
+        return ReadFile(fullPath, SlnxReadLimits.Standard);
+    }
+
+    /// <summary>
+    /// Reads the projects of a <c>.slnx</c> file with the given limits. A file that passes a limit is refused with the limit
+    /// and the line, so that a file with millions of entries cannot take the memory and the time of a run.
+    /// </summary>
+    /// <param name="fullPath">The full path of the solution file.</param>
+    /// <param name="limits">The largest number of projects and the longest path that are read.</param>
+    /// <returns>The Path of each project in document order, or a failure that names the file, the limit and the line.</returns>
+    public static Result<IReadOnlyList<string>> ReadFile(string fullPath, SlnxReadLimits limits)
+    {
         BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
         Result<Result<IReadOnlyList<string>>> outcome = BoundedFileReader.Read(
             fullPath,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
-            stream => ReadStream(stream, failure));
+            stream => ReadStream(stream, failure, limits));
         return outcome.Bind(read => read);
     }
 
-    private static Result<IReadOnlyList<string>> ReadStream(Stream stream, BoundaryFailure failure)
+    private static Result<IReadOnlyList<string>> ReadStream(Stream stream, BoundaryFailure failure, SlnxReadLimits limits)
     {
         using var xml = XmlReader.Create(stream, CreateSettings());
-        return new SlnxProjectReader(xml, failure).ReadSolution();
+        return new SlnxProjectReader(xml, failure, limits).ReadSolution();
     }
 
     // The DTD is parsed far enough to show its DOCTYPE node, and the reader refuses it there, with its line. The parser's
@@ -199,6 +211,18 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
         {
             return Result.Failure(failure.ErrorFor(
                 $"has a {ProjectElement} without a {PathAttribute} attribute on line {line}."));
+        }
+
+        if (path.Length > limits.MaxPathLength)
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"has a {PathAttribute} attribute longer than {limits.MaxPathLength} characters on line {line}."));
+        }
+
+        if (projectPaths.Count >= limits.MaxProjects)
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"lists more than {limits.MaxProjects} projects; the {ProjectElement} element on line {line} is past the limit."));
         }
 
         ProjectPath key = KeyOf(path);

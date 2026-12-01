@@ -274,4 +274,60 @@ public sealed class SolutionReaderSlnxTests : IDisposable
         error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
         error.Message.ShouldContain("64 levels deep");
     }
+
+    // A solution with more Project elements than the cap is refused with the cap and the line of the first project past it.
+    [Fact]
+    public void ReadFile_MoreProjectsThanTheCap_FailsNamingTheCapAndTheLine()
+    {
+        string projects = string.Concat(Enumerable.Range(1, 4).Select(index => $"  <Project Path=\"p{index}/p{index}.csproj\" />\n"));
+        string solutionPath = directory.WriteText("App.slnx", $"<Solution>\n{projects}</Solution>\n");
+
+        Error error = ResultAssertions.ErrorOf(SlnxProjectReader.ReadFile(
+            solutionPath,
+            new SlnxReadLimits(MaxProjects: 3, MaxPathLength: 4096)));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("more than 3 projects");
+        error.Message.ShouldContain("line 5");
+    }
+
+    [Fact]
+    public void ReadFile_ProjectsAtTheCap_AreAllRead()
+    {
+        string projects = string.Concat(Enumerable.Range(1, 3).Select(index => $"  <Project Path=\"p{index}/p{index}.csproj\" />\n"));
+        string solutionPath = directory.WriteText("App.slnx", $"<Solution>\n{projects}</Solution>\n");
+
+        IReadOnlyList<string> paths = ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(
+            solutionPath,
+            new SlnxReadLimits(MaxProjects: 3, MaxPathLength: 4096)));
+
+        paths.Count.ShouldBe(3);
+    }
+
+    // The standard cap is 200,000 projects. The file holds 200,001, so the reader refuses it at the last line.
+    [Fact]
+    public void Read_MoreProjectsThanTheStandardCap_FailsNamingTheCapAndTheLine()
+    {
+        string projects = string.Concat(Enumerable.Range(1, 200_001).Select(index => $"  <Project Path=\"p{index}.csproj\" />\n"));
+        string solutionPath = directory.WriteText("App.slnx", $"<Solution>\n{projects}</Solution>\n");
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("more than 200000 projects");
+        error.Message.ShouldContain("line 200002");
+    }
+
+    // A Path attribute longer than 4096 characters is refused with its line, before the path is resolved.
+    [Fact]
+    public void Read_PathLongerThanTheLimit_FailsNamingTheLimitAndTheLine()
+    {
+        string longPath = new string('a', 4097) + ".csproj";
+        string solutionPath = directory.WriteText("App.slnx", $"<Solution>\n  <Project Path=\"{longPath}\" />\n</Solution>\n");
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("longer than 4096 characters on line 2");
+    }
 }
