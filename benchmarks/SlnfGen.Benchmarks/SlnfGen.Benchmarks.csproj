@@ -5,7 +5,16 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <ProjectReference Include="../../src/SlnfGen.Cli/SlnfGen.Cli.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Application/SlnfGen.Application.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Infrastructure/SlnfGen.Infrastructure.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Contracts/SlnfGen.Contracts.csproj" />
+        <ProjectReference Include="../../src/SlnfGen.Domain/SlnfGen.Domain.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="BenchmarkDotNet" />
+        <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     </ItemGroup>
 
 </Project>

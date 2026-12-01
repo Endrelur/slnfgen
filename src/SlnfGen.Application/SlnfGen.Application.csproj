@@ -6,6 +6,7 @@
 
     <ItemGroup>
         <InternalsVisibleTo Include="SlnfGen.Application.Tests" />
+        <InternalsVisibleTo Include="SlnfGen.Benchmarks" />
     </ItemGroup>
 
     <ItemGroup>
