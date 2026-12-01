@@ -51,4 +51,19 @@ public sealed class OutputDirectoryCheckTests
 
         findings.ShouldBeFinding("DOC042", Severity.Error, FiltersDirectory);
     }
+
+    [Fact]
+    public void Run_PathBelowARegularFile_ReportsErrorNamingDirectoryEvenWhenAncestorIsWritable()
+    {
+        bench.AddAppSolution();
+        bench.FileSystem.DirectoryExists(FiltersDirectory).Returns(returnThis: false);
+        bench.FileSystem.FileExists(FiltersDirectory).Returns(returnThis: true);
+        bench.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: true);
+        FilterSpec filter = FilterSpecBuilder.Named("App").Include("App").WritingTo(directory: "filters").Build();
+
+        DoctorContext context = bench.LoadContext(filter);
+        IReadOnlyList<Finding> findings = new OutputDirectoryCheck(bench.FileSystem).Run(context);
+
+        findings.ShouldBeFinding("DOC042", Severity.Error, FiltersDirectory);
+    }
 }

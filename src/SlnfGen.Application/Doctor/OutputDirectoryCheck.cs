@@ -7,7 +7,7 @@ namespace SlnfGen.Application.Doctor;
 
 /// <summary>
 /// Reports whether the folder that each filter writes to can be written to. A folder that does not exist yet is judged
-/// by its nearest existing parent, because generation creates it.
+/// by its nearest existing parent, because generation creates it. A regular file on the way makes the folder unwritable.
 /// </summary>
 internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDoctorCheck
 {
@@ -40,7 +40,14 @@ internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDocto
 
     private Finding CheckDirectory(ProjectPath directory)
     {
-        ProjectPath nearestExisting = NearestExistingDirectory(directory);
+        ProjectPath nearestExisting = NearestExistingEntry(directory);
+
+        // A regular file where the folder should be cannot hold the filter files, whatever its parent allows.
+        if (IsRegularFile(nearestExisting))
+        {
+            return NotWritable(directory);
+        }
+
         if (fileSystem.CanWriteToDirectory(nearestExisting.Value))
         {
             return Writable(directory);
@@ -49,10 +56,10 @@ internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDocto
         return NotWritable(directory);
     }
 
-    private ProjectPath NearestExistingDirectory(ProjectPath directory)
+    private ProjectPath NearestExistingEntry(ProjectPath directory)
     {
         ProjectPath candidate = directory;
-        while (!fileSystem.DirectoryExists(candidate.Value))
+        while (!fileSystem.DirectoryExists(candidate.Value) && !fileSystem.FileExists(candidate.Value))
         {
             ProjectPath parent = candidate.Directory;
             if (parent.Equals(candidate))
@@ -64,6 +71,11 @@ internal sealed class OutputDirectoryCheck(IFileSystemProbe fileSystem) : IDocto
         }
 
         return candidate;
+    }
+
+    private bool IsRegularFile(ProjectPath entry)
+    {
+        return !fileSystem.DirectoryExists(entry.Value) && fileSystem.FileExists(entry.Value);
     }
 
     private static Finding Writable(ProjectPath directory)
