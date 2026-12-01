@@ -21,20 +21,20 @@ internal sealed class FilterPersister(IFilterStore filterStore, IFilterDiffer fi
     /// <param name="outputPath">The path of the filter file.</param>
     /// <param name="generated">The generated filter content.</param>
     /// <param name="selectionFindings">The findings made during selection, which are carried into the run.</param>
-    /// <param name="writeFile">True to write the file; false for a preview.</param>
+    /// <param name="writeMode">Whether the file is written, or only compared with disk.</param>
     /// <returns>The run of the filter, or the failure of the write.</returns>
     public Result<FilterRun> Persist(
         FilterSpec filter,
         ProjectPath outputPath,
         SolutionFilter generated,
         IReadOnlyList<Finding> selectionFindings,
-        bool writeFile)
+        WriteMode writeMode)
     {
         var findings = selectionFindings.ToList();
         SolutionFilter? existing = existingReader.Read(outputPath.Value, findings);
-        FilterDiff diff = filterDiffer.Diff(existing, generated);
+        FilterDiff diff = filterDiffer.Diff(existing: existing, generated: generated);
 
-        if (!writeFile)
+        if (writeMode == WriteMode.Preview)
         {
             return Result.Success(FilterRun.Create(filter, outputPath, generated, diff, written: null, findings));
         }

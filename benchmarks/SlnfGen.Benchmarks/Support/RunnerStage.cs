@@ -25,6 +25,6 @@ internal sealed class RunnerStage(SlnfGenConfig config, ConfigPathResolver paths
     public void Run(Result<SolutionGraphSet> graphs)
     {
         graphs.TryGetValue(out SolutionGraphSet? graphSet);
-        _ = runner.RunAll(config, graphSet!, paths, writeFiles: true, CancellationToken.None);
+        _ = runner.RunAll(config, graphSet!, paths, writeMode: WriteMode.Write, CancellationToken.None);
     }
 }

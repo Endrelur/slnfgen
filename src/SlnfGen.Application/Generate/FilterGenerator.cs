@@ -14,14 +14,19 @@ internal sealed class FilterGenerator(ISelectionResolver selectionResolver, Filt
     /// Generates one filter from the graph of its solution.
     /// </summary>
     /// <param name="filter">The filter to generate.</param>
-    /// <param name="graph">The graph of the solution the filter uses.</param>
+    /// <param name="graphs">The graph of each solution in the run; the filter's own solution is looked up in it.</param>
     /// <param name="paths">Resolves where the solution and the filter file are.</param>
-    /// <param name="writeFile">True to write the filter file; false for a preview that only computes the diff.</param>
+    /// <param name="writeMode">Whether the filter file is written, or only compared with disk.</param>
     /// <returns>The run of the filter, or the failure of selection or of the write.</returns>
-    public Result<FilterRun> Generate(FilterSpec filter, ProjectGraph graph, ConfigPathResolver paths, bool writeFile)
+    public Result<FilterRun> Generate(
+        FilterSpec filter,
+        SolutionGraphSet graphs,
+        ConfigPathResolver paths,
+        WriteMode writeMode)
     {
+        ProjectGraph graph = graphs.GraphsBySolution[paths.SolutionPathOf(filter)];
         return selectionResolver.Resolve(filter, graph)
-            .Bind(selection => PersistSelection(filter, graph, selection, paths, writeFile));
+            .Bind(selection => PersistSelection(filter, graph, selection, paths, writeMode));
     }
 
     private Result<FilterRun> PersistSelection(
@@ -29,9 +34,9 @@ internal sealed class FilterGenerator(ISelectionResolver selectionResolver, Filt
         ProjectGraph graph,
         SelectionResult selection,
         ConfigPathResolver paths,
-        bool writeFile)
+        WriteMode writeMode)
     {
         SolutionFilter generated = SolutionFilterComposer.Compose(graph, selection, paths.SolutionPathInFilter(filter));
-        return persister.Persist(filter, paths.OutputPathOf(filter), generated, selection.Findings, writeFile);
+        return persister.Persist(filter, paths.OutputPathOf(filter), generated, selection.Findings, writeMode);
     }
 }

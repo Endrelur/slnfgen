@@ -3,7 +3,6 @@ using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Domain.Filters;
-using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Generate;
@@ -22,14 +21,14 @@ internal sealed class FilterRunner(FilterGenerator filterGenerator, IProgressRep
     /// <param name="config">The configuration whose filters are produced.</param>
     /// <param name="graphs">The graph of each solution, with the findings from loading them.</param>
     /// <param name="paths">Resolves where each solution and filter file is.</param>
-    /// <param name="writeFiles">True to write the filter files; false for a preview.</param>
+    /// <param name="writeMode">Whether the filter files are written or only previewed.</param>
     /// <param name="cancellationToken">Stops the run between filters when cancelled.</param>
     /// <returns>The report, or the first failure that stopped the run.</returns>
     public Result<GenerationReport> RunAll(
         SlnfGenConfig config,
         SolutionGraphSet graphs,
         ConfigPathResolver paths,
-        bool writeFiles,
+        WriteMode writeMode,
         CancellationToken cancellationToken)
     {
         progressReporter.Start(WritingFiltersPhase, config.Filters.Count);
@@ -41,8 +40,7 @@ internal sealed class FilterRunner(FilterGenerator filterGenerator, IProgressRep
                 return Result.Failure<GenerationReport>(CancellationErrors.Cancelled());
             }
 
-            ProjectGraph graph = graphs.GraphsBySolution[paths.SolutionPathOf(filter)];
-            Result<FilterRun> run = filterGenerator.Generate(filter, graph, paths, writeFiles);
+            Result<FilterRun> run = filterGenerator.Generate(filter, graphs, paths, writeMode);
             if (!run.TryGetValue(out FilterRun? completedRun))
             {
                 run.TryGetError(out Error runError);

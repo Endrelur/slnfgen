@@ -37,9 +37,9 @@ internal sealed class GenerationPipeline(
         CancellationToken cancellationToken)
     {
         var paths = new ConfigPathResolver(config);
-        bool writeFiles = !request.DryRun && !request.CheckOnly;
+        WriteMode writeMode = request.DryRun || request.CheckOnly ? WriteMode.Preview : WriteMode.Write;
         return solutionGraphLoader
             .Load(config, paths, request.Parallelism, cancellationToken)
-            .Bind(graphs => filterRunner.RunAll(config, graphs, paths, writeFiles, cancellationToken));
+            .Bind(graphs => filterRunner.RunAll(config, graphs, paths, writeMode, cancellationToken));
     }
 }

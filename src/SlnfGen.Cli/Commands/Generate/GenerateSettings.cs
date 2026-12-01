@@ -83,7 +83,7 @@ internal sealed class GenerateSettings : CommonCommandSettings
     {
         return new GenerateRequest(
             ConfigPath: ConfigPath ?? DefaultNames.ConfigFileName,
-            DryRun: DryRun || Check,
+            DryRun: DryRun,
             ShowDiff: ShowsDiff,
             CheckOnly: Check,
             Parallelism: ResolveParallelism(processorCount));
