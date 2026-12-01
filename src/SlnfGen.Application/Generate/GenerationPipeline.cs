@@ -22,7 +22,7 @@ internal sealed class GenerationPipeline(
     private readonly SolutionGraphLoader solutionGraphLoader =
         new(solutionReader, projectReferenceReader, progressReporter);
     private readonly FilterRunner filterRunner =
-        new(new FilterGenerator(selectionResolver, new FilterPersister(filterStore, filterDiffer)), progressReporter);
+        new(new FilterGenerator(selectionResolver, filterStore, filterDiffer), progressReporter);
 
     /// <summary>
     /// Generates every filter of a configuration.

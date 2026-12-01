@@ -8,15 +8,14 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Generate;
 
 /// <summary>
-/// Produces every filter of the configuration in order, reporting progress and stopping early when the run is
-/// cancelled or a filter cannot be written.
+/// Produces the filters of a configuration in order, reporting progress, and stops the run early when it is cancelled
+/// or a filter cannot be written.
 /// </summary>
 internal sealed class FilterRunner(FilterGenerator filterGenerator, IProgressReporter progressReporter)
 {
-    private const string WritingFiltersPhase = "Writing filters";
 
     /// <summary>
-    /// Produces every filter in the configuration.
+    /// Produces every filter in the configuration, in configuration order.
     /// </summary>
     /// <param name="config">The configuration whose filters are produced.</param>
     /// <param name="graphs">The graph of each solution, with the findings from loading them.</param>
@@ -31,7 +30,7 @@ internal sealed class FilterRunner(FilterGenerator filterGenerator, IProgressRep
         WriteMode writeMode,
         CancellationToken cancellationToken)
     {
-        progressReporter.Start(WritingFiltersPhase, config.Filters.Count);
+        progressReporter.Start(phase: "Writing filters", total: config.Filters.Count);
         List<FilterRun> runs = [];
         foreach (FilterSpec filter in config.Filters)
         {

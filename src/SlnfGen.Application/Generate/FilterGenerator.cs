@@ -6,10 +6,15 @@ using SlnfGen.Domain.Results;
 namespace SlnfGen.Application.Generate;
 
 /// <summary>
-/// Produces one filter: selects its projects and composes the filter content, then hands the content to the persister.
+/// Produces one filter: selects its projects, composes the filter content and hands the content to the persister.
 /// </summary>
-internal sealed class FilterGenerator(ISelectionResolver selectionResolver, FilterPersister persister)
+internal sealed class FilterGenerator(
+    ISelectionResolver selectionResolver,
+    IFilterStore filterStore,
+    IFilterDiffer filterDiffer)
 {
+    private readonly FilterPersister persister = new(filterStore, filterDiffer);
+
     /// <summary>
     /// Generates one filter from the graph of its solution.
     /// </summary>
