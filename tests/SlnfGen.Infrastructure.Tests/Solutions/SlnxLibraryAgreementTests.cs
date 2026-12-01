@@ -42,6 +42,7 @@ public sealed class SlnxLibraryAgreementTests : IDisposable
             { "project inside a project", ProjectInsideProject },
             { "projects under configurations, and files", ProjectsUnderConfigurationsAndFiles },
             { "empty solution", EmptySolution },
+            { "same name in the root and in a folder", SameNameInRootAndInFolder },
         };
     }
 
@@ -57,6 +58,14 @@ public sealed class SlnxLibraryAgreementTests : IDisposable
             { "project with a lower case path attribute", LowerCasePathAttribute },
             { "root element that is not a solution", RootElementIsNotSolution },
             { "empty file", EmptyFile },
+            { "same name, other extension, in the root", SameNameDifferentExtensionInRoot },
+            { "same name, other case, in a folder", SameNameDifferentCaseInFolder },
+            { "same name through a parent segment", SameNameThroughParentSegment },
+            { "same folder name twice", SameFolderNameTwice },
+            { "folder name without a trailing slash", FolderNameWithoutTrailingSlash },
+            { "folder name without a leading slash", FolderNameWithoutLeadingSlash },
+            { "folder name of one slash", FolderNameIsOneSlash },
+            { "folder name with a double slash", FolderNameWithDoubleSlash },
         };
     }
 

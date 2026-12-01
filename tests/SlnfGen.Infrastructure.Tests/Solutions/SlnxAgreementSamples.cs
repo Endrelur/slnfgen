@@ -138,4 +138,79 @@ internal static class SlnxAgreementSamples
         """;
 
     public const string EmptyFile = "";
+
+    public const string SameNameDifferentExtensionInRoot = """
+        <Solution>
+          <Project Path="x/Util.csproj" />
+          <Project Path="y/Util.vbproj" />
+        </Solution>
+        """;
+
+    public const string SameNameDifferentCaseInFolder = """
+        <Solution>
+          <Folder Name="/f/">
+            <Project Path="x/util.csproj" />
+            <Project Path="y/Util.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string SameNameInRootAndInFolder = """
+        <Solution>
+          <Project Path="x/Util.csproj" />
+          <Folder Name="/f/">
+            <Project Path="y/Util.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string SameNameThroughParentSegment = """
+        <Solution>
+          <Project Path="a/a.csproj" />
+          <Project Path="a/../a/b/a.csproj" />
+        </Solution>
+        """;
+
+    public const string SameFolderNameTwice = """
+        <Solution>
+          <Folder Name="/f/">
+            <Project Path="x/X.csproj" />
+          </Folder>
+          <Folder Name="/f/">
+            <Project Path="y/Y.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string FolderNameWithoutTrailingSlash = """
+        <Solution>
+          <Folder Name="/f">
+            <Project Path="x/X.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string FolderNameWithoutLeadingSlash = """
+        <Solution>
+          <Folder Name="f/">
+            <Project Path="x/X.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string FolderNameIsOneSlash = """
+        <Solution>
+          <Folder Name="/">
+            <Project Path="x/X.csproj" />
+          </Folder>
+        </Solution>
+        """;
+
+    public const string FolderNameWithDoubleSlash = """
+        <Solution>
+          <Folder Name="//f//">
+            <Project Path="x/X.csproj" />
+          </Folder>
+        </Solution>
+        """;
 }

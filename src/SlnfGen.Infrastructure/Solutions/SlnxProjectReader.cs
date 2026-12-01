@@ -19,12 +19,17 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     private const string FolderElement = "Folder";
     private const string ProjectElement = "Project";
     private const string PathAttribute = "Path";
+    private const string NameAttribute = "Name";
 
     // A solution nests a few levels at most. The limit keeps a skipped element from being read without end.
     private const int MaxNestingDepth = 64;
 
     private readonly List<string> projectPaths = [];
     private readonly HashSet<ProjectPath> listedPaths = [];
+
+    // The project names that each solution folder holds, by folder path. The empty path is the root of the solution.
+    private readonly Dictionary<string, HashSet<string>> namesByFolder = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> folderPaths = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Reads the projects of a <c>.slnx</c> file. The file is checked and opened through BoundedFileReader, so a device, a
@@ -73,7 +78,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
                 $"has the root element <{reader.LocalName}> on line {LineOf()}, not <{RootElement}>.");
         }
 
-        Result children = ReadChildren(insideSolution: true);
+        Result children = ReadChildren(folderKey: null);
         if (children.TryGetError(out Error error))
         {
             return Result.Failure<IReadOnlyList<string>>(error);
@@ -106,9 +111,10 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     /// <summary>
     /// Reads the child elements of the element the reader is on, up to the end of that element.
     /// </summary>
-    /// <param name="insideSolution">True for the children of the Solution element. A Folder is entered only from there,
-    /// because the library lists no project under a folder that is nested in another folder.</param>
-    private Result ReadChildren(bool insideSolution)
+    /// <param name="folderKey">The path of the solution folder that the children belong to, or null for the children of the
+    /// Solution element. A Folder is entered only from the Solution element, because the library lists no project under a
+    /// folder that is nested in another folder.</param>
+    private Result ReadChildren(string? folderKey)
     {
         if (reader.IsEmptyElement)
         {
@@ -124,7 +130,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
 
             if (reader.NodeType == XmlNodeType.Element)
             {
-                Result child = ReadChild(insideSolution);
+                Result child = ReadChild(folderKey);
                 if (child.IsFailure)
                 {
                     return child;
@@ -135,22 +141,57 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
         return Truncated();
     }
 
-    private Result ReadChild(bool insideSolution)
+    private Result ReadChild(string? folderKey)
     {
         if (IsNamed(ProjectElement))
         {
-            return ReadProject();
+            return ReadProject(folderKey ?? string.Empty);
         }
 
-        if (insideSolution && IsNamed(FolderElement))
+        if (folderKey is null && IsNamed(FolderElement))
         {
-            return ReadChildren(insideSolution: false);
+            return ReadFolder();
         }
 
         return SkipElement();
     }
 
-    private Result ReadProject()
+    private Result ReadFolder()
+    {
+        int line = LineOf();
+        string? name = reader.GetAttribute(NameAttribute);
+        if (string.IsNullOrEmpty(name))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"has a {FolderElement} without a {NameAttribute} attribute on line {line}."));
+        }
+
+        if (!IsFolderPath(name))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"has a solution folder name '{name}' that is not a path such as '/Libs/' on line {line}."));
+        }
+
+        string folderKey = ProjectPath.From(name).Value;
+        if (!folderPaths.Add(folderKey))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"lists the solution folder '{name}' more than once; the second listing is on line {line}."));
+        }
+
+        return ReadChildren(folderKey);
+    }
+
+    /// <summary>
+    /// Tells whether a folder name is a path that starts and ends with one slash and has no empty segment, such as
+    /// <c>/Libs/Core/</c>. The library refuses any other form.
+    /// </summary>
+    private static bool IsFolderPath(string name)
+    {
+        return name.Length > 1 && name[0] == '/' && name[^1] == '/' && !name.Contains("//", StringComparison.Ordinal);
+    }
+
+    private Result ReadProject(string folderKey)
     {
         int line = LineOf();
         string? path = reader.GetAttribute(PathAttribute);
@@ -160,14 +201,47 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
                 $"has a {ProjectElement} without a {PathAttribute} attribute on line {line}."));
         }
 
-        if (!listedPaths.Add(KeyOf(path)))
+        ProjectPath key = KeyOf(path);
+        if (!listedPaths.Add(key))
         {
             return Result.Failure(failure.ErrorFor(
                 $"lists '{path}' more than once; the second listing is on line {line}."));
         }
 
+        string name = key.NameWithoutExtension;
+        if (!RecordName(folderKey, name))
+        {
+            return Result.Failure(failure.ErrorFor(
+                $"lists the project name '{name}' more than once in {DescribeFolder(folderKey)}; "
+                + $"the second listing is on line {line}."));
+        }
+
         projectPaths.Add(path);
         return SkipElement();
+    }
+
+    /// <summary>
+    /// Records a project name in its solution folder. The library rejects a second project with the same name in one folder,
+    /// whatever its extension or letter case, so a folder keeps the names it has already seen.
+    /// </summary>
+    /// <param name="folderKey">The path of the solution folder, or the empty path for the root.</param>
+    /// <param name="name">The file name of the project without its extension.</param>
+    /// <returns>False when the folder already holds a project with that name.</returns>
+    private bool RecordName(string folderKey, string name)
+    {
+        if (!namesByFolder.TryGetValue(folderKey, out HashSet<string>? names))
+        {
+            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            namesByFolder.Add(folderKey, names);
+        }
+
+        return names.Add(name);
+    }
+
+    // A folder key has no trailing slash, so the slash is added back to name the folder as the file writes it.
+    private static string DescribeFolder(string folderKey)
+    {
+        return folderKey.Length == 0 ? "the root of the solution" : $"the solution folder '{folderKey}/'";
     }
 
     /// <summary>

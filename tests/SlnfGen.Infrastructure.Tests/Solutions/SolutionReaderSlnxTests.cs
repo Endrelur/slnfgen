@@ -233,6 +233,25 @@ public sealed class SolutionReaderSlnxTests : IDisposable
     }
 
     [Fact]
+    public void Read_TwoProjectsWithOneNameInOneFolder_FailsNamingTheNameFolderAndLine()
+    {
+        string solutionPath = directory.WriteText("App.slnx", """
+            <Solution>
+              <Folder Name="/Tools/">
+                <Project Path="x/Util.csproj" />
+                <Project Path="y/Util.vbproj" />
+              </Folder>
+            </Solution>
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new SolutionReader().Read(solutionPath));
+
+        error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
+        error.Message.ShouldContain("project name 'Util' more than once in the solution folder '/Tools/'");
+        error.Message.ShouldContain("on line 4");
+    }
+
+    [Fact]
     public void Read_EmptyFile_FailsWithSolutionUnreadable()
     {
         string solutionPath = directory.WriteText("App.slnx", string.Empty);
