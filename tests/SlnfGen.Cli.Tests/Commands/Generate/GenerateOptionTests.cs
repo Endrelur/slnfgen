@@ -74,16 +74,24 @@ public sealed class GenerateOptionTests
     }
 
     [Fact]
-    public void Generate_WithCheck_SetsCheckOnlyAndDiffWithoutDryRun()
+    public void Generate_WithCheck_SetsCheckOnlyAndDiff()
     {
         var host = CliTestHost.WithSubstitutes();
 
         host.Run("generate", "--check");
 
         GenerateRequest request = host.UseCases.Generate.ReceivedRequest();
-        request.DryRun.ShouldBeFalse();
-        request.ShowDiff.ShouldBeTrue();
         request.CheckOnly.ShouldBeTrue();
+        request.ShowDiff.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Generate_Help_DescribesCheckAsImplyingDiffAndNeverWriting()
+    {
+        CliRunResult result = CliTestHost.WithSubstitutes().Run("generate", "--help");
+
+        result.Output.ShouldContain("Implies --diff");
+        result.Output.ShouldNotContain("Implies --dry-run");
     }
 
     [Fact]

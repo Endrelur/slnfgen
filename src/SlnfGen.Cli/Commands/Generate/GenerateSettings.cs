@@ -50,7 +50,7 @@ internal sealed class GenerateSettings : CommonCommandSettings
     /// Gets or sets a value that is true when the user asked to fail when any filter differs from disk.
     /// </summary>
     [CommandOption("--check")]
-    [Description("Exit with code 1 when a filter differs from disk. Implies --dry-run and --diff.")]
+    [Description("Exit with code 1 when a filter differs from disk. Implies --diff and never writes a file.")]
     public bool Check
     {
         get;

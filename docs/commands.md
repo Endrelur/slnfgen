@@ -44,7 +44,7 @@ slnfgen generate [config] [OPTIONS]
 | `-q`, `--quiet` | Only warnings, errors and the line that decides the exit code. |
 | `--dry-run` | Shows what would be written. Writes no file. |
 | `--diff` | Shows the projects each filter adds and removes, compared with the file on disk. Files are still written unless `--dry-run` is set. |
-| `--check` | Writes no file. Exits with 1 when a filter differs from disk or is missing. Implies `--dry-run` and `--diff`. |
+| `--check` | Implies `--diff` and never writes a file. Exits with 1 when a filter differs from disk or is missing. |
 | `--parallel [N]` | Reads project files with N workers. See [parallel](#parallel). |
 
 ### Example

@@ -79,6 +79,18 @@ public sealed class GenerateEndToEndTests : IDisposable
     }
 
     [Fact]
+    public void Check_WithMissingFilterFiles_ExitsWithOneAndWritesNothing()
+    {
+        var host = CliTestHost.WithRealUseCases();
+
+        CliRunResult result = host.Run("generate", ConfigPath, "--check");
+
+        result.ExitCode.ShouldBe(1);
+        File.Exists(Path.Combine(folder.FullPath, "all-apps.slnf")).ShouldBeFalse();
+        File.Exists(Path.Combine(folder.FullPath, "just-b.slnf")).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Check_WhenTheConfigChanges_ExitsWithOneAndWritesNothing()
     {
         var host = CliTestHost.WithRealUseCases();
