@@ -2,6 +2,7 @@ using Shouldly;
 using SlnfGen.Contracts.Install;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Install;
+using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using System.Runtime.InteropServices;
 using Xunit;
@@ -62,8 +63,8 @@ public sealed class InstallInspectorTests
 
         InstalledExecutable executable = ResultAssertions.ValueOf(new InstallInspector(facts).LocateExecutable());
 
-        executable.Path.ShouldBe("/home/user/.local/bin/slnfgen");
-        executable.Directory.ShouldBe("/home/user/.local/bin");
+        executable.Path.ShouldBeSamePathAs("/home/user/.local/bin/slnfgen");
+        executable.Directory.ShouldBeSamePathAs("/home/user/.local/bin");
     }
 
     [Fact]
@@ -77,7 +78,7 @@ public sealed class InstallInspectorTests
             IsWindows = true,
         };
 
-        ResultAssertions.ValueOf(new InstallInspector(facts).LocateExecutable()).Path.ShouldBe("/opt/slnfgen/slnfgen.exe");
+        ResultAssertions.ValueOf(new InstallInspector(facts).LocateExecutable()).Path.ShouldBeSamePathAs("/opt/slnfgen/slnfgen.exe");
     }
 
     [Theory]

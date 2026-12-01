@@ -1,6 +1,7 @@
 using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Install;
+using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using Xunit;
 
@@ -109,7 +110,7 @@ public sealed class FileBinaryReplacerTests
 
         ResultAssertions.ShouldSucceed(Replace(files, windows: true));
 
-        files.Deletes[0].ShouldBe("/opt/slnfgen.exe.old");
+        files.Deletes[0].ShouldBeSamePathAs("/opt/slnfgen.exe.old");
         files.Get("/opt/slnfgen.exe").ShouldBe(New);
     }
 
