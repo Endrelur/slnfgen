@@ -86,6 +86,10 @@ Each error message names the problem. The exit code tells a script which kind of
 | `Config file '...' is 10485761 bytes, which is larger than the limit of 10 MB ...` | 2 | The configuration file and each `.slnf` are limited to 10 MB. Check that the path is the right file. |
 | `Solution file '...' is not a regular file: it is a device.` | 4 | Point `solution` at the `.sln` or `.slnx` file. |
 | `Solution file '...' is 104857601 bytes, which is larger than the limit of 100 MB ...` | 4 | Solution and project files are limited to 100 MB. |
+| `Solution file '...' lists more than 200000 projects; the Project element on line N is past the limit.` | 4 | A `.slnx` file is read up to 200,000 projects. Split the solution into several solutions. |
+| `Solution file '...' has a Path attribute longer than 4096 characters on line N.` | 4 | Shorten the path. The line number is in the message. |
+| `The downloaded program does not run on this machine: ...` (from `slnfgen update`) | 6 | The new release was refused and nothing was changed. See [update failures](commands.md#update-failures). |
+| `The release download timed out after N seconds. ...` (from `slnfgen update`) | 6 | The download was too slow. Run again on a faster connection. |
 | `The top-level 'solution' is missing or blank...` | 2 | Set `solution`, or give every filter its own. |
 | `The 'filters' list must contain at least one filter.` | 2 | Add a filter. |
 | `Config file '...' does not match the expected format at $.filters[1].colour: the property 'colour' is not part of the format.` | 2 | Fix or remove the property at that JSON path. |

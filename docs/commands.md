@@ -325,7 +325,9 @@ slnfgen 0.2.0 is up to date.
 
 - Only the single-file release binary can update itself. A copy started with `dotnet slnfgen.dll`, or a build from a build folder, exits with 6 and says how it was started.
 - The folder of the executable must accept new files. A user folder such as `~/.local/bin` needs no `sudo`.
-- The release base is `https://github.com/Endrelur/slnfgen/releases`. `SLNFGEN_RELEASE_BASE_URL` can replace it. It must start with `https://`, except `http://127.0.0.1` and `http://localhost`, which are for tests. A bad value exits with 2 and names the variable.
+- The release base is `https://github.com/Endrelur/slnfgen/releases`. `SLNFGEN_RELEASE_BASE_URL` can replace it. It must start with `https://`, except `http://127.0.0.1` and `http://localhost`, which are for tests. It may not contain a user name, a query or a fragment (`@`, `?`, `#`). A bad value exits with 2 and names the variable.
+- The new program runs once with `--version` before it replaces the installed file. It gets no input, may print at most 4 KiB, and has 10 seconds. Its output must be exactly the version of the release. A program that fails this check is refused, and the installed file is unchanged.
+- Each download has one total time limit, from the request to its last byte: 60 seconds for `SHA256SUMS` and 300 seconds for the archive. A download that is slower than its limit stops, and nothing is replaced.
 - `HTTPS_PROXY` and `HTTP_PROXY` are honoured, as for any .NET HTTP client.
 - On Windows the running file is renamed to `slnfgen.exe.old` before the new file is moved in. The next update removes the old file.
 - The install scripts ([install.md](install.md)) put a copy in place that `update` can replace. A build from source cannot be updated this way.
@@ -348,6 +350,8 @@ Each of these exits with 6. The installed file is unchanged.
 | `... could not be reached: ...` | The network, the proxy, or the release host failed. | Check the network and the proxy settings. |
 | `The release server sent too many redirects`, `A redirect to an address that is not allowed was refused` | The server redirected somewhere slnfgen does not accept. | Check `SLNFGEN_RELEASE_BASE_URL` and the proxy. |
 | `The archive ...`, `The executable in the archive ...` | The archive is not valid, holds a link or an unsafe path, or is larger than the limit. | Run again. If it repeats, report it. |
+| `The downloaded program does not run on this machine:` | The new program did not start (for example, it needs a newer glibc, or it is for another processor), exited with an error, printed another version, or went past its output or time limit. | Install the release again with the install script. If it repeats, report the release. The installed file is unchanged. |
+| `The release download timed out after N seconds` | The download did not finish within its time limit: 60 seconds for `SHA256SUMS`, 300 seconds for the archive. | Run again, on a faster connection if you have one. Nothing was changed. |
 | `... from the release server is larger than` | The download is larger than the limit. | Run again. If it repeats, report it. |
 | `Executable '...' could not be accessed`, `The new executable could not be moved in` | The installed file could not be replaced. The original is kept. | Check the file is not locked by another process, then run again. |
 

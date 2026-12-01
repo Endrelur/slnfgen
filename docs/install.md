@@ -143,7 +143,7 @@ HTTPS_PROXY=http://proxy.example:3128 sh install.sh
 - `<base>/latest/download/SHA256SUMS` and `<base>/latest/download/<archive>` for the latest release, and
 - `<base>/download/v<version>/SHA256SUMS` and `<base>/download/v<version>/<archive>` for a given version.
 
-The base must start with `https://`. The only exceptions are `http://127.0.0.1` and `http://localhost`, which exist for tests. Any other value stops the script with exit code 2 and a message that names the variable.
+The base must start with `https://`. The only exceptions are `http://127.0.0.1` and `http://localhost`, which exist for tests. It may not contain a user name, a query or a fragment (`@`, `?`, `#`). Any other value stops the script with exit code 2 and a message that names the variable.
 
 ## What is supported
 

@@ -6,10 +6,17 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ### Changed
 
+- `slnfgen update` runs the downloaded program with `--version` before it replaces the installed file. A program that does not run, or that prints another version, is refused with exit 6, and the installed file is unchanged.
+- Each download in `slnfgen update` has one total time limit: 60 seconds for `SHA256SUMS` and 300 seconds for the archive. A download that is slower than its limit stops with a timeout message.
+- A `.slnx` file with more than 200,000 projects, or a `Path` attribute longer than 4,096 characters, is refused with its line.
 - `.slnx` files are read by slnfgen's own streaming reader, and `.sln` files by the Microsoft library, as before. A `.slnx` file is streamed, not loaded into a string.
 
 ### Fixed
 
+- The install scripts create their temporary file with a fresh name, so that a symbolic link placed at a guessable name cannot redirect the copy. `install.sh` stops extracting the executable at 300 MiB, as `slnfgen update` does, and `install.ps1` counts the bytes it copies.
+- The install scripts refuse a release base with a user name, a query or a fragment, and print control characters from release files as `?`.
+- `slnfgen update` refuses an empty executable in an archive with a message, removes its temporary file when extraction fails unexpectedly, and no longer throws for a release archive name that is shorter than its prefix and suffix.
+- `install.ps1` loads `System.IO.Compression` in Windows PowerShell 5.1.
 - A `.slnx` project with no `Type` attribute and an extension that the Microsoft library does not know, such as `.proj` or `.pyproj`, no longer makes the whole solution unreadable. The project is listed, and its file is read as an MSBuild project.
 - Reading a large `.slnx` file is no longer quadratic. A 50,000-project synthetic solution took 375 s with the library and 3 s with the own reader on the machine in [docs/performance.md](docs/performance.md).
 
