@@ -36,14 +36,14 @@ The config file says which projects each solution filter lists.
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
 | `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. |
-| `followImports` | boolean | no | `false` | Whether `ProjectReference` items in imported files are followed. In this version the setting is read and checked, and the references are not followed whatever its value. Each one is reported as `GEN005`. See [Imported files](#imported-files). |
+| `followImports` | boolean | no | `true` | Whether `ProjectReference` items in imported files are followed, as MSBuild evaluates them. `false` keeps the 0.1.x graph: the references are not followed and each file is reported as `GEN005`. See [Imported files](#imported-files). |
 | `filters` | array | yes, at least one | none | The filters to generate. |
 
 ## Imported files
 
-slnfgen reads the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project. It also reads the files that those files and the project import with a plain literal path (an `<Import Project="..." />` with no `Condition` and no `Sdk`). A `ProjectReference` in one of those files is not followed yet: slnfgen reports it as `GEN005` (a warning, once per file), with the file and the line, and adds no edge. A file that cannot be read, a cycle, or a walk that goes deeper than 16 levels or reaches more than 64 files is reported as `GEN006`. None of these findings changes the exit code.
+slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project, the explicit `<Import>` elements of those files and of the project, and the `ProjectReference` items they declare. Properties are read in document order, a condition is decided true, false or unknown, and an item is kept when its condition cannot be decided. An undefined property counts as empty and is reported as `GEN007`. Not evaluated, and reported as `GEN006` or `GEN002`: wildcards in `Include`, item transforms (`@()`, `%()`), function calls other than the supported ones, and targets. Environment variables and properties that the SDK defines are not read.
 
-Add a `ProjectReference` to the project file for each project that a filter needs. `followImports` is accepted now so that a config can be written for the next release. Its value does not change the output in this version.
+Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
 
 ## Filter fields
 
@@ -156,7 +156,7 @@ A config in a subfolder of the solution folder is the common case where this mat
 
 - Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
 - Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
-- A name that is not defined gives a `GEN002` warning. The reference is skipped.
+- A name that is not defined counts as empty, and is reported once per solution as a `GEN007` warning, with the first file that uses it. Set it under `properties` if the value matters.
 - A reference longer than 4096 characters after expansion is not followed. It gives a `GEN002` warning that says it is too long.
 
 ## A filter with its own solution
@@ -221,5 +221,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` finding: a warning for a condition, a wildcard, an item transform or an `Update` or `Remove` item, and information for an import, which shows with `-v`. A plain literal import is also read for `GEN005` and `GEN006`; see [Imported files](#imported-files). See [architecture](architecture.md).
+- Wildcards in `Include` are not expanded (`GEN002`). Item transforms and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006`. Environment variables are not read (see `GEN007`). See [Imported files](#imported-files) and [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

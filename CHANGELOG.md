@@ -4,17 +4,31 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Imported build files are read, and a project reference that they declare is reported, instead of going unnoticed. No edge is added yet, so the output of `generate` is the same as in 0.1.1 except for the new warnings.
+Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference. This changes the output: filters can list more projects than in 0.1.1.
 
 ### Added
 
-- `generate` and `doctor` report `GEN005` (warning) for each `ProjectReference` outside a `Target` in an imported file: the `Directory.Build.props` and `Directory.Build.targets` above a project, and the plain literal imports of these files and of the project. The message names the file, the number of items and the line of the first one. It is reported once per file and solution. For example, garnet's `Directory.Build.targets` (line 9) references `Garnet.Diagnostics`, which a filter for `Garnet.common` does not list.
-- `GEN006` (warning) for an imported file that cannot be read (missing, not a regular file, larger than 100 MB, malformed XML, or with a DTD), for an import cycle, and for a walk that stops at 16 levels of imports or 64 files. The run continues and the exit code does not change.
-- The config field `followImports` (boolean, default `false` in this version). It is validated. The config writer omits it unless it is `true`. In this version it does not change the output: the references are reported and not followed.
+- `followImports` defaults to `true`. Project references in `Directory.Build.props`, `Directory.Build.targets` and plain literal `<Import>` elements (also inside imported files) are evaluated and followed. Set `"followImports": false` to get the 0.1.1 graph back.
+- A small evaluator of MSBuild properties and items: properties in document order with config `properties` winning over every file, `MSBuildThisFileDirectory` per file, tri-state conditions (`==`, `!=`, `and`, `or`, `!`, `Exists()`, `HasTrailingSlash()`), `Choose`, the framework identifier from `TargetFramework` (or the first of `TargetFrameworks`), and the path functions `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory` and `Path.Combine`.
+- `GEN007` (warning) for a property that is used but not defined. It counts as empty, as in MSBuild, and is reported once per solution with the first file that uses it. The hint says to set it under `properties`.
+- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit in an imported file.
 
 ### Changed
 
-- The `Import` finding, `GEN002` with the info severity, now says that a plain literal import is read for `GEN005` and `GEN006`. Its id and severity are unchanged.
+- `GEN005` is reported only with `followImports` set to `false`.
+- A property that is not defined no longer gives `GEN002`: it gives `GEN007`, and the reference is evaluated with an empty value.
+- `ProjectPath` resolves `..` in absolute paths built from properties, so `$(MSBuildThisFileDirectory)../Lib/Lib.csproj` matches the project in the solution.
+
+### Fixed
+
+- A file reached through `GetPathOfFileAbove` with `..` in its folder was reported as an import cycle, and its references were skipped.
+- A bare condition such as `Condition=" $(IsTestProject) "` is false when the property is empty, as in MSBuild.
+
+### Known limits
+
+- Wildcards in `Include` are not expanded (`GEN002`). Item transforms (`@()`, `%()`) and targets are not evaluated.
+- Environment variables and properties defined by the SDK are not read, so they appear as `GEN007`.
+- The evaluator runs on every project. It adds allocation and time to `generate` (see the change notes); caching the imported files across projects is the next step.
 
 ## [0.1.1] - 2026-12-01
 

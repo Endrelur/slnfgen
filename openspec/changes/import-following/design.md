@@ -30,6 +30,8 @@ Facts are labelled F (read in source or docs), M (measured) or H (hypothesis). T
 ## Architecture (from research-code)
 
 - Contracts: add `IProjectReferenceReaderFactory { IProjectReferenceReader Create(); }`. Each run gets its own reader and its own import cache. `IProjectReferenceReader`, `ProjectReadRequest` and `ProjectReferences` do not change. Callers `GenerateFiltersUseCase` and `DoctorContextBuilder` use the factory.
+
+Deviation (T2): the factory takes the switch, `Create(bool followImports)`, instead of a setting on the read request. The switch is per run, not per project, and the factory already owns the per-run import cache that the evaluator shares, so the reader is built once with the right behaviour. `ProjectReadRequest` and `ProjectReferences` do not change.
 - Domain: new `UnresolvedReferenceKind` members only. No logic.
 - Infrastructure (all internal): an import discoverer, an `ImportedFileCache` keyed by full path, a `ConditionEvaluator` that returns True, False or Unknown, a `PropertyEnvironment` with document order and last write wins (config `properties` win over everything), a `FunctionExpander` for the allowed functions, and a `WildcardExpander` using `Microsoft.Extensions.FileSystemGlobbing`, which is already a central package, with a file-count cap.
 - The import chain of each directory is computed before the parallel read loop, so the parallel phase reads an immutable snapshot. Each imported file is parsed once per run. Output order stays sorted.
