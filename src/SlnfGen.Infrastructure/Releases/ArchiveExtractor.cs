@@ -37,15 +37,23 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
     {
         string temporaryPath = Path.Combine(destinationDirectory, $".slnfgen-new-{Guid.NewGuid():N}.tmp");
         var failure = new BoundaryFailure(ErrorCode.UpdateArchiveInvalid, archivePath, ArchiveDescription);
-        Result<string> extracted = BoundaryGuard
-            .Run(failure, () => ExtractInto(archivePath, platform, temporaryPath, maxBytes))
-            .Bind(inner => inner);
-        if (extracted.IsFailure)
+        bool succeeded = false;
+        try
         {
-            DeleteQuietly(temporaryPath);
+            Result<string> extracted = BoundaryGuard
+                .Run(failure, () => ExtractInto(archivePath, platform, temporaryPath, maxBytes))
+                .Bind(inner => inner);
+            succeeded = extracted.IsSuccess;
+            return extracted.Map(path => CreateTemporaryFile(path));
         }
-
-        return extracted.Map(path => CreateTemporaryFile(path));
+        finally
+        {
+            // The finally also runs when an unexpected exception escapes, so a partial file never stays in the folder.
+            if (!succeeded)
+            {
+                DeleteQuietly(temporaryPath);
+            }
+        }
     }
 
     private static Result<string> ExtractInto(
@@ -106,7 +114,9 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
             }
 
             found = true;
-            Result copy = CopyEntry(entry.DataStream!, temporaryPath, maxBytes);
+
+            // A zero-byte member has no data stream in the tar reader. It is copied as empty, and CopyEntry refuses it.
+            Result copy = CopyEntry(entry.DataStream ?? Stream.Null, temporaryPath, maxBytes);
             if (copy.IsFailure)
             {
                 return copy;
@@ -193,7 +203,12 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
         using var output = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         using var limited = new LimitedReadStream(data, maxBytes);
         limited.CopyTo(output);
-        return limited.LimitExceeded ? Result.Failure(ExecutableTooLarge(maxBytes)) : Result.Success();
+        if (limited.LimitExceeded)
+        {
+            return Result.Failure(ExecutableTooLarge(maxBytes));
+        }
+
+        return output.Length == 0 ? Result.Failure(EmptyExecutable()) : Result.Success();
     }
 
     private static Error UnsafeEntry()
@@ -225,6 +240,14 @@ internal sealed class ArchiveExtractor : IArchiveExtractor
         return new Error(
             Code: ErrorCode.UpdateArchiveInvalid,
             Message: $"The executable in the archive is larger than the {maxBytes / Mebibyte} MiB limit.",
+            Path: null);
+    }
+
+    private static Error EmptyExecutable()
+    {
+        return new Error(
+            Code: ErrorCode.UpdateArchiveInvalid,
+            Message: "The archive is damaged: the executable in the archive is empty, so it was refused.",
             Path: null);
     }
 

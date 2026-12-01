@@ -196,6 +196,33 @@ public sealed class ArchiveExtractorTests
     }
 
     [Fact]
+    public void TarGz_WithAnEmptyExecutable_IsRefusedWithAClearMessage()
+    {
+        using var temp = new TempDirectory();
+        string archive = WriteTarGz(temp, new TarItem("slnfgen", Array.Empty<byte>()));
+
+        Error error = ResultAssertions.ErrorOf(Extract(archive, "linux-x64", temp.FullPath));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("the executable in the archive is empty");
+        Directory.GetFiles(temp.FullPath).ShouldBe([archive]);
+    }
+
+    [Fact]
+    public void Zip_WithAnEmptyExecutable_IsRefusedWithAClearMessage()
+    {
+        using var temp = new TempDirectory();
+        string archive = Path.Combine(temp.FullPath, "slnfgen-0.2.0-win-x64.zip");
+        ArchiveFixtures.WriteZip(archive, new ZipItem("slnfgen.exe", Array.Empty<byte>()));
+
+        Error error = ResultAssertions.ErrorOf(Extract(archive, "win-x64", temp.FullPath));
+
+        error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
+        error.Message.ShouldContain("the executable in the archive is empty");
+        Directory.GetFiles(temp.FullPath).ShouldBe([archive]);
+    }
+
+    [Fact]
     public void TarGz_ThatIsNotGzip_IsArchiveInvalid()
     {
         using var temp = new TempDirectory();
