@@ -60,13 +60,7 @@ changes listed below, run by the same script. The spread over all single-thread 
 | roslyn (399 projects) | 408 ms | 373 ms | 351 ms | 361 ms | -9% |
 | aspnetcore (608 projects) | 516 ms | 445 ms | 400 ms | 416 ms | -14% |
 
-The other variants (one filter each) show the same pattern: -3% to -4% on sdk, -6% to -8% on roslyn, -11% to -13% on
-aspnetcore.
-
-Start-up, median of ten runs: `slnfgen --version` 151.6 ms before and 148.4 ms after; `slnfgen --help` 221.9 ms before
-and 215.6 ms after. A spot check with a different harness measured `--version` at 147 ms, which agrees. The same spot
-check measured a dry-run of one sdk filter at 374 ms, higher than the table. Absolute times differ by harness and load,
-so compare ratios, not single numbers.
+The other variants (one filter each) show the same pattern.
 
 ## What changed
 
@@ -85,17 +79,12 @@ Each change was measured before and after.
 
 ## Measured and left alone
 
-None of these was more than about 10% of its phase and mattered end to end.
+None of these was more than about 10% of its phase, or mattered end to end.
 
-- Loading the config: 21 to 23 microseconds warm. The 78 to 80 ms in a cold process is runtime start-up.
-- Writing filters: under 0.3 ms per run warm and about 3 ms cold for four filters.
-- Rendering the JSON report: 0.3 to 1.0 ms warm.
-- Building the graph: 1.6 ms on aspnetcore. Closure of every project: about 240 microseconds. Cycle search: under 55
-  microseconds.
-- Runtime settings, each tried with 10 runs: `TieredCompilation=0` (worse), `ReadyToRun=0` (worse), invariant
-  globalization (no gain, and it could change culture behaviour), concurrent GC off (no gain), a larger gen0 budget
-  (worse).
-- Publishing with ReadyToRun is not measured. The repository has no publish pipeline.
+- Config load (21 to 23 microseconds warm), filter writes (under 0.3 ms warm), JSON report rendering (0.3 to 1.0 ms
+  warm), graph build (1.6 ms on aspnetcore), closure (about 240 microseconds), cycle search (under 55 microseconds).
+- Runtime settings, each tried with 10 runs: `TieredCompilation=0`, `ReadyToRun=0`, invariant globalization, concurrent
+  GC off and a larger gen0 budget gave no gain or were worse. Publishing with ReadyToRun is not measured.
 
 ## What `--parallel` does
 
@@ -107,42 +96,83 @@ It does not slow down the smaller solution. Smaller solutions were not measured.
 ## Regression guard
 
 The guard runs the generate pipeline in process through the real composition, after two warm-up runs, and compares the
-median of five runs with a baseline stored in `fixtures.json` under `performance`.
+median of five runs with a baseline stored in `fixtures.json` under `performance` (one worker) and `parallelPerformance`
+(four workers). Allocation is counted for the whole process with `GC.GetTotalAllocatedBytes(precise: true)`, so
+allocation on the project reading workers is counted too. Wall time is the time of the same run.
 
 | Measure | Limit | Why |
 |---|---|---|
-| Allocated bytes | at most 1.25 times the baseline | Allocation is identical from run to run, so a tight limit catches real growth without false alarms. |
-| Median wall time | at most 3 times the baseline | Shared CI runners are noisy, so this limit is coarse on purpose. |
+| Allocated bytes | at most 1.25 times the baseline | Allocation is nearly identical from run to run, so a tight limit catches real growth without false alarms. |
+| Median wall time | at most 3 times the baseline | Shared CI runners are noisy, and a single run on a loaded machine varies by up to 40%, so this limit is coarse on purpose. |
 
-Baselines (Debug build, because `dotnet test` runs Debug): sdk 9,918,592 bytes and 28.8 ms; roslyn 23,129,080 bytes and
-94.3 ms; aspnetcore 54,149,592 bytes and 210.3 ms. A second guard, `ProjectGraphClosureAllocationTests` in the Domain
-tests, checks that `Closure` on a synthetic graph of 5,000 projects and 20,000 edges allocates only its result set plus
-256 bytes.
+Baselines (Debug build, because `dotnet test` runs Debug; each is the median of five guard runs, and each guard run is
+itself the median of five runs):
 
-Both guards were shown to fail once with a deliberate allocation, then the change was reverted. To move a baseline after
-a deliberate change, run the guard, copy the numbers from its failure message into `fixtures.json`, and say why in the
-commit.
+| Fixture | One worker: bytes, ms | Four workers: bytes, ms |
+|---|---:|---:|
+| sdk | 10,242,416, 29.7 | 10,245,072, 24.2 |
+| roslyn | 23,795,192, 96.6 | 23,797,848, 74.4 |
+| aspnetcore | 55,029,176, 222.0 | 54,982,328, 153.4 |
+
+The Domain guard `ProjectGraphClosureAllocationTests` stays thread-local on purpose. It checks that `Closure` on a
+synthetic graph of 5,000 projects and 20,000 edges allocates only its result set plus 256 bytes, and `Closure` runs on
+one thread, so the count must not include other threads.
+
+Both guards were shown to fail with a deliberate allocation of 64 KB per project read, which is on a worker thread in
+the parallel case. All six guard tests failed, then the change was reverted. A missing fixture fails the guard when
+`CI` is set and skips it otherwise.
+
+To move a baseline after a deliberate change, run the guard five times, take the median of the medians, copy the numbers
+into `fixtures.json`, and say why in the commit.
 
 ```text
 dotnet test src/SlnfGen.slnx -- --filter-trait "Category=Integration" --ignore-exit-code 8
 ```
 
+## Scale
+
+These are synthetic solutions, not the three repositories above. `scripts/make-layered-solution.py` writes a solution of
+layers of 1,000 projects; each project references five projects of the next layer, so the graph is acyclic. The
+50-filter case gives each filter one layer-0 project with its dependencies and excludes the layer-3 folder, so each
+selection has references to excluded projects, which produces SEL002 findings.
+
+Measured for this page: Release build of this commit and of `fb999cc` (the commit before the findings cap), the same
+machine, `generate --format json --no-animation`, the filter folder removed before each run, `/usr/bin/time -v` for wall
+time and peak resident memory.
+
+| Case | Before the cap: wall, peak RSS, SEL002, report | After the cap: wall, peak RSS, SEL002, report |
+|---|---:|---:|
+| 10,000 projects, 1 filter (3 runs each) | 11.3 s, 98 MB, 45, 23.9 KB | 11.3 s, 95 MB, 26, 16.7 KB |
+| 50,000 projects, 1 filter (1 run each) | 368.4 s, 208 MB, 45, 204.8 KB | 366.6 s, 208 MB, 26, 197.5 KB |
+| 50,000 projects, 50 filters (1 run each) | 376.6 s, 221 MB, 2,250, 10.2 MB | 367.5 s, 210 MB, 1,300, 9.9 MB |
+
+Filter files total 6.6 KB (10k), 183 KB (50k, one filter) and 9.1 MB (50 filters). The report is the JSON document.
+
+What the cap changes: 26 SEL002 findings per filter instead of 45 (25 plus one summary). It does not change the time,
+which goes into reading the solution file: the same for one filter and for 50.
+
+Where the time goes. The review timed the solution file parse in `Microsoft.VisualStudio.SolutionPersistence` 1.0.52
+with in-process timers: 1.8 s at 5,000 projects, 4.5 s at 10,000, 20 s at 20,000, 130 s at 50,000, which is 98% of a
+50,000-project run, and quadratic in growth. Project reading (0.46 s at 10,000) and graph building (35 ms) are linear.
+The 366 s run here fits a parse that dominates, but it was not timed again. The real repositories (206 to 608 projects)
+are not affected. A streaming reader for `.slnx` would avoid the quadratic parse; it is a possible future change, and
+the parse should be reported upstream, since the slowdown is in the package and not in slnfgen.
+
 ## Open questions
 
 These measurements do not agree, so they are not settled.
 
-- **Reading the aspnetcore solution file.** BenchmarkDotNet reports 9.7 to 12.8 ms. A plain loop over the same file in
-  the same binary takes 58 to 99 ms. The file is read and the project count is right (608), but the cause of the gap is
-  not known. Until it is resolved, the solution read is not treated as a hot spot.
-- **The load stage in one process.** On aspnetcore it takes 135 to 161 ms warm, while the project reads and the graph
-  build take about 26 ms and 2 ms when measured separately. The gap is not explained.
-- **Generate-run timing in BenchmarkDotNet.** The error bars are 70% to 770% of the mean, so only the allocation
-  figures from that benchmark are used.
+- **Reading the aspnetcore solution file.** BenchmarkDotNet reports 9.7 to 12.8 ms, a plain loop over the same file
+  takes 58 to 99 ms. Until this is resolved, the solution read is not treated as a hot spot.
+- **The load stage in one process.** 135 to 161 ms warm on aspnetcore, while the project reads and the graph build take
+  about 26 ms and 2 ms when measured separately. The gap is not explained.
+- **BenchmarkDotNet generate timing.** The error bars are 70% to 770% of the mean, so only its allocation figures are used.
 
 ## Known limits
 
 - One machine and three fixtures. The ratios may differ on other machines more than the absolute numbers.
 - The guard measures Debug builds, so its absolute numbers are not the Release numbers on this page.
+- The scale numbers come from synthetic solutions on one machine, and the review's numbers could not be reproduced exactly.
 - Start-up is dominated by the runtime.
 
 See [the commands](commands.md#parallel) for `--parallel` and [the architecture](architecture.md) for the stages.
