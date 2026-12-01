@@ -12,3 +12,8 @@ test_statistics_validation_refusals()
 {
     run_statistics_tests ValidationTests
 }
+
+test_statistics_svg_charts()
+{
+    run_statistics_tests SvgTests
+}

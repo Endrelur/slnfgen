@@ -38,6 +38,7 @@ import re
 import statistics
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape as xml_escape
 
 SCHEMA_VERSION = 1
 EXIT_OK = 0
@@ -405,6 +406,224 @@ def validate_statistics(data, pins):
     if "repositories" in data:
         check_repositories(problems, data["repositories"], pins)
     return problems
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# SVG charts. Every chart has an opaque white background, so it reads the same on a light and a dark GitHub theme.
+# ---------------------------------------------------------------------------------------------------------------------
+
+CHART_WIDTH = 800
+CHART_HEIGHT = 480
+PLOT_LEFT = 90
+PLOT_RIGHT = 770
+PLOT_TOP = 130
+PLOT_BOTTOM = 370
+BACKGROUND = "#ffffff"
+INK = "#1f2328"
+MUTED = "#57606a"
+GRID = "#d0d7de"
+SINGLE_COLOR = "#0550ae"
+PARALLEL_COLOR = "#1a7f37"
+ACCURACY_COLOR = "#8250df"
+FONT = "Helvetica, Arial, sans-serif"
+TIMING_MODES = (
+    ("single", "single (default run)", SINGLE_COLOR),
+    ("parallelAuto", "parallelAuto (--parallel)", PARALLEL_COLOR),
+)
+METHOD_LABELS = {"msbuild-evaluated": "MSBuild-evaluated", "static-upper-bound": "static upper bound"}
+
+
+def format_ms(value):
+    """Formats a time in milliseconds with one decimal place, the same way everywhere."""
+    return f"{value:.1f}"
+
+
+def format_percent(value):
+    """Formats a percentage with one decimal place and a percent sign."""
+    return f"{value:.1f}%"
+
+
+def format_tick(value):
+    """Formats an axis tick: a whole number without decimals, anything else with one decimal place."""
+    if float(value).is_integer():
+        return f"{int(value)}"
+    return f"{value:.1f}"
+
+
+def found_count(accuracy):
+    """Returns how many ground-truth projects in the sample were found: the ground truth minus the misses."""
+    return accuracy["groundTruthProjects"] - accuracy["missedProjects"]
+
+
+def found_percent(accuracy):
+    """Returns the share of ground-truth projects that were found, as a percentage."""
+    return found_count(accuracy) * 100 / accuracy["groundTruthProjects"]
+
+
+def tick_step(maximum):
+    """Returns a round step, one of 1, 2, 2.5 or 5 times a power of ten, that gives about four intervals up to the maximum."""
+    if maximum <= 0:
+        return 1.0
+    raw = maximum / 4
+    magnitude = 10 ** math.floor(math.log10(raw))
+    for multiple in (1, 2, 2.5, 5, 10):
+        if raw <= multiple * magnitude:
+            return multiple * magnitude
+    raise AssertionError("unreachable: the multiples cover one decade")
+
+
+def axis_scale(maximum):
+    """Returns the top of the value axis and its tick values, so that every bar fits under the top."""
+    step = tick_step(maximum)
+    intervals = max(1, math.ceil(maximum / step))
+    ticks = [index * step for index in range(intervals + 1)]
+    return ticks[-1], ticks
+
+
+def value_to_y(value, top):
+    """Converts a value on the axis to a vertical position in the SVG."""
+    return PLOT_BOTTOM - value / top * (PLOT_BOTTOM - PLOT_TOP)
+
+
+def group_width(count):
+    """Returns the width of one repository's group on the horizontal axis."""
+    return (PLOT_RIGHT - PLOT_LEFT) / count
+
+
+def group_center(index, count):
+    """Returns the horizontal centre of the group of bars for one repository."""
+    return PLOT_LEFT + (index + 0.5) * group_width(count)
+
+
+def svg_text_element(x, y, text, size=13, anchor="start", weight="normal", fill=INK):
+    """Returns one <text> element with its position, size and colour."""
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" text-anchor="{anchor}" '
+            f'font-weight="{weight}" fill="{fill}">{xml_escape(text)}</text>')
+
+
+def svg_open(chart_id, title, description):
+    """Returns the opening lines of a chart: the root element, its title and description, and the background."""
+    return [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CHART_WIDTH} {CHART_HEIGHT}" '
+        f'width="{CHART_WIDTH}" height="{CHART_HEIGHT}" role="img" aria-labelledby="{chart_id}-title {chart_id}-desc">',
+        f'<title id="{chart_id}-title">{xml_escape(title)}</title>',
+        f'<desc id="{chart_id}-desc">{xml_escape(description)}</desc>',
+        f'<rect x="0" y="0" width="{CHART_WIDTH}" height="{CHART_HEIGHT}" fill="{BACKGROUND}"/>',
+        svg_text_element(40, 34, title, size=20, weight="bold"),
+    ]
+
+
+def grid_lines(ticks, top, label_for):
+    """Returns the gridlines and tick labels of the value axis, and the baseline under the bars."""
+    lines = []
+    for tick in ticks:
+        y = value_to_y(tick, top)
+        lines.append(f'<line x1="{PLOT_LEFT}" y1="{y:.1f}" x2="{PLOT_RIGHT}" y2="{y:.1f}" stroke="{GRID}" '
+                     f'stroke-width="1"/>')
+        lines.append(svg_text_element(PLOT_LEFT - 10, y + 4, label_for(tick), size=12, anchor="end", fill=MUTED))
+    lines.append(f'<line x1="{PLOT_LEFT}" y1="{PLOT_BOTTOM}" x2="{PLOT_RIGHT}" y2="{PLOT_BOTTOM}" stroke="{MUTED}" '
+                 f'stroke-width="1"/>')
+    return lines
+
+
+def bar_rect(x, y, width, color):
+    """Returns one bar, from its top edge down to the baseline."""
+    height = PLOT_BOTTOM - y
+    return (f'<rect class="bar" x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{height:.1f}" '
+            f'fill="{color}"/>')
+
+
+def close_chart(lines):
+    """Closes the root element and returns the whole chart as text with LF line endings and one final newline."""
+    return "\n".join(lines + ["</svg>"]) + "\n"
+
+
+def timing_description(repositories):
+    """States every median of the timing chart in words, so that the chart can be read without its picture."""
+    parts = []
+    for repository in repositories:
+        timing = repository["timing"]
+        modes = ", ".join(
+            f"{mode} {format_ms(timing[mode]['medianMs'])} milliseconds" for mode, _, _ in TIMING_MODES
+        )
+        parts.append(f"{repository['name']} ({repository['projectCount']} projects): {modes}")
+    return ("Median time in milliseconds of generate, per repository. " + ". ".join(parts) + ".")
+
+
+def render_timing_svg(data):
+    """Returns timing.svg: grouped bars of the median time per repository, for the single and parallelAuto modes."""
+    repositories = data["repositories"]
+    maximum = max(repo["timing"][mode]["medianMs"] for repo in repositories for mode, _, _ in TIMING_MODES)
+    top, ticks = axis_scale(maximum)
+    lines = svg_open("timing", "Median time of generate per repository",
+                     timing_description(repositories))
+    lines.append(svg_text_element(40, 56, "Median of recorded fresh-process runs, in milliseconds. Lower is faster.",
+                                  fill=MUTED))
+    for position, (_, label, color) in enumerate(TIMING_MODES):
+        legend_x = PLOT_LEFT + position * 260
+        lines.append(f'<rect class="legend" x="{legend_x}" y="78" width="14" height="14" fill="{color}"/>')
+        lines.append(svg_text_element(legend_x + 20, 90, label, size=13))
+    lines.extend(grid_lines(ticks, top, format_tick))
+    width = group_width(len(repositories))
+    bar_width = min(56, width * 0.3)
+    gap = 8
+    for index, repository in enumerate(repositories):
+        center = group_center(index, len(repositories))
+        start = center - (2 * bar_width + gap) / 2
+        for position, (mode, _, color) in enumerate(TIMING_MODES):
+            median = repository["timing"][mode]["medianMs"]
+            bar_x = start + position * (bar_width + gap)
+            top_y = value_to_y(median, top)
+            lines.append(bar_rect(bar_x, top_y, bar_width, color))
+            lines.append(svg_text_element(bar_x + bar_width / 2, top_y - 8, format_ms(median), size=12,
+                                          anchor="middle"))
+        lines.append(svg_text_element(center, PLOT_BOTTOM + 24, repository["name"], size=14, anchor="middle",
+                                      weight="bold"))
+        lines.append(svg_text_element(center, PLOT_BOTTOM + 42, f"{repository['projectCount']} projects", size=12,
+                                      anchor="middle", fill=MUTED))
+    return close_chart(lines)
+
+
+def accuracy_description(repositories):
+    """States every share of the accuracy chart in words, with the counts and the method of each repository."""
+    parts = []
+    for repository in repositories:
+        accuracy = repository["accuracy"]
+        method = METHOD_LABELS[accuracy["method"]]
+        parts.append(f"{repository['name']}: {found_percent(accuracy):.1f} percent "
+                     f"({found_count(accuracy)} of {accuracy['groundTruthProjects']} projects found, "
+                     f"method {method})")
+    return ("Share of the ground-truth projects in the accuracy sample that generate found, per repository. "
+            + ". ".join(parts) + ".")
+
+
+def render_accuracy_svg(data):
+    """Returns accuracy.svg: one bar per repository, the share of ground-truth projects that generate found."""
+    repositories = data["repositories"]
+    top, ticks = 100, [0, 25, 50, 75, 100]
+    lines = svg_open("accuracy", "Share of ground-truth projects found by generate",
+                     accuracy_description(repositories))
+    lines.append(svg_text_element(40, 56, "Share of the ground-truth projects in the accuracy sample that generate "
+                                          "found. The method is under each bar.", fill=MUTED))
+    lines.extend(grid_lines(ticks, top, lambda tick: f"{tick}%"))
+    width = group_width(len(repositories))
+    bar_width = min(120, width * 0.45)
+    for index, repository in enumerate(repositories):
+        accuracy = repository["accuracy"]
+        center = group_center(index, len(repositories))
+        share = found_percent(accuracy)
+        top_y = value_to_y(share, top)
+        lines.append(bar_rect(center - bar_width / 2, top_y, bar_width, ACCURACY_COLOR))
+        lines.append(svg_text_element(center, top_y - 8, format_percent(share), size=13, anchor="middle"))
+        lines.append(svg_text_element(center, PLOT_BOTTOM + 24, repository["name"], size=14, anchor="middle",
+                                      weight="bold"))
+        lines.append(svg_text_element(center, PLOT_BOTTOM + 42,
+                                      f"{found_count(accuracy)} of {accuracy['groundTruthProjects']} found",
+                                      size=12, anchor="middle", fill=MUTED))
+        lines.append(svg_text_element(center, PLOT_BOTTOM + 58,
+                                      f"method: {METHOD_LABELS[accuracy['method']]}", size=12, anchor="middle",
+                                      fill=MUTED))
+    return close_chart(lines)
 
 
 def load_json_file(path, label):

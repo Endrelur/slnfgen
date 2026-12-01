@@ -15,12 +15,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 TESTS_DIR = Path(__file__).resolve().parent
 RENDERER = TESTS_DIR.parent / "render-statistics.py"
 FIXTURES = TESTS_DIR / "fixtures"
 SAMPLE = FIXTURES / "statistics-sample.json"
 SAMPLE_PINS = FIXTURES / "fixtures-sample.json"
+GOLDEN = FIXTURES / "golden"
 
 
 def load_renderer():
@@ -35,6 +37,12 @@ def load_json(path):
     """Reads one JSON file as UTF-8."""
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def load_text(path):
+    """Reads one text file as UTF-8, without changing its line endings."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
 
 
 def run_renderer(*args):
@@ -182,6 +190,103 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(2, status, output)
             self.assertIn("$.repositories[0].timing.single.medianMs", output)
             self.assertFalse((scratch / "img").exists(), "a refused run must write nothing")
+
+
+SVG_NS = "{http://www.w3.org/2000/svg}"
+
+
+class SvgTests(unittest.TestCase):
+    """Scenarios 4 and 5: both charts are well-formed SVG with a title and a description that state the numbers."""
+
+    def setUp(self):
+        self.renderer = load_renderer()
+        self.sample = load_json(SAMPLE)
+        self.timing = self.renderer.render_timing_svg(self.sample)
+        self.accuracy = self.renderer.render_accuracy_svg(self.sample)
+
+    def parse(self, svg_text):
+        """Parses the SVG as XML. A document that is not well-formed fails here."""
+        # The stdlib parser is safe here: the SVG was written by render-statistics.py from validated data, so it has no
+        # external entities, and the stdlib-only rule rules out defusedxml.
+        return ElementTree.fromstring(svg_text.encode("utf-8"))
+
+    def text_of(self, element, tag):
+        """Returns the text of the first child element with the given tag."""
+        child = element.find(SVG_NS + tag)
+        self.assertIsNotNone(child, f"no <{tag}> element")
+        return child.text or ""
+
+    def test_timing_svg_is_well_formed_with_title_and_desc_as_first_children(self):
+        root = self.parse(self.timing)
+        children = list(root)
+        self.assertEqual(SVG_NS + "title", children[0].tag)
+        self.assertEqual(SVG_NS + "desc", children[1].tag)
+        self.assertTrue(children[0].text)
+
+    def test_accuracy_svg_is_well_formed_with_title_and_desc_as_first_children(self):
+        root = self.parse(self.accuracy)
+        children = list(root)
+        self.assertEqual(SVG_NS + "title", children[0].tag)
+        self.assertEqual(SVG_NS + "desc", children[1].tag)
+        self.assertTrue(children[0].text)
+
+    def test_timing_desc_states_every_median_in_words(self):
+        desc = self.text_of(self.parse(self.timing), "desc")
+        for expected in ("sample-alpha", "812.4 milliseconds", "641.5 milliseconds",
+                         "sample-beta", "1527.9 milliseconds", "1210.5 milliseconds"):
+            self.assertIn(expected, desc)
+
+    def test_accuracy_desc_states_every_share_and_method_in_words(self):
+        desc = self.text_of(self.parse(self.accuracy), "desc")
+        for expected in ("84.2 percent", "16 of 19", "MSBuild-evaluated",
+                         "96.7 percent", "29 of 30", "static upper bound"):
+            self.assertIn(expected, desc)
+
+    def test_both_charts_have_a_fixed_viewbox(self):
+        for svg_text in (self.timing, self.accuracy):
+            self.assertEqual("0 0 800 480", self.parse(svg_text).get("viewBox"))
+
+    def test_both_charts_start_with_an_explicit_opaque_background(self):
+        for svg_text in (self.timing, self.accuracy):
+            background = self.parse(svg_text).find(SVG_NS + "rect")
+            self.assertEqual("0", background.get("x"))
+            self.assertEqual("0", background.get("y"))
+            self.assertEqual("800", background.get("width"))
+            self.assertEqual("480", background.get("height"))
+            self.assertEqual("#ffffff", background.get("fill"))
+
+    def test_timing_chart_has_one_bar_and_one_value_label_per_median(self):
+        root = self.parse(self.timing)
+        bars = [rect for rect in root.iter(SVG_NS + "rect") if rect.get("class") == "bar"]
+        self.assertEqual(4, len(bars), "two repositories times two modes")
+        labels = {text.text for text in root.iter(SVG_NS + "text")}
+        for expected in ("812.4", "641.5", "1527.9", "1210.5"):
+            self.assertIn(expected, labels)
+
+    def test_accuracy_chart_has_one_bar_and_one_value_label_per_repository(self):
+        root = self.parse(self.accuracy)
+        bars = [rect for rect in root.iter(SVG_NS + "rect") if rect.get("class") == "bar"]
+        self.assertEqual(2, len(bars))
+        labels = {text.text for text in root.iter(SVG_NS + "text")}
+        self.assertIn("84.2%", labels)
+        self.assertIn("96.7%", labels)
+
+    def test_timing_svg_matches_the_golden_file(self):
+        self.assertEqual(load_text(GOLDEN / "timing.svg"), self.timing)
+
+    def test_accuracy_svg_matches_the_golden_file(self):
+        self.assertEqual(load_text(GOLDEN / "accuracy.svg"), self.accuracy)
+
+    def test_svg_is_lf_only_and_ends_with_one_newline(self):
+        for svg_text in (self.timing, self.accuracy):
+            self.assertNotIn("\r", svg_text)
+            self.assertTrue(svg_text.endswith("\n"))
+            self.assertFalse(svg_text.endswith("\n\n"))
+
+    def test_rendering_twice_gives_identical_text(self):
+        renderer = self.renderer
+        self.assertEqual(self.timing, renderer.render_timing_svg(self.sample))
+        self.assertEqual(self.accuracy, renderer.render_accuracy_svg(self.sample))
 
 
 if __name__ == "__main__":
