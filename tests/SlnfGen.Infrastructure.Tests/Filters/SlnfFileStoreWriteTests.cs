@@ -76,6 +76,6 @@ public sealed class SlnfFileStoreWriteTests : IDisposable
 
         ResultAssertions.ValueOf(new SlnfFileStore().Write(slnfPath, SolutionFilter.Create("App.slnx", [])));
 
-        Directory.GetFiles(directory.PathOf("filters")).ShouldBe([slnfPath]);
+        Directory.GetFiles(directory.PathOf("filters")).ShouldBeSamePathsAs([slnfPath]);
     }
 }

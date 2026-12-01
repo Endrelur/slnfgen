@@ -28,7 +28,7 @@ public sealed class ProjectReferenceFailureTests : IDisposable
         Error error = ResultAssertions.ErrorOf(ProjectReads.Read(solution, "App/Missing.csproj"));
 
         error.Code.ShouldBe(ErrorCode.ProjectUnreadable);
-        error.Path.ShouldBe(solution.PathOf("App/Missing.csproj"));
+        error.Path.ShouldBeSamePathAs(solution.PathOf("App/Missing.csproj"));
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class ProjectReferenceFailureTests : IDisposable
         Error error = ResultAssertions.ErrorOf(ProjectReads.Read(solution, "App/App.csproj"));
 
         error.Code.ShouldBe(ErrorCode.ProjectUnreadable);
-        error.Path.ShouldBe(solution.PathOf("App/App.csproj"));
+        error.Path.ShouldBeSamePathAs(solution.PathOf("App/App.csproj"));
         error.Message.ShouldContain("Line");
     }
 

@@ -33,7 +33,7 @@ public sealed class SlnfFileStoreWriteFailureTests : IDisposable
         Error error = ResultAssertions.ErrorOf(new SlnfFileStore().Write(slnfPath, SolutionFilter.Create("App.slnx", [])));
 
         error.Code.ShouldBe(ErrorCode.OutputWriteFailed);
-        error.Path.ShouldBe(slnfPath);
+        error.Path.ShouldBeSamePathAs(slnfPath);
         Directory.GetFiles(directory.PathOf("filters")).ShouldBeEmpty();
         Directory.Exists(slnfPath).ShouldBeTrue();
     }
