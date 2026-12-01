@@ -14,7 +14,7 @@ public sealed class EnvironmentCheckTests
     [Fact]
     public void Run_HealthyMachine_ReportsRuntimeSdkAndTerminalAsInfo()
     {
-        var check = new EnvironmentCheck(bench.Probes.Environment);
+        var check = new EnvironmentCheck(bench.Environment);
 
         IReadOnlyList<Finding> findings = check.Run(bench.LoadAppContext());
 
@@ -26,8 +26,8 @@ public sealed class EnvironmentCheckTests
     [Fact]
     public void Run_SdkMissing_ReportsWarningWithInstallHint()
     {
-        bench.Probes.Environment.IsDotnetSdkAvailable().Returns(returnThis: false);
-        var check = new EnvironmentCheck(bench.Probes.Environment);
+        bench.Environment.IsDotnetSdkAvailable().Returns(returnThis: false);
+        var check = new EnvironmentCheck(bench.Environment);
 
         IReadOnlyList<Finding> findings = check.Run(bench.LoadAppContext());
 
@@ -38,8 +38,8 @@ public sealed class EnvironmentCheckTests
     [Fact]
     public void Run_NotATerminal_ReportsThatAnimationsAreOff()
     {
-        bench.Probes.Environment.IsInteractiveTerminal.Returns(returnThis: false);
-        var check = new EnvironmentCheck(bench.Probes.Environment);
+        bench.Environment.IsInteractiveTerminal.Returns(returnThis: false);
+        var check = new EnvironmentCheck(bench.Environment);
 
         IReadOnlyList<Finding> findings = check.Run(bench.LoadAppContext());
 

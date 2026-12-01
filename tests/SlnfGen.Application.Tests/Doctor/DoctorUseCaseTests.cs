@@ -15,15 +15,15 @@ public sealed class DoctorUseCaseTests
     [Fact]
     public void Execute_CancelledBeforeChecks_ReturnsCancelledFailureAndRunsNoCheck()
     {
-        IDoctorCheck check = DoctorChecks.Reporting(new Finding("A001", Severity.Info, "Never."));
+        IDoctorCheck check = DoctorFixtures.Reporting(new Finding("A001", Severity.Info, "Never."));
         bench.UseConfig(DoctorTestBench.AppFilter());
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
 
-        Result<DoctorReport> result = DoctorRuns.Attempt(bench, [check], cancellation.Token);
+        Result<DoctorReport> result = bench.Attempt([check], cancellation.Token);
 
         ResultAssertions.ShouldBeCancelled(result);
-        DoctorChecks.ShouldNotHaveRun(check);
+        DoctorFixtures.ShouldNotHaveRun(check);
     }
 
     [Fact]

@@ -16,7 +16,7 @@ public sealed class DoctorFilterScenarioTests
         bench.AddAppSolution();
         bench.UseConfig(FilterSpecBuilder.Named("App").Include("Missing").Build());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("SEL001", Severity.Error, "'App'", "'Missing'");
         report.HasErrors.ShouldBeTrue();
@@ -28,7 +28,7 @@ public sealed class DoctorFilterScenarioTests
         bench.AddAppSolution();
         bench.UseConfig(FilterSpecBuilder.Named("App").Include("App", withDependencies: true).Exclude("Lib").Build());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("SEL002", Severity.Warning, GenerateScenario.AppPath, GenerateScenario.LibPath);
         report.HasErrors.ShouldBeFalse();
@@ -46,7 +46,7 @@ public sealed class DoctorFilterScenarioTests
                 GenerateScenario.AppPath,
                 GenerateScenario.OldPath));
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding(
             "DOC043",

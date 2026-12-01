@@ -16,7 +16,7 @@ public sealed class DoctorSolutionScenarioTests
         bench.Ports.Solutions.Fail(GenerateScenario.SolutionPath, new Error(ErrorCode.SolutionNotFound, "Missing."));
         bench.UseConfig(DoctorTestBench.AppFilter());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ErrorIdsOf().ShouldBe(["DOC020"]);
         report.Findings.ShouldHaveNoFindingWithId("DOC021", "DOC030", "DOC040", "DOC041", "DOC043", "SEL001", "SEL002");
@@ -27,7 +27,7 @@ public sealed class DoctorSolutionScenarioTests
     {
         bench.FailConfig(ErrorCode.ConfigNotFound, "No configuration file.");
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         string[] nonEnvironmentIds = report.Findings.IdsOf()
             .Where(id => !string.Equals(id, "DOC001", StringComparison.Ordinal))

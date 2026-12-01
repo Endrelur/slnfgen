@@ -48,7 +48,7 @@ public sealed class FilterPatternsCheckTests
     {
         DoctorFilter filter = DoctorFixtures.FilterWithFailedSelection("Cycle bookkeeping failed.");
 
-        DoctorContext context = DoctorChecks.ContextWith(DoctorFixtures.SolutionHolding(filter));
+        DoctorContext context = DoctorFixtures.ContextWith(DoctorFixtures.SolutionHolding(filter));
         IReadOnlyList<Finding> findings = new FilterPatternsCheck().Run(context);
 
         findings.ShouldBeFinding("DOC040", Severity.Error, "'App'", "Cycle bookkeeping failed.");

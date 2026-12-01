@@ -22,7 +22,7 @@ public sealed class GraphCheckLoadFailureTests
             LoadFindings: [loadError],
             Filters: []);
 
-        IReadOnlyList<Finding> findings = new GraphCheck().Run(DoctorChecks.ContextWith(solution));
+        IReadOnlyList<Finding> findings = new GraphCheck().Run(DoctorFixtures.ContextWith(solution));
 
         findings.ShouldBe([loadError]);
     }

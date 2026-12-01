@@ -13,13 +13,13 @@ public sealed class DoctorReportTests
     [Fact]
     public void Execute_TwoChecks_ReportsTheirFindingsInCheckOrder()
     {
-        IDoctorCheck first = DoctorChecks.Reporting(new Finding("A001", Severity.Info, "First."));
-        IDoctorCheck second = DoctorChecks.Reporting(
+        IDoctorCheck first = DoctorFixtures.Reporting(new Finding("A001", Severity.Info, "First."));
+        IDoctorCheck second = DoctorFixtures.Reporting(
             new Finding("B001", Severity.Warning, "Second."),
             new Finding("B002", Severity.Info, "Third."));
         bench.UseConfig(DoctorTestBench.AppFilter());
 
-        DoctorReport report = DoctorRuns.Execute(bench, [first, second]);
+        DoctorReport report = bench.Execute([first, second]);
 
         report.Findings.IdsOf().ShouldBe(["A001", "B001", "B002"]);
     }
@@ -27,10 +27,10 @@ public sealed class DoctorReportTests
     [Fact]
     public void Execute_CheckReportsError_ReportHasErrors()
     {
-        IDoctorCheck check = DoctorChecks.Reporting(new Finding("E001", Severity.Error, "Broken."));
+        IDoctorCheck check = DoctorFixtures.Reporting(new Finding("E001", Severity.Error, "Broken."));
         bench.UseConfig(DoctorTestBench.AppFilter());
 
-        DoctorReport report = DoctorRuns.Execute(bench, [check]);
+        DoctorReport report = bench.Execute([check]);
 
         report.HasErrors.ShouldBeTrue();
     }
@@ -38,10 +38,10 @@ public sealed class DoctorReportTests
     [Fact]
     public void Execute_ChecksReportOnlyWarnings_ReportHasNoErrors()
     {
-        IDoctorCheck check = DoctorChecks.Reporting(new Finding("W001", Severity.Warning, "Odd."));
+        IDoctorCheck check = DoctorFixtures.Reporting(new Finding("W001", Severity.Warning, "Odd."));
         bench.UseConfig(DoctorTestBench.AppFilter());
 
-        DoctorReport report = DoctorRuns.Execute(bench, [check]);
+        DoctorReport report = bench.Execute([check]);
 
         report.HasErrors.ShouldBeFalse();
     }

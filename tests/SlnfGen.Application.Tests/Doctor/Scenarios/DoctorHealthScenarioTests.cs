@@ -17,7 +17,7 @@ public sealed class DoctorHealthScenarioTests
         bench.AddAppSolution();
         bench.UseConfig(DoctorTestBench.AppFilter());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldAllBe(finding => finding.Severity == Severity.Info);
         report.HasErrors.ShouldBeFalse();
@@ -28,9 +28,9 @@ public sealed class DoctorHealthScenarioTests
     {
         bench.AddAppSolution();
         bench.UseConfig(DoctorTestBench.AppFilter());
-        bench.Probes.Environment.IsDotnetSdkAvailable().Returns(returnThis: false);
+        bench.Environment.IsDotnetSdkAvailable().Returns(returnThis: false);
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldContainFinding(Severity.Warning, "The dotnet SDK was not found.");
         report.HasErrors.ShouldBeFalse();
@@ -41,9 +41,9 @@ public sealed class DoctorHealthScenarioTests
     {
         bench.AddAppSolution();
         bench.UseConfig(DoctorTestBench.AppFilter());
-        bench.Probes.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: false);
+        bench.FileSystem.CanWriteToDirectory(TestConfig.ConfigDirectory).Returns(returnThis: false);
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("DOC042", Severity.Error, TestConfig.ConfigDirectory);
         report.HasErrors.ShouldBeTrue();

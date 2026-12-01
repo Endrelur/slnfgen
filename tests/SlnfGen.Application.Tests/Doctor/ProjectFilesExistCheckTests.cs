@@ -19,7 +19,7 @@ public sealed class ProjectFilesExistCheckTests
     {
         bench.AddAppSolution();
         IReadOnlyList<Finding> findings =
-            new ProjectFilesExistCheck(bench.Probes.FileSystem).Run(bench.LoadAppContext());
+            new ProjectFilesExistCheck(bench.FileSystem).Run(bench.LoadAppContext());
 
         findings.ShouldBeFinding("DOC021", Severity.Info, GenerateScenario.SolutionPath, "2 project(s)");
     }
@@ -28,9 +28,9 @@ public sealed class ProjectFilesExistCheckTests
     public void Run_ProjectMissing_ReportsErrorNamingProjectAndItsPath()
     {
         bench.AddAppSolution();
-        bench.Probes.FileSystem.FileExists(LibFullPath).Returns(returnThis: false);
+        bench.FileSystem.FileExists(LibFullPath).Returns(returnThis: false);
         IReadOnlyList<Finding> findings =
-            new ProjectFilesExistCheck(bench.Probes.FileSystem).Run(bench.LoadAppContext());
+            new ProjectFilesExistCheck(bench.FileSystem).Run(bench.LoadAppContext());
 
         findings.ShouldBeFinding("DOC021", Severity.Error, GenerateScenario.LibPath, LibFullPath);
     }
@@ -40,7 +40,7 @@ public sealed class ProjectFilesExistCheckTests
     {
         bench.Ports.Solutions.Fail(GenerateScenario.SolutionPath, new Error(ErrorCode.SolutionNotFound, "Missing."));
         IReadOnlyList<Finding> findings =
-            new ProjectFilesExistCheck(bench.Probes.FileSystem).Run(bench.LoadAppContext());
+            new ProjectFilesExistCheck(bench.FileSystem).Run(bench.LoadAppContext());
 
         findings.ShouldBeEmpty();
     }

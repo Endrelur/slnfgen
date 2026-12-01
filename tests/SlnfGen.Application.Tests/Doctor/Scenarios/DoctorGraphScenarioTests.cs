@@ -19,7 +19,7 @@ public sealed class DoctorGraphScenarioTests
             .WithProject("Lib/Shared.csproj"));
         bench.UseConfig(FilterSpecBuilder.Named("All").Build());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("DOC030", Severity.Warning, "App/Shared.csproj", "Lib/Shared.csproj");
         report.HasErrors.ShouldBeFalse();
@@ -33,7 +33,7 @@ public sealed class DoctorGraphScenarioTests
             .WithProject(GenerateScenario.LibPath, GenerateScenario.AppPath));
         bench.UseConfig(FilterSpecBuilder.Named("All").Build());
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("DOC030", Severity.Warning, GenerateScenario.AppPath, GenerateScenario.LibPath);
         report.HasErrors.ShouldBeFalse();
@@ -44,9 +44,9 @@ public sealed class DoctorGraphScenarioTests
     {
         bench.AddAppSolution();
         bench.UseConfig(DoctorTestBench.AppFilter());
-        bench.Probes.FileSystem.FileExists(GenerateScenario.LibFullPath).Returns(returnThis: false);
+        bench.FileSystem.FileExists(GenerateScenario.LibFullPath).Returns(returnThis: false);
 
-        DoctorReport report = DoctorStandardChecks.Run(bench);
+        DoctorReport report = bench.RunStandardChecks();
 
         report.Findings.ShouldBeFinding("DOC021", Severity.Error, GenerateScenario.LibPath);
         report.HasErrors.ShouldBeTrue();
