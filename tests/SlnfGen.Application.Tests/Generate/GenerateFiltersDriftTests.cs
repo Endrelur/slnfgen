@@ -34,4 +34,17 @@ public sealed class GenerateFiltersDriftTests
         outcome.Written.ShouldBe(WriteOutcome.Written);
         outcome.OutputPath.ShouldBe(GenerateScenario.DefaultOutput);
     }
+
+    [Fact]
+    public void Execute_ExistingFileAlreadyUpToDate_ReportsWriteOutcomeUnchanged()
+    {
+        GenerateScenario.UseAppFilter(bench, withDependencies: true);
+        bench.Files.Store(GenerateScenario.DefaultOutput, GenerateScenario.AppAndLibFilter());
+        bench.Files.ReportWriteOutcome(GenerateScenario.DefaultOutput, WriteOutcome.Unchanged);
+
+        GenerationReport report = GenerateRuns.Execute(bench);
+
+        report.Filters.Single().Written.ShouldBe(WriteOutcome.Unchanged);
+        report.HasDrift.ShouldBeFalse();
+    }
 }
