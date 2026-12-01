@@ -1,3 +1,4 @@
+using SlnfGen.Cli.Rendering.Text;
 using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Domain.Filters;
@@ -22,10 +23,10 @@ internal static class FilterTableBuilder
         foreach (FilterOutcome filter in filters)
         {
             table.AddRow(
-                Markup.Escape(filter.FilterName),
+                TextFormatting.Escape(filter.FilterName),
                 FormattableString.Invariant($"{filter.ProjectCount}"),
                 StatusMarkup(filter),
-                Markup.Escape(filter.OutputPath));
+                TextFormatting.Escape(filter.OutputPath));
         }
 
         return table;

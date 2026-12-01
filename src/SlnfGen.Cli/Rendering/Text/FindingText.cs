@@ -1,5 +1,4 @@
 using SlnfGen.Domain.Findings;
-using Spectre.Console;
 
 namespace SlnfGen.Cli.Rendering.Text;
 
@@ -16,7 +15,7 @@ internal static class FindingText
     public static string Line(Finding finding)
     {
         string styled = FormattableString.Invariant($"{finding.Id} {SeverityWord(finding.Severity)}");
-        return $"{Styled(finding.Severity, styled)}: {Markup.Escape(finding.Message)}";
+        return $"{Styled(finding.Severity, styled)}: {TextFormatting.Escape(finding.Message)}";
     }
 
     /// <summary>
@@ -26,7 +25,7 @@ internal static class FindingText
     /// <returns>The console markup of the hint line.</returns>
     public static string HintLine(string hint)
     {
-        return $"[dim]    Hint: {Markup.Escape(hint)}[/]";
+        return $"[dim]    Hint: {TextFormatting.Escape(hint)}[/]";
     }
 
     private static string SeverityWord(Severity severity)

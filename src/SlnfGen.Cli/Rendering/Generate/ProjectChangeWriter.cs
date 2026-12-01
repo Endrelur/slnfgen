@@ -1,3 +1,4 @@
+using SlnfGen.Cli.Rendering.Text;
 using SlnfGen.Contracts.Generate;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Projects;
@@ -20,7 +21,7 @@ internal static class ProjectChangeWriter
     {
         foreach (FilterOutcome filter in filters)
         {
-            console.MarkupLine($"[bold]{Markup.Escape(filter.FilterName)}[/]: {DescribeKind(filter.Diff.Kind)}");
+            console.MarkupLine($"[bold]{TextFormatting.Escape(filter.FilterName)}[/]: {DescribeKind(filter.Diff.Kind)}");
             WriteProjects(console, filter.Diff.Added, "[green]+");
             WriteProjects(console, filter.Diff.Removed, "[red]-");
             if (filter.Diff.SolutionPathChanged)
@@ -34,7 +35,7 @@ internal static class ProjectChangeWriter
     {
         foreach (ProjectPath project in projects)
         {
-            console.MarkupLine($"  {markerStyle} {Markup.Escape(project.Value)}[/]");
+            console.MarkupLine($"  {markerStyle} {TextFormatting.Escape(project.Value)}[/]");
         }
     }
 

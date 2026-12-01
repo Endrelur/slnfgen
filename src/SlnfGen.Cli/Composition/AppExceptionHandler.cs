@@ -1,3 +1,4 @@
+using SlnfGen.Cli.Rendering.Text;
 using SlnfGen.Cli.Timing;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -34,11 +35,11 @@ internal static class AppExceptionHandler
 
         if (exception is CommandRuntimeException usageException)
         {
-            console.MarkupLine($"[red]Error:[/] {Markup.Escape(usageException.Message)}");
+            console.MarkupLine($"[red]Error:[/] {TextFormatting.Escape(usageException.Message)}");
             return ExitCodes.ConfigError;
         }
 
-        console.MarkupLine($"[red]Unexpected internal error:[/] {Markup.Escape(exception.Message)}");
+        console.MarkupLine($"[red]Unexpected internal error:[/] {TextFormatting.Escape(exception.Message)}");
         if (IsVerbose(resolver))
         {
             console.WriteException(exception);

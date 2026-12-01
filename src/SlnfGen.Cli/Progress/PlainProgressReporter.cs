@@ -1,4 +1,5 @@
 
+using SlnfGen.Cli.Rendering.Text;
 using SlnfGen.Contracts.Progress;
 using Spectre.Console;
 
@@ -51,6 +52,6 @@ internal sealed class PlainProgressReporter(IAnsiConsole console, bool verbose) 
         }
 
         string counts = FormattableString.Invariant($"{completedSteps}/{total}");
-        console.MarkupLine($"{Markup.Escape(phase)}: {counts}");
+        console.MarkupLine($"{TextFormatting.Escape(phase)}: {counts}");
     }
 }

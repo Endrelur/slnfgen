@@ -44,7 +44,7 @@ internal sealed class TextDoctorReportRenderer(IAnsiConsole console, IRunTimings
 
     private void WriteFinding(Finding finding)
     {
-        console.MarkupLine($"{LabelMarkup(finding.Severity)} {Markup.Escape(finding.Id)} {Markup.Escape(finding.Message)}");
+        console.MarkupLine($"{LabelMarkup(finding.Severity)} {TextFormatting.Escape(finding.Id)} {TextFormatting.Escape(finding.Message)}");
         if (finding.Hint is not null)
         {
             console.MarkupLine(FindingText.HintLine(finding.Hint));
