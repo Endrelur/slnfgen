@@ -4,7 +4,7 @@ The config file says which projects each solution filter lists.
 
 - The default name is `slnfgen.json`. `generate` and `doctor` read it from the current folder when you give no path.
 - `init` creates it.
-- Relative paths are relative to the folder of the config file. The one exception is `properties` (see below).
+- Relative paths are relative to the folder of the config file. This includes a `properties` value that is a path (see below).
 
 ## Example
 
@@ -117,8 +117,37 @@ A `ProjectReference` path such as `$(RepoRoot)\src\Core\Core.csproj` needs a val
 }
 ```
 
-- Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file.
-- Your own values are resolved against the **solution** folder, not the config folder. This differs from the rest of the file. See [known limits](#known-limits).
+The value is text that replaces `$(RepoRoot)` in the project file, as MSBuild does. slnfgen reads it in one of two ways, depending on what the value looks like.
+
+**A path** is a value that is `.` or `..`, starts with `/`, `\` or a drive letter such as `C:`, or contains `/` or `\`. A path is relative to the **folder of the config file**, like every other path in this file. slnfgen turns it into an absolute folder with a trailing separator. Absolute values keep their location.
+
+**Any other value** is used exactly as written. A value with no separator, other than `.` and `..`, is text. The name `src` is not a path: `$(RepoRoot)\Core.csproj` then becomes `src\Core.csproj`, relative to the referencing project. To mean a folder, write `./src` or `src/`.
+
+Examples, with the config file in `/work/app/`:
+
+| `properties` value | Text that replaces `$(Name)` |
+|---|---|
+| `"."` | `/work/app/` |
+| `".."` | `/work/` |
+| `"src/"` | `/work/app/src/` |
+| `"/opt/repo"` | `/opt/repo/` |
+| `"Release"` | `Release` |
+| `"src"` | `src` |
+
+A config in a subfolder of the solution folder is the common case where this matters. With the config in `build/slnfgen.json` and the solution in its parent folder, `"RepoRoot": ".."` is the solution folder:
+
+```json slnfgen-config
+{
+  "solution": "../App.slnx",
+  "properties": { "RepoRoot": ".." },
+  "filters": [
+    { "name": "all" }
+  ]
+}
+```
+
+- Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
+- Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
 - A name that is not defined gives a `GEN002` warning. The reference is skipped.
 
 ## A filter with its own solution

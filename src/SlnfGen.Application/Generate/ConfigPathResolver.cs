@@ -13,6 +13,13 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
 
     /// <summary>
+    /// Gets the property values that project references substitute, with every path resolved against the folder of the
+    /// configuration file. Generate and doctor both read them from here.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> ResolvedProperties =>
+        PropertyValueResolver.ResolveAll(configDirectory, config.Properties);
+
+    /// <summary>
     /// Gets the full path of the solution a filter uses.
     /// </summary>
     /// <param name="filter">The filter whose solution is wanted.</param>

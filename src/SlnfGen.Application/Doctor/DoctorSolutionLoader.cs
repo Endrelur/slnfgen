@@ -35,7 +35,7 @@ internal sealed class DoctorSolutionLoader(
         ProjectPath solutionPath,
         CancellationToken cancellationToken)
     {
-        SolutionGraphLoad graphLoad = graphLoader.Load(solutionPath, config.Properties, cancellationToken);
+        SolutionGraphLoad graphLoad = graphLoader.Load(solutionPath, paths.ResolvedProperties, cancellationToken);
         return new DoctorSolution(
             SolutionPath: solutionPath.Value,
             Model: graphLoad.Model,

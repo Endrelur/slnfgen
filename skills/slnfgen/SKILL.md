@@ -54,8 +54,8 @@ Facts about the format:
 - `withDependencies` defaults to `false`. When `true`, the rule also applies to the projects the match references, all the way down.
 - A `project` value with no `/`, `\` or `*` is a project name, without the extension, case-insensitive. Any other value is a glob against the path relative to the solution folder. `**` matches any folders.
 - `output.directory` defaults to the config folder. `output.fileName` defaults to `<name>.slnf`. It must end in `.slnf` and must not contain a separator.
-- Relative paths are relative to the config file. Exception: `properties` values are relative to the solution folder.
-- `properties` gives values for `$(Name)` in project references, for example `"properties": { "RepoRoot": "." }`. `$(MSBuildThisFileDirectory)` is built in.
+- Relative paths are relative to the config file. This includes a `properties` value that is a path.
+- `properties` gives text for `$(Name)` in project references, for example `"properties": { "RepoRoot": "." }`. A value is a path when it is `.`, `..`, starts with a separator or a drive letter, or contains `/` or `\`. A path is resolved against the config file folder. Any other value is text, used as written. `$(MSBuildThisFileDirectory)` is built in.
 - Comments and trailing commas are allowed.
 - Unknown properties are errors.
 - `slnfgen schema` prints the full JSON Schema.
@@ -124,7 +124,7 @@ Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSO
 
 - **Bare `--parallel` before the config path.** `generate --parallel slnfgen.json` fails with exit 2. Put the path first.
 - **`doctor` error on a pattern that matches nothing.** If a rule's pattern matches no project, `doctor` reports `SEL001` as an error and exits 3. Fix the pattern, or remove the rule. The `init` starter has no rules, so it does not trigger this.
-- **`properties` relative to the solution.** `"RepoRoot": "."` means the solution folder, not the config folder.
+- **`properties` relative to the config file.** `"RepoRoot": "."` means the folder of the config file. A config in a subfolder needs `"RepoRoot": ".."` to name the solution folder. A bare name such as `src` is text, not a path: write `./src`.
 - **Filters are not builds.** A filter lists projects. It does not build them. Run `doctor`, and check `SEL002`.
 - **Visual Studio and `.slnx`.** A `.slnf` that points at a `.slnx` is accepted by `dotnet sln <file>.slnf list`. Visual Studio's behaviour with it is not verified. Say so when reporting.
 - **Errors still write files.** `generate` writes the filters even when it returns 4. Check the exit code.

@@ -14,7 +14,7 @@ internal sealed class ReferenceResolver(
 {
     private static readonly char[] WildcardCharacters = ['*', '?'];
 
-    private readonly MSBuildPropertyExpander expander = new(projectDirectory, solutionDirectory, userProperties);
+    private readonly MSBuildPropertyExpander expander = new(projectDirectory, userProperties);
 
     /// <summary>
     /// Resolves the Include text of one reference.

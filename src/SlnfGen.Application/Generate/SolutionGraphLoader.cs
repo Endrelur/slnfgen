@@ -37,7 +37,7 @@ internal sealed class SolutionGraphLoader(
     {
         var distinctPaths = paths.SolutionPathsOf(config.Filters).Distinct().ToList();
         return modelReader.ReadAll(distinctPaths).Bind(models =>
-            BuildWithProgress(distinctPaths, models, config.Properties, parallelism, cancellationToken));
+            BuildWithProgress(distinctPaths, models, paths.ResolvedProperties, parallelism, cancellationToken));
     }
 
     private Result<SolutionGraphSet> BuildWithProgress(

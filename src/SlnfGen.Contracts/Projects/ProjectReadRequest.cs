@@ -7,7 +7,7 @@ namespace SlnfGen.Contracts.Projects;
 /// </summary>
 /// <param name="SolutionDirectory">The folder of the solution. The project path is relative to it.</param>
 /// <param name="Project">The project whose references are read.</param>
-/// <param name="Properties">Property values used to resolve <c>$(Name)</c> in reference paths.</param>
+/// <param name="Properties">Text substituted for <c>$(Name)</c> in reference paths, exactly as given.</param>
 public sealed record ProjectReadRequest(
     string SolutionDirectory,
     ProjectPath Project,

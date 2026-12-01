@@ -57,7 +57,7 @@ public sealed class ProjectReferenceResolutionTests : IDisposable
     }
 
     [Fact]
-    public void Read_UserPropertyRelativePath_ResolvesAgainstTheSolutionFolder()
+    public void Read_UserPropertyValue_IsUsedAsTextAndResolvesAgainstTheProjectFolder()
     {
         WriteProject("App/App.csproj", ProjectXml.Document(ProjectXml.Reference("$(RepoRoot)\\Lib\\Lib.csproj")));
         Dictionary<string, string> properties = new(StringComparer.OrdinalIgnoreCase)
@@ -67,7 +67,7 @@ public sealed class ProjectReferenceResolutionTests : IDisposable
 
         ProjectReferences references = ResultAssertions.ValueOf(ProjectReads.Read(solution, "App/App.csproj", properties));
 
-        ProjectReads.TextOf(references.Resolved).ShouldBe(["src/Lib/Lib.csproj"]);
+        ProjectReads.TextOf(references.Resolved).ShouldBe(["App/src/Lib/Lib.csproj"]);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class ProjectReferenceResolutionTests : IDisposable
     }
 
     [Fact]
-    public void Read_UserPropertyDotValue_ResolvesToTheSolutionFolder()
+    public void Read_UserPropertyDotValue_IsUsedAsTextAndIsNotResolvedByTheReader()
     {
         WriteProject("App/App.csproj", ProjectXml.Document(ProjectXml.Reference("$(RepoRoot)/Lib/Lib.csproj")));
         Dictionary<string, string> properties = new(StringComparer.OrdinalIgnoreCase)
@@ -95,7 +95,7 @@ public sealed class ProjectReferenceResolutionTests : IDisposable
 
         ProjectReferences references = ResultAssertions.ValueOf(ProjectReads.Read(solution, "App/App.csproj", properties));
 
-        ProjectReads.TextOf(references.Resolved).ShouldBe(["Lib/Lib.csproj"]);
+        ProjectReads.TextOf(references.Resolved).ShouldBe(["App/Lib/Lib.csproj"]);
     }
 
     [Fact]

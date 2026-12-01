@@ -5,12 +5,12 @@ using System.Text;
 namespace SlnfGen.Infrastructure.Projects;
 
 /// <summary>
-/// Replaces <c>$(Name)</c> in reference text with its value. The built-in directory properties are checked first and
-/// then the user's values; a user value that is not rooted is a path relative to the solution folder.
+/// Replaces <c>$(Name)</c> in reference text with its value. The built-in directory properties are computed from the
+/// project file. A user value is substituted as written: the application has already turned any path it contains into an
+/// absolute folder, so this class does not interpret it.
 /// </summary>
 internal sealed class MSBuildPropertyExpander(
     ProjectPath projectDirectory,
-    ProjectPath solutionDirectory,
     IReadOnlyDictionary<string, string> userProperties)
 {
     private const string ThisFileDirectoryName = "MSBuildThisFileDirectory";
@@ -76,7 +76,7 @@ internal sealed class MSBuildPropertyExpander(
 
         if (userProperties.TryGetValue(name, out string? userValue))
         {
-            return Result.Success(solutionDirectory.Combine(userValue).Value);
+            return Result.Success(userValue);
         }
 
         return Failure($"property '{name}' is not defined");

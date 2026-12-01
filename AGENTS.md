@@ -79,7 +79,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **IDE0290 and internal constructors.** IDE0290 does not report internal classes with explicit constructors (design.md). Use a primary constructor by hand. The architecture test that forbids explicit constructors is planned (task T6), not in the repository yet.
 - **Root `-v` is version**, on commands `-v` is verbose. Do not reuse `-v` for a new meaning.
 - **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
-- **Relative paths.** Config paths are relative to the config file. `properties` values are relative to the solution folder (verified in code and by a run).
+- **Relative paths.** Config paths are relative to the config file, and so is a `properties` value that is a path (`.`, `..`, or containing a separator). Other `properties` values are text, substituted as written. `Application/Generate/PropertyValueResolver` does the conversion for generate and doctor.
 - **generate with an unreadable project** still writes the filters and returns exit 4. Do not assume a non-zero exit means nothing was written.
 - **The starter config** from `init` has one `default` filter with no include and no exclude rules, so `doctor` passes on a solution with no test projects. A pattern that matches nothing is an error from `doctor` (SEL001, exit 3).
 
