@@ -1,5 +1,5 @@
-using System.Text.Json.Serialization;
 using SlnfGen.Domain.Findings;
+using System.Text.Json.Serialization;
 
 namespace SlnfGen.Cli.Rendering.Json;
 
