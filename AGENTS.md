@@ -76,7 +76,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 - **Option order.** `generate --parallel slnfgen.json` reads the config path as the number and exits 2. Put the config first.
 - **Live and progress.** `Live` is not used. It is not thread-safe and cannot be mixed with status or progress. Progress task updates are thread-safe, so `--parallel` can report progress.
 - **CA1506 (class coupling)** is set to 20 in `CodeMetricsConfig.txt`. A class that needs many collaborators is split. `CliJsonContext` has a scoped `SuppressMessage` with a `Justification` because source generation emits many types.
-- **IDE0290 and internal constructors.** IDE0290 does not report internal classes with explicit constructors (design.md). Use a primary constructor by hand. The architecture test that forbids explicit constructors is planned (task T6), not in the repository yet.
+- **IDE0290 and internal constructors.** IDE0290 reports simple internal constructors that only assign fields, but it skips some shapes. An architecture test fails on any explicit instance constructor in Application, Infrastructure and Cli, so write a primary constructor by hand.
 - **Root `-v` is version**, on commands `-v` is verbose. Do not reuse `-v` for a new meaning.
 - **`schema` takes no options.** Only `generate`, `doctor` and `init` share `--format`, `--no-animation`, `-v` and `-q`.
 - **Relative paths.** Config paths are relative to the config file, and so is a `properties` value that is a path (`.`, `..`, or containing a separator). Other `properties` values are text, substituted as written. `Application/Generate/PropertyValueResolver` does the conversion for generate and doctor.

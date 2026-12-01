@@ -30,5 +30,5 @@ Assertions (from the failure-mode research):
 ## Performance
 
 - Design targets: stream-parse project files, int ids, compressed adjacency arrays, stamp-based BFS, minimal allocation, parallel parse only (see design).
-- A baseline is measured first on the sdk repo (wall time and allocations for `generate` on the root solution, single thread and parallel). The measured numbers are recorded in `docs/performance.md`. A regression budget is then set from that baseline (for example +25%) and enforced by an integration test. No budget is set before a baseline exists.
-- Research reference points (Python, not the final tool): direct XML parse of all project files took 33 to 40 ms on the three repos; MSBuild in-process evaluation took 8 to 33 seconds.
+- A baseline was measured first on the three pinned fixtures (wall time and allocations for `generate`, single thread and parallel). The numbers are recorded in `docs/performance.md` and the baselines in `fixtures.json` under `performance`. The regression budget is enforced by integration tests: allocated bytes at most 1.25 times the baseline, and median wall time at most 3 times the baseline (coarse on purpose, because shared CI runners are noisy).
+- The research reference points below are from Python, not from the tool: direct XML parse of all project files took 33 to 40 ms on the three repos; MSBuild in-process evaluation took 8 to 33 seconds. The tool's own numbers are in `docs/performance.md`.

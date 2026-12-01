@@ -96,5 +96,6 @@ A full evaluation mode (`--evaluate`) is a later change. It is not built.
 
 ## Known limits
 
-- The architecture tests for the registration rule and the internal-implementation rule are planned, not yet in the repository. Until they land, these rules are kept by review.
-- Decorators (`Decorate<TService, TDecorator>`) are used for timing only. The progress decorator on the reader is also planned.
+- The architecture tests enforce the layer, internal-implementation, registration, summary, primary-constructor and no-throw rules. Rules that only a person can judge, such as readability, are kept by review.
+- Decorators (`Decorate<TService, TDecorator>`) are used for timing only.
+- Speed and memory numbers, and the regression guard, are in [performance.md](performance.md).

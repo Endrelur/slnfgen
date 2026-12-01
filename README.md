@@ -133,7 +133,7 @@ Exclude always wins over include. Projects are matched by name, or by a path and
 | `slnfgen init` | Creates a starter config for a solution. |
 | `slnfgen schema` | Prints the JSON Schema of the config. |
 
-Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, except `schema`. The options and examples are in [docs/commands.md](docs/commands.md).
+Every command accepts `--format text|json`, `-v`, `-q` and `--no-animation`, except `schema`. The options and examples are in [docs/commands.md](docs/commands.md). How fast it is, and how that is measured, is in [docs/performance.md](docs/performance.md).
 
 ## Exit codes
 
@@ -176,7 +176,7 @@ The exact commands are in [docs/dev-commands.md](docs/dev-commands.md).
 - **Layers.** Application and Infrastructure implement interfaces from Contracts. Operations that can fail return a `Result` with an `Error`, and they do not throw.
 - **Readability.** Name intermediate values. Use named arguments for literals. Keep methods short. Write summaries that say what a type is for. Comments say why, not what.
 - **Warnings are errors.** The `.editorconfig` is strict, and `dotnet build -warnaserror` must pass. Do not weaken an analyzer to get a build through.
-- **Branches and pull requests.** Work on a branch, make small commits, and open a pull request to `main`. Dependabot pull requests for NuGet and GitHub Actions are planned to go through the same checks.
+- **Branches and pull requests.** Work on a branch, make small commits, and open a pull request to `main`. Every pull request runs CI (build, format check, central package check, unit tests, the sdk integration test, Windows unit tests, workflow lint and a secrets scan). Dependabot pull requests for NuGet and GitHub Actions go through the same checks.
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md). Notes for AI coding agents are in [AGENTS.md](AGENTS.md). The agent skill for using slnfgen is in [skills/slnfgen/SKILL.md](skills/slnfgen/SKILL.md).
 
@@ -197,7 +197,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
 - Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
-- Windows has not been run by hand. The unit tests are planned to run on Windows in CI (task T7). Until that lands, the path handling on Windows is unverified.
+- Windows has not been run by hand. The unit tests run on Windows in CI on every pull request, and that is the only Windows check so far. The integration tests and the fixture scripts do not run on Windows.
 - The tool is not published to NuGet. Build it from source.
 
 ## License

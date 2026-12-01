@@ -300,7 +300,7 @@ The `ConfigSchemaFreshnessTests` test fails until step 5 is done.
 - Make small commits. Each commit builds with `dotnet build src/SlnfGen.slnx -warnaserror` and passes the unit tests.
 - Write commit messages in the form `type(scope): summary`, for example `feat(cli): add the list command`.
 - Open a pull request to `main` when the branch is ready. Describe what changed and how you checked it.
-- CI is planned to run on every pull request, and Dependabot pull requests for NuGet and GitHub Actions are meant to go through the same checks. The CI workflow files are part of task T7 in `openspec/changes/initial-implementation/tasks.md` and are not in every branch yet.
+- CI runs on every pull request: build with warnings as errors, format check, central package check, unit, architecture and CLI tests, the sdk integration test, unit tests on Windows, workflow lint and a secrets scan (`.github/workflows/ci.yml`). Dependabot pull requests for NuGet and GitHub Actions go through the same checks. The heavy integration run for roslyn and aspnetcore is started by hand (`.github/workflows/integration-heavy.yml`).
 
 ## Pull request checklist
 
