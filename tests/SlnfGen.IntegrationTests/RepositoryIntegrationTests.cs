@@ -104,4 +104,10 @@ public abstract class RepositoryIntegrationTests(string repositoryName)
     {
         DiffChecks.DiffIsNewOrUnchangedBeforeAndUnchangedAfterGenerate(repositoryName);
     }
+
+    [Fact]
+    public void SolutionReading_ListsTheSameProjectsInTheSameOrderAsTheLibrary()
+    {
+        SolutionReadingChecks.ListsTheSameProjectsInTheSameOrderAsTheLibrary(repositoryName);
+    }
 }
