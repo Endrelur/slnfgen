@@ -294,6 +294,10 @@ Example: a `description` on each filter.
 
 The `ConfigSchemaFreshnessTests` test fails until step 5 is done.
 
+## Releases
+
+The steps to cut a release, the workflow that builds it, how to verify the assets and the attestation, and how to re-run or delete a release are in [docs/releasing.md](docs/releasing.md). Add the notes of each version to `CHANGELOG.md`.
+
 ## Branches and pull requests
 
 - Start from `main`. Name the branch by its purpose, for example `feat/list-command` or `fix/parallel-exit-code`.

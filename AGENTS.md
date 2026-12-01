@@ -6,7 +6,7 @@ Rules and facts for AI coding agents working in this repository. This file is th
 
 slnfgen is a .NET 10 command-line tool. It writes Visual Studio solution filters (`.slnf`) from a JSON config (`slnfgen.json`). It reads `.sln` and `.slnx` files and never writes them. Commands: `generate`, `doctor`, `init`, `schema`.
 
-Status: the first implementation. Not published to NuGet. There is no release pipeline.
+Status: the first implementation. Not published to NuGet. Releases go to GitHub Releases through `.github/workflows/release.yml`; see `docs/releasing.md`.
 
 ## Repository map
 

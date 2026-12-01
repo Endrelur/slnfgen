@@ -180,6 +180,8 @@ The exact commands are in [docs/dev-commands.md](docs/dev-commands.md).
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md). Notes for AI coding agents are in [AGENTS.md](AGENTS.md). The agent skill for using slnfgen is in [skills/slnfgen/SKILL.md](skills/slnfgen/SKILL.md).
 
+The steps to cut a release, and what the release workflow checks, are in [docs/releasing.md](docs/releasing.md). The release notes are in [CHANGELOG.md](CHANGELOG.md).
+
 ## Roadmap
 
 Not built yet:

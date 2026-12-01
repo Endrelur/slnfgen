@@ -52,5 +52,7 @@ takes a `repo` input (`sdk`, `roslyn`, `aspnetcore` or `all`). With the GitHub C
 ## Other checks
 
 - Lint the workflows with a pinned actionlint, checksum checked: `bash scripts/lint-workflows.sh`
-- Lint the shell scripts: `shellcheck scripts/*.sh`
+- Lint the shell scripts: `shellcheck scripts/*.sh scripts/tests/*.sh`
+- Run the script tests (release tag check, packaging, checksums, smoke test, changelog): `bash scripts/tests/run.sh`
+- Smoke test a built executable: `bash scripts/smoke-test.sh <path-to-slnfgen> <version>`
 
