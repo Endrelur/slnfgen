@@ -104,7 +104,7 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
     }
 
     [Fact]
-    public void Read_ImportElement_IsReportedAndItsFileIsNotScanned()
+    public void Read_ImportElement_IsReportedAndItsReferencesAreReportedButNotFollowed()
     {
         solution.WriteText("Shared/shared.props", ProjectXml.Document(ProjectXml.Reference("..\\Hidden\\Hidden.csproj")));
         WriteApp("    <Import Project=\"..\\Shared\\shared.props\" />");
@@ -116,6 +116,10 @@ public sealed class ProjectReferenceUnresolvedTests : IDisposable
             new UnresolvedReference(
                 Include: "..\\Shared\\shared.props",
                 Reason: "imported file is not scanned for references", Kind: UnresolvedReferenceKind.Import, Line: 3),
+            new UnresolvedReference(
+                Include: "Shared/shared.props",
+                Reason: "has 1 ProjectReference element(s) outside a Target",
+                Kind: UnresolvedReferenceKind.UnfollowedImportReference, Line: 3),
         ]);
     }
 

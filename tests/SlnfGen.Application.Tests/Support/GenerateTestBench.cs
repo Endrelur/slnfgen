@@ -7,6 +7,7 @@ using SlnfGen.Contracts.Filters;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
+using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Tests.Support;
 
@@ -21,6 +22,7 @@ internal sealed class GenerateTestBench
     /// </summary>
     public GenerateTestBench()
     {
+        ProjectReaderFactory = FactoryReturning(ProjectReader);
         Solutions.BindReaders(SolutionReader, ProjectReader);
         Files.BindStore(FilterStore);
     }
@@ -39,6 +41,29 @@ internal sealed class GenerateTestBench
     /// Gets the project reader substitute.
     /// </summary>
     public IProjectReferenceReader ProjectReader { get; } = Substitute.For<IProjectReferenceReader>();
+
+    /// <summary>
+    /// Gets the factory that creates a reader for each run. Every run gets the same substitute reader.
+    /// </summary>
+    public IProjectReferenceReaderFactory ProjectReaderFactory
+    {
+        get;
+    }
+
+    /// <summary>
+    /// Makes every project read cancel the given source and then fail, as a user's cancellation does while projects are read.
+    /// </summary>
+    /// <param name="cancellation">The source that is cancelled by the first read.</param>
+    public void CancelReadsWith(CancellationTokenSource cancellation)
+    {
+        ProjectReader
+            .Read(Arg.Any<ProjectReadRequest>())
+            .Returns(_ =>
+            {
+                cancellation.Cancel();
+                return Result.Failure<ProjectReferences>(new Error(ErrorCode.ProjectUnreadable, "Cancelled while reading."));
+            });
+    }
 
     /// <summary>
     /// Gets the filter store substitute.
@@ -70,10 +95,22 @@ internal sealed class GenerateTestBench
         return new GenerateFiltersUseCase(
             configLoader: ConfigLoader,
             solutionReader: SolutionReader,
-            projectReferenceReader: ProjectReader,
+            projectReferenceReaderFactory: ProjectReaderFactory,
             filterStore: FilterStore,
             selectionResolver: selectionResolver ?? new SelectionResolver(),
             filterDiffer: new FilterDiffer(),
             progressReporter: Progress);
+    }
+
+    /// <summary>
+    /// Creates a factory substitute that hands out the same reader for every run.
+    /// </summary>
+    /// <param name="reader">The reader that every run gets.</param>
+    /// <returns>The factory substitute.</returns>
+    private static IProjectReferenceReaderFactory FactoryReturning(IProjectReferenceReader reader)
+    {
+        IProjectReferenceReaderFactory factory = Substitute.For<IProjectReferenceReaderFactory>();
+        factory.Create().Returns(reader);
+        return factory;
     }
 }

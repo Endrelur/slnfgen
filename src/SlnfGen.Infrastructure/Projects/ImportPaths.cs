@@ -1,0 +1,70 @@
+using SlnfGen.Domain.Projects;
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.ErrorMapping;
+
+namespace SlnfGen.Infrastructure.Projects;
+
+/// <summary>
+/// Turns the paths that Import elements and folder searches name into full paths, so that two spellings of one file are one
+/// file to the walk and to the cache.
+/// </summary>
+internal static class ImportPaths
+{
+    private const string ThisFileDirectory = "$(MSBuildThisFileDirectory)";
+    private const string ImportedFileDescription = "Imported file";
+
+    /// <summary>
+    /// The comparer for full paths of imported files. Windows file names are case-insensitive, and Linux and macOS names are
+    /// compared exactly, as MSBuild compares them on each system.
+    /// </summary>
+    public static readonly StringComparer Comparer = OperatingSystem.IsWindows()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+
+    /// <summary>
+    /// Gets the full path of a file, with its separators unified and its parent segments resolved.
+    /// </summary>
+    /// <param name="path">The path to normalise.</param>
+    /// <returns>The full path, or null when the path cannot be a file path on this system.</returns>
+    public static string? FullPath(string path)
+    {
+        var failure = new BoundaryFailure(ErrorCode.ProjectUnreadable, path, ImportedFileDescription);
+        Result<string> full = BoundaryGuard.Run(failure, () => Path.GetFullPath(path));
+        return full.TryGetValue(out string? value) ? value : null;
+    }
+
+    /// <summary>
+    /// Gets the full path that an Import element names, as seen from the file that holds the element.
+    /// </summary>
+    /// <param name="importingFile">The full path of the file that holds the Import element.</param>
+    /// <param name="project">The Project attribute of the element, exactly as written.</param>
+    /// <returns>The full path, or null when the path needs a property other than MSBuildThisFileDirectory, a property
+    /// function, an item list or a wildcard, which this version does not decide.</returns>
+    public static string? ImportedPath(string importingFile, string project)
+    {
+        string text = project.Replace('\\', '/');
+        bool relativeToFile = text.StartsWith(ThisFileDirectory, StringComparison.OrdinalIgnoreCase);
+        string rest = relativeToFile ? text[ThisFileDirectory.Length..].TrimStart('/') : text;
+        if (IsUndecided(rest))
+        {
+            return null;
+        }
+
+        string folder = Path.GetDirectoryName(importingFile) ?? string.Empty;
+        if (relativeToFile)
+        {
+            return FullPath(folder + "/" + rest);
+        }
+
+        string combined = ProjectPath.IsRooted(text) ? text : Path.Combine(folder, text);
+        return FullPath(combined);
+    }
+
+    private static bool IsUndecided(string text)
+    {
+        return text.Contains("$(", StringComparison.Ordinal)
+            || text.Contains("@(", StringComparison.Ordinal)
+            || text.Contains("%(", StringComparison.Ordinal)
+            || text.IndexOfAny(['*', '?']) >= 0;
+    }
+}

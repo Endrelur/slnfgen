@@ -19,15 +19,13 @@ namespace SlnfGen.Application.Doctor;
 internal sealed class DoctorContextBuilder(
     IConfigLoader configLoader,
     ISolutionReader solutionReader,
-    IProjectReferenceReader projectReader,
+    IProjectReferenceReaderFactory projectReaderFactory,
     ISelectionResolver selectionResolver,
     IFilterStore filterStore)
 {
     private const int SingleWorker = 1;
 
     private static readonly IProgressReporter SilentProgress = new SilentProgressReporter();
-
-    private readonly SolutionGraphLoader graphLoader = new(solutionReader, projectReader, SilentProgress);
 
     /// <summary>
     /// Loads the configuration, then each solution that its filters use, once per solution.
@@ -44,6 +42,7 @@ internal sealed class DoctorContextBuilder(
         }
 
         ConfigPathResolver paths = new(loadedConfig);
+        var graphLoader = new SolutionGraphLoader(solutionReader, projectReaderFactory.Create(), SilentProgress);
         List<DoctorSolution> solutions = [];
         foreach (ProjectPath solutionPath in paths.DistinctSolutionPaths())
         {
@@ -52,7 +51,7 @@ internal sealed class DoctorContextBuilder(
                 break;
             }
 
-            solutions.Add(LoadSolution(loadedConfig, paths, solutionPath, cancellationToken));
+            solutions.Add(LoadSolution(graphLoader, loadedConfig, paths, solutionPath, cancellationToken));
         }
 
         return new DoctorContext(ConfigPath: configPath, Config: config, Solutions: solutions);
@@ -62,12 +61,14 @@ internal sealed class DoctorContextBuilder(
     /// Loads a solution, its graph and the configured filters that use it. A solution that could not be read or built has
     /// no graph, and the reason is in its findings.
     /// </summary>
+    /// <param name="graphLoader">The loader of this run, which shares its project reader across the solutions.</param>
     /// <param name="config">The configuration whose filters name the solution.</param>
     /// <param name="paths">Resolves the solution and filter file paths.</param>
     /// <param name="solutionPath">The full path of the solution to load.</param>
     /// <param name="cancellationToken">Stops the reading between projects when cancelled.</param>
     /// <returns>The loaded solution.</returns>
     private DoctorSolution LoadSolution(
+        SolutionGraphLoader graphLoader,
         SlnfGenConfig config,
         ConfigPathResolver paths,
         ProjectPath solutionPath,

@@ -15,7 +15,7 @@ namespace SlnfGen.Benchmarks;
 [SuppressMessage("Design", "CA1515", Justification = "BenchmarkDotNet generates a runner that refers to each benchmark class, so the class must be public.")]
 public class ProjectReadingBenchmarks
 {
-    private ProjectReferenceReader reader = null!;
+    private IProjectReferenceReader reader = null!;
     private ProjectReadRequest[] requests = [];
     private ProjectReadRequest largestRequest = null!;
 
@@ -32,7 +32,7 @@ public class ProjectReadingBenchmarks
     public void Setup()
     {
         LoadedSolution loaded = SolutionLoader.Load(Repo);
-        reader = new ProjectReferenceReader();
+        reader = new ProjectReferenceReaderFactory().Create();
         requests = loaded.RequestsForEveryProject();
         largestRequest = loaded.RequestForLargestProject();
     }

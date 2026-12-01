@@ -1,4 +1,3 @@
-using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using System.Xml;
 
@@ -11,6 +10,7 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
 {
     private const string ProjectReferenceElement = "ProjectReference";
     private const string ImportElement = "Import";
+    private const string ProjectElement = "Project";
     private const string ImportedFileReason = "imported file is not scanned for references";
     private const string UpdateOrRemoveReason = "Update and Remove items are not applied";
     private const string MissingIncludeReason = "has no Include attribute";
@@ -21,22 +21,29 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
     /// </summary>
     /// <param name="reader">A forward-only reader positioned before the root element.</param>
     /// <param name="project">The project whose references are read.</param>
-    /// <returns>The resolved and unresolved references of the project.</returns>
-    public ProjectReferences Scan(XmlReader reader, ProjectPath project)
+    /// <returns>The resolved and unresolved references of the project, and the facts that decide its Directory.Build files.</returns>
+    public ProjectScan Scan(XmlReader reader, ProjectPath project)
     {
         ReferenceCollector collector = new();
+        ProjectFactsCollector facts = new();
+        var frames = new ElementFrames();
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.Element)
             {
-                ReadElement(reader, collector);
+                ReadElement(reader, collector, facts, frames);
+                frames.Enter(reader);
+            }
+            else if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                frames.Leave();
             }
         }
 
-        return collector.Build(project);
+        return new ProjectScan(collector.Build(project), facts.Build());
     }
 
-    private void ReadElement(XmlReader reader, ReferenceCollector collector)
+    private void ReadElement(XmlReader reader, ReferenceCollector collector, ProjectFactsCollector facts, ElementFrames frames)
     {
         if (string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
         {
@@ -45,12 +52,17 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
         else if (string.Equals(reader.LocalName, ImportElement, StringComparison.Ordinal))
         {
             ReadImport(reader, collector);
+            facts.NoteImport(reader, frames.InConditional);
+        }
+        else if (string.Equals(reader.LocalName, ProjectElement, StringComparison.Ordinal))
+        {
+            facts.NoteProject(reader);
         }
     }
 
     private void ReadProjectReference(XmlReader reader, ReferenceCollector collector)
     {
-        int line = LineOf(reader);
+        int line = XmlLines.Of(reader);
         string? include = reader.GetAttribute("Include");
         if (include is null)
         {
@@ -80,14 +92,6 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
                 Line = line
             });
         }
-    }
-
-    /// <summary>
-    /// Gets the line of the element the reader is on, or 0 when the XML reader does not keep line information.
-    /// </summary>
-    private static int LineOf(XmlReader reader)
-    {
-        return reader is IXmlLineInfo lineInfo && lineInfo.HasLineInfo() ? lineInfo.LineNumber : 0;
     }
 
     private static void ReadItemWithoutInclude(XmlReader reader, ReferenceCollector collector, int line)
@@ -123,7 +127,7 @@ internal sealed class ProjectFileScanner(ReferenceResolver resolver)
                 Include: importedProject,
                 Reason: ImportedFileReason,
                 Kind: UnresolvedReferenceKind.Import,
-                Line: LineOf(reader));
+                Line: XmlLines.Of(reader));
             collector.AddUnresolved(imported);
         }
     }

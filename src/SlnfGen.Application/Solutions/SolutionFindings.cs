@@ -82,6 +82,71 @@ internal static class SolutionFindings
     }
 
     /// <summary>
+    /// Tells whether a reference kind describes an imported file rather than a reference of the project, so that its finding
+    /// is reported once per file.
+    /// </summary>
+    /// <param name="kind">The kind of the unresolved reference.</param>
+    /// <returns>True for the kinds that GEN005 and GEN006 report.</returns>
+    public static bool IsImportWarning(UnresolvedReferenceKind kind)
+    {
+        return kind is UnresolvedReferenceKind.UnfollowedImportReference
+            or UnresolvedReferenceKind.ImportUnreadable
+            or UnresolvedReferenceKind.ImportCycle
+            or UnresolvedReferenceKind.ImportLimit;
+    }
+
+    /// <summary>
+    /// Creates the warning for an imported file: GEN005 when its references are read but not followed, and GEN006 when the
+    /// file cannot be read or the walk over imports stops.
+    /// </summary>
+    /// <param name="reference">The imported file and the reason, as the reader reports it.</param>
+    /// <returns>The finding.</returns>
+    public static Finding ImportWarning(UnresolvedReference reference)
+    {
+        return reference.Kind switch
+        {
+            UnresolvedReferenceKind.UnfollowedImportReference => UnfollowedImport(reference),
+            UnresolvedReferenceKind.ImportUnreadable => UnreadableImport(reference),
+            _ => StoppedImport(reference),
+        };
+    }
+
+    private static Finding UnfollowedImport(UnresolvedReference reference)
+    {
+        string location = reference.Line > 0 ? $", first at line {reference.Line}" : string.Empty;
+        return new Finding(
+            Id: "GEN005",
+            Severity: Severity.Warning,
+            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' {reference.Reason}{location}. "
+                + "Those references are not followed in this version, so a filter may lack a project that they name.",
+            Hint: "Add a ProjectReference to the project file for each project that a filter needs.");
+    }
+
+    private static Finding UnreadableImport(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"{TrimPeriod(reference.Reason)}. The references in that file are unknown, so a filter may lack a dependency.",
+            Hint: "Fix the import, or add the ProjectReference to the project file. Imports with a Condition or an SDK are not read.");
+    }
+
+    private static Finding StoppedImport(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' is not read: {reference.Reason}. "
+                + "The references below it are unknown, so a filter may lack a dependency.",
+            Hint: "Shorten the chain of imports, or add the ProjectReference to the project file.");
+    }
+
+    private static string TrimPeriod(string text)
+    {
+        return text.TrimEnd('.');
+    }
+
+    /// <summary>
     /// Creates the error for a project file that could not be read.
     /// </summary>
     /// <param name="project">The project whose file could not be read.</param>

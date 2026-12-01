@@ -9,7 +9,7 @@ namespace SlnfGen.Infrastructure.Projects;
 /// <summary>
 /// Reads the references of one project file without evaluating MSBuild.
 /// </summary>
-internal sealed class ProjectReferenceReader : IProjectReferenceReader
+internal sealed class ProjectReferenceReader(ImportIndex imports) : IProjectReferenceReader
 {
     private const string ProjectDescription = "Project file";
 
@@ -41,6 +41,26 @@ internal sealed class ProjectReferenceReader : IProjectReferenceReader
             projectFile.Value,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
-            stream => ProjectXmlFile.Scan(stream, request.Project, scanner));
+            stream => ProjectXmlFile.Scan(stream, request.Project, scanner))
+            .Map(scan => WithImportFindings(scan, projectFile, solutionDirectory));
+    }
+
+    private ProjectReferences WithImportFindings(ProjectScan scan, ProjectPath projectFile, ProjectPath solutionDirectory)
+    {
+        IReadOnlyList<UnresolvedReference> findings = imports.Analyze(
+            projectFile.Value,
+            projectFile.Directory.Value,
+            scan.Facts,
+            solutionDirectory.Value);
+        if (findings.Count == 0)
+        {
+            return scan.References;
+        }
+
+        List<UnresolvedReference> unresolved = [.. scan.References.Unresolved, .. findings];
+        return new ProjectReferences(
+            Project: scan.References.Project,
+            Resolved: scan.References.Resolved,
+            Unresolved: unresolved);
     }
 }

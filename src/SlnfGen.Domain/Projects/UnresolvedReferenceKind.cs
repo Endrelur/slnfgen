@@ -45,4 +45,24 @@ public enum UnresolvedReferenceKind
     /// followed.
     /// </summary>
     TooLong,
+
+    /// <summary>
+    /// The reference sits in an imported file that is read but whose references are not followed in this version.
+    /// </summary>
+    UnfollowedImportReference,
+
+    /// <summary>
+    /// The imported file cannot be read: it is missing, not a regular file, too large, malformed or carries a DTD.
+    /// </summary>
+    ImportUnreadable,
+
+    /// <summary>
+    /// The import chain repeats a file that is already on the chain, so the repeat is not followed.
+    /// </summary>
+    ImportCycle,
+
+    /// <summary>
+    /// The import walk stopped at the depth limit or the count limit, so the rest of the chain is not read.
+    /// </summary>
+    ImportLimit,
 }

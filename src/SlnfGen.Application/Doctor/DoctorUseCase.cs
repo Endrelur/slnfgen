@@ -16,7 +16,7 @@ namespace SlnfGen.Application.Doctor;
 internal sealed class DoctorUseCase(
     IConfigLoader configLoader,
     ISolutionReader solutionReader,
-    IProjectReferenceReader projectReferenceReader,
+    IProjectReferenceReaderFactory projectReferenceReaderFactory,
     ISelectionResolver selectionResolver,
     IFilterStore filterStore,
     IEnumerable<IDoctorCheck> checks) : IDoctorUseCase
@@ -24,7 +24,7 @@ internal sealed class DoctorUseCase(
     private readonly DoctorContextBuilder contextBuilder = new(
         configLoader,
         solutionReader,
-        projectReferenceReader,
+        projectReferenceReaderFactory,
         selectionResolver,
         filterStore);
 
