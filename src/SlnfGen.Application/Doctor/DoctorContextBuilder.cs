@@ -2,6 +2,7 @@ using SlnfGen.Application.Solutions;
 using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Filters;
+using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Filters;
@@ -24,7 +25,9 @@ internal sealed class DoctorContextBuilder(
 {
     private const int SingleWorker = 1;
 
-    private readonly SolutionGraphLoader graphLoader = new(solutionReader, projectReader, new SilentProgressReporter());
+    private static readonly IProgressReporter SilentProgress = new SilentProgressReporter();
+
+    private readonly SolutionGraphLoader graphLoader = new(solutionReader, projectReader, SilentProgress);
 
     /// <summary>
     /// Loads the configuration, then each solution that its filters use, once per solution.
