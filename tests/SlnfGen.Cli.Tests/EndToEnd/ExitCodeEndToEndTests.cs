@@ -80,6 +80,31 @@ public sealed class ExitCodeEndToEndTests : IDisposable
     }
 
     [Fact]
+    public void Generate_WithANullFilterEntry_ExitsWithConfigErrorAndTheJsonPath()
+    {
+        repository.WriteConfig("{ \"solution\": \"App.slnx\", \"filters\": [null] }");
+
+        CliRunResult result = CliTestHost.WithRealUseCases().Run("generate", repository.ConfigPath);
+
+        result.ExitCode.ShouldBe(ConfigError);
+        result.Output.ShouldContain("$.filters[0]");
+    }
+
+    [Fact]
+    public void Generate_WithAFilterNameThatLeavesTheOutputFolder_ExitsWithConfigErrorAndWritesNothingOutside()
+    {
+        string siblingName = Guid.NewGuid().ToString("N");
+        string outside = Path.GetFullPath(Path.Combine(folder.FullPath, "..", siblingName));
+        repository.WriteConfig(
+            $"{{ \"solution\": \"App.slnx\", \"filters\": [ {{ \"name\": \"../{siblingName}/victim\" }} ] }}");
+
+        CliRunResult result = CliTestHost.WithRealUseCases().Run("generate", repository.ConfigPath);
+
+        result.ExitCode.ShouldBe(ConfigError);
+        Directory.Exists(outside).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Generate_WithAProjectThatIsNotValidXml_ExitsWithInputError()
     {
         folder.WriteText("src/B/B.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\">");

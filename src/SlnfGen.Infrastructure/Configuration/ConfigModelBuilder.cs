@@ -18,41 +18,13 @@ internal sealed class ConfigModelBuilder(string configPath)
     /// <returns>The configuration, or a <see cref="ErrorCode.ConfigInvalid"/> failure that names the rule that failed.</returns>
     public Result<SlnfGenConfig> Build(ConfigDocument document, string configDirectory)
     {
-        return MapFilters(document.Filters).Bind(filters =>
-            ResolveSolution(document.Solution, filters).Map(solution => new SlnfGenConfig(
-                ConfigDirectory: configDirectory,
-                Solution: solution,
-                Properties: PropertiesOf(document),
-                Filters: filters)));
-    }
-
-    private Result<IReadOnlyList<FilterSpec>> MapFilters(List<ConfigFilterDocument> documents)
-    {
-        if (documents.Count == 0)
-        {
-            return Invalid<IReadOnlyList<FilterSpec>>("The 'filters' list must contain at least one filter.");
-        }
-
-        List<FilterSpec> filters = [];
-        HashSet<string> namesSeen = new(StringComparer.OrdinalIgnoreCase);
-        for (int index = 0; index < documents.Count; index++)
-        {
-            Result<FilterSpec> mapped = FilterDefinitionMapper.Map(documents[index], index, configPath);
-            if (!mapped.TryGetValue(out FilterSpec? filter))
-            {
-                return Result.Failure<IReadOnlyList<FilterSpec>>(ErrorFrom(mapped));
-            }
-
-            if (!namesSeen.Add(filter.Name))
-            {
-                return Invalid<IReadOnlyList<FilterSpec>>(
-                    $"Two filters are named '{filter.Name}'. Filter names must be unique, ignoring case.");
-            }
-
-            filters.Add(filter);
-        }
-
-        return Result.Success<IReadOnlyList<FilterSpec>>(filters);
+        return ConfigFilterListMapper.Map(document.Filters, configDirectory, configPath).Bind(filters =>
+            ResolveSolution(document.Solution, filters).Bind(solution =>
+                ConfigPropertiesMapper.Map(document.Properties, configPath).Map(properties => new SlnfGenConfig(
+                    ConfigDirectory: configDirectory,
+                    Solution: solution,
+                    Properties: properties,
+                    Filters: filters))));
     }
 
     private Result<string> ResolveSolution(string? topLevelSolution, IReadOnlyList<FilterSpec> filters)
@@ -71,17 +43,6 @@ internal sealed class ConfigModelBuilder(string configPath)
         return Invalid<string>(
             $"The top-level 'solution' is missing or blank, and filter '{filterWithoutSolution.Name}' has no "
             + "'solution' of its own. Set the top-level 'solution' or give every filter a 'solution'.");
-    }
-
-    private static Dictionary<string, string> PropertiesOf(ConfigDocument document)
-    {
-        return new Dictionary<string, string>(document.Properties ?? [], StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static Error ErrorFrom<T>(Result<T> result)
-    {
-        result.TryGetError(out Error error);
-        return error;
     }
 
     private Result<T> Invalid<T>(string message)

@@ -20,10 +20,11 @@ internal static class FilterDefinitionMapper
     /// <returns>The filter definition, or a <see cref="ErrorCode.ConfigInvalid"/> failure that names the filter.</returns>
     public static Result<FilterSpec> Map(ConfigFilterDocument document, int index, string configPath)
     {
+        string filterPath = $"$.filters[{index}]";
         return NameOf(document, index, configPath).Bind(name =>
             OutputOf(document.Output, name, configPath).Bind(output =>
-                RulesOf(document.Include, "include", name, configPath).Bind(include =>
-                    RulesOf(document.Exclude, "exclude", name, configPath).Map(exclude => new FilterSpec(
+                RulesOf(document.Include, $"{filterPath}.include", name, configPath).Bind(include =>
+                    RulesOf(document.Exclude, $"{filterPath}.exclude", name, configPath).Map(exclude => new FilterSpec(
                         Name: name,
                         Solution: NullIfBlank(document.Solution),
                         Output: output,
@@ -40,7 +41,31 @@ internal static class FilterDefinitionMapper
                 configPath);
         }
 
-        return Result.Success(document.Name.Trim());
+        string name = document.Name.Trim();
+        if (!IsPlainName(name))
+        {
+            return ConfigErrors.Invalid<string>(
+                $"Filter name '{name}' is not a plain name. A name must not contain '/', '\\' or control characters, "
+                + "and must not be '.', '..' or a rooted path. The name is also the default file name.",
+                configPath);
+        }
+
+        return Result.Success(name);
+    }
+
+    /// <summary>
+    /// Tells whether a filter name can be used as a file name on its own, so that it cannot leave the output folder.
+    /// </summary>
+    private static bool IsPlainName(string name)
+    {
+        if (name is "." or "..")
+        {
+            return false;
+        }
+
+        return name.IndexOfAny(PathSeparators) < 0
+            && !Path.IsPathRooted(name)
+            && !name.Any(char.IsControl);
     }
 
     private static Result<OutputSpec> OutputOf(ConfigOutputDocument? output, string filterName, string configPath)
@@ -78,7 +103,7 @@ internal static class FilterDefinitionMapper
 
     private static Result<IReadOnlyList<SelectionRule>> RulesOf(
         List<ConfigRuleDocument>? documents,
-        string listName,
+        string listPath,
         string filterName,
         string configPath)
     {
@@ -86,11 +111,18 @@ internal static class FilterDefinitionMapper
         List<SelectionRule> rules = [];
         for (int index = 0; index < entries.Count; index++)
         {
-            ConfigRuleDocument entry = entries[index];
+            ConfigRuleDocument? entry = entries[index];
+            if (entry is null)
+            {
+                return ConfigErrors.Invalid<IReadOnlyList<SelectionRule>>(
+                    $"Filter '{filterName}' has a null entry at {listPath}[{index}]. Remove it, or give it a 'project'.",
+                    configPath);
+            }
+
             if (string.IsNullOrWhiteSpace(entry.Project))
             {
                 return ConfigErrors.Invalid<IReadOnlyList<SelectionRule>>(
-                    $"Filter '{filterName}' has a blank 'project' at {listName}[{index}].",
+                    $"Filter '{filterName}' has a blank 'project' at {listPath}[{index}].",
                     configPath);
             }
 
