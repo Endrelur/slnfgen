@@ -91,6 +91,72 @@ damage_archive() {
     printf '\377' | dd of="$1" bs=1 seek=100 conv=notrunc 2> /dev/null
 }
 
+# Appends a gzip member with an empty deflate block and a file comment, so that an archive reaches an exact size. Gzip
+# readers, and tar behind them, accept the members in sequence, and the comment has no length limit.
+pad_archive_to_size() {
+    local path="$1"
+    local size="$2"
+    find_python || return 1
+    "$python_cmd" - "$path" "$size" << 'PY'
+import os
+import struct
+import sys
+
+path, size = sys.argv[1], int(sys.argv[2])
+padding = size - os.path.getsize(path)
+comment_length = padding - 24
+if comment_length < 0:
+    sys.exit("the archive is already larger than the requested size")
+member = (
+    b"\x1f\x8b\x08\x10\x00\x00\x00\x00\x00\xff"
+    + b"x" * comment_length + b"\x00"
+    + b"\x01\x00\x00\xff\xff"
+    + struct.pack("<II", 0, 0)
+)
+with open(path, "ab") as archive:
+    archive.write(member)
+PY
+}
+
+# Writes a gzip-compressed tar with one member named slnfgen whose content is that many zero bytes. The file is small when
+# compressed, and large when it is extracted.
+write_zero_bomb() {
+    local path="$1"
+    local size="$2"
+    find_python || return 1
+    "$python_cmd" - "$path" "$size" << 'PY'
+import io
+import sys
+import tarfile
+
+class Zeros(io.RawIOBase):
+    def __init__(self, count):
+        self.left = count
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        count = min(len(buffer), self.left)
+        buffer[:count] = bytes(count)
+        self.left -= count
+        return count
+
+path, size = sys.argv[1], int(sys.argv[2])
+info = tarfile.TarInfo("slnfgen")
+info.size = size
+info.mode = 0o755
+with tarfile.open(path, "w:gz") as archive:
+    archive.addfile(info, Zeros(size))
+PY
+}
+
+# Rebuilds the checksum file of the 0.2.0 folder after an archive of it changed, and publishes that release as the latest.
+refresh_latest_checksums() {
+    bash "$scripts_dir/write-checksums.sh" "$SCRATCH/site/download/v0.2.0" > /dev/null
+    publish_latest "$SCRATCH/site" 0.2.0
+}
+
 assert_only_slnfgen_in() {
     assert_eq "slnfgen" "$(ls -A -- "$1")"
 }
@@ -240,6 +306,122 @@ test_install_sh_installs_with_wget_when_curl_is_missing()
     assert_status 0
     assert_contains "Installed slnfgen 0.2.0" "$CAPTURED_OUT"
     assert_eq "0.2.0" "$("$SCRATCH/bin/slnfgen" --version)"
+}
+
+test_install_sh_accepts_a_checksum_file_of_exactly_the_limit()
+{
+    build_standard_site
+    local size
+    size="$(wc -c < "$SCRATCH/site/latest/download/SHA256SUMS")"
+    # One long line of an unrelated name fills the rest. Blank lines would also reach the limit, but each line costs the
+    # installer a process, so a file of a million of them would take minutes.
+    local filler=$((1048576 - size - 64 - 2 - 1))
+    { cat "$SCRATCH/site/latest/download/SHA256SUMS"; printf '%064d  ' 0; head -c "$filler" /dev/zero | tr '\0' 'x'; printf '\n'; } > "$SCRATCH/exact"
+    mv -f -- "$SCRATCH/exact" "$SCRATCH/site/latest/download/SHA256SUMS"
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 0
+    assert_contains "Installed slnfgen 0.2.0" "$CAPTURED_OUT"
+}
+
+test_install_sh_accepts_an_archive_of_exactly_the_limit()
+{
+    build_standard_site
+    local archive="$SCRATCH/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz"
+    pad_archive_to_size "$archive" 209715200
+    assert_eq "209715200" "$(wc -c < "$archive" | tr -d ' ')"
+    refresh_latest_checksums
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 0
+    assert_contains "Installed slnfgen 0.2.0" "$CAPTURED_OUT"
+}
+
+test_install_sh_refuses_an_archive_one_byte_over_the_limit()
+{
+    build_standard_site
+    local archive="$SCRATCH/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz"
+    pad_archive_to_size "$archive" 209715201
+    refresh_latest_checksums
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "slnfgen-0.2.0-linux-x64.tar.gz" "$CAPTURED_OUT"
+    assert_contains "Nothing was installed" "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/bin/slnfgen"
+    assert_no_leftovers
+}
+
+# A line whose name holds a folder part is refused as a format error, and the name is not used.
+test_install_sh_refuses_a_checksum_name_with_a_folder_part()
+{
+    build_standard_site
+    local name
+    for name in 'sub/other.txt' 'sub\other.txt'; do
+        cp -- "$SCRATCH/site/latest/download/SHA256SUMS" "$SCRATCH/sums.bak"
+        printf '%s  %s\n' "$(printf '0%.0s' {1..64})" "$name" >> "$SCRATCH/site/latest/download/SHA256SUMS"
+        serve_site
+        run_install --dir "$SCRATCH/bin"
+        assert_status 1
+        assert_contains "is not in the sha256sum format" "$CAPTURED_OUT"
+        assert_no_file "$SCRATCH/bin/slnfgen"
+        cp -- "$SCRATCH/sums.bak" "$SCRATCH/site/latest/download/SHA256SUMS"
+        stop_site
+    done
+}
+
+# A digest must be 64 hex digits, so a line with 63 or 65 of them is not in the format, and the line is refused.
+test_install_sh_refuses_a_digest_that_is_not_64_hex_digits()
+{
+    build_standard_site
+    local digits
+    for digits in 63 65; do
+        cp -- "$SCRATCH/site/latest/download/SHA256SUMS" "$SCRATCH/sums.bak"
+        printf '%s  %s\n' "$(printf 'a%.0s' $(seq 1 "$digits"))" "other.txt" >> "$SCRATCH/site/latest/download/SHA256SUMS"
+        serve_site
+        run_install --dir "$SCRATCH/bin"
+        assert_status 1
+        assert_contains "is not in the sha256sum format" "$CAPTURED_OUT"
+        assert_no_file "$SCRATCH/bin/slnfgen"
+        cp -- "$SCRATCH/sums.bak" "$SCRATCH/site/latest/download/SHA256SUMS"
+        stop_site
+    done
+}
+
+test_install_sh_refuses_an_archive_with_two_slnfgen_members()
+{
+    build_standard_site
+    replace_archive "$SCRATCH/site" 0.2.0 linux-x64 slnfgen "#!/bin/sh" slnfgen "#!/bin/sh"
+    publish_latest "$SCRATCH/site" 0.2.0
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "must hold slnfgen, LICENSE and README.md, each once" "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/bin/slnfgen"
+    assert_no_leftovers
+}
+
+# The digest is checked before the archive is listed or extracted. The archive here is a 64 MiB zero file that is small
+# when compressed, and its digest is wrong. A shim records every tar call, and none may happen.
+test_install_sh_checks_the_digest_before_it_lists_or_extracts_the_archive()
+{
+    build_standard_site
+    local archive="$SCRATCH/site/download/v0.2.0/slnfgen-0.2.0-linux-x64.tar.gz"
+    rm -f -- "$archive"
+    write_zero_bomb "$archive" 67108864
+    refresh_latest_checksums
+    damage_archive "$archive"
+    local real_tar
+    real_tar="$(command -v tar)"
+    make_command_shim "$SCRATCH/shim" tar "echo \"\$*\" >> \"$SCRATCH/tar.log\"; exec \"$real_tar\" \"\$@\""
+    install_path="$SCRATCH/shim:$(path_without tar)"
+    serve_site
+    run_install --dir "$SCRATCH/bin"
+    assert_status 1
+    assert_contains "does not match its SHA-256 digest" "$CAPTURED_OUT"
+    assert_no_file "$SCRATCH/tar.log"
+    assert_no_file "$SCRATCH/bin/slnfgen"
+    assert_no_leftovers
 }
 
 test_install_sh_refuses_an_archive_with_an_extra_member()
