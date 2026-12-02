@@ -51,6 +51,24 @@ public sealed class ConditionEvaluationTests : IDisposable
     }
 
     [Fact]
+    public void And_BindsTighterThanOr_WhenTheAndIsSecond()
+    {
+        // (false or (true and false)) is false. A parser that binds the pair from the left, or that reads and as or, keeps the edge.
+        WriteProject(string.Empty, "<ProjectReference Include=\"X.csproj\" Condition=\"'1' == '2' or '1' == '1' and '3' == '4'\" />");
+
+        Edges(Read(solution, ProjectPath)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void And_BindsTighterThanOr_WhenTheAndIsFirst()
+    {
+        // ((true and false) or true) is true: the or is taken from the right operand, and the and is not read as or.
+        WriteProject(string.Empty, "<ProjectReference Include=\"X.csproj\" Condition=\"'1' == '1' and '3' == '4' or '1' == '1'\" />");
+
+        Edges(Read(solution, ProjectPath)).ShouldBeSamePathsAs(["src/A/X.csproj"]);
+    }
+
+    [Fact]
     public void Comparison_IsNumericOnlyWhenBothSidesParse()
     {
         WriteProject(string.Empty, """
