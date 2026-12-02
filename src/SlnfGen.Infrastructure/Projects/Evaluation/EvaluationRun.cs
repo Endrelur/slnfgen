@@ -18,6 +18,7 @@ internal sealed class EvaluationRun
     private readonly Lock solutionGate = new();
     private int parsedCount;
     private int passCount;
+    private int treeGatherings;
     private string? solutionDirectory;
 
     /// <summary>
@@ -164,6 +165,21 @@ internal sealed class EvaluationRun
     /// that its relevant names do not account for and starts again.
     /// </summary>
     public int PassCount => Volatile.Read(ref passCount);
+
+    /// <summary>
+    /// Gets the number of trees of files that were gathered in this run: one for each imported file that the evaluation asks
+    /// about, and each is gathered once, however many projects share it. A project that gathered again would make the number
+    /// grow with the projects, not with the files.
+    /// </summary>
+    public int TreeGatherCount => Volatile.Read(ref treeGatherings);
+
+    /// <summary>
+    /// Counts one gathering of the files below an imported file.
+    /// </summary>
+    public void CountTreeGathering()
+    {
+        Interlocked.Increment(ref treeGatherings);
+    }
 
     /// <summary>
     /// Counts one evaluation pass.

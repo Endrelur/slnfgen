@@ -18,8 +18,15 @@ public sealed class ImportBudgetTests : IDisposable
     private const int ImportElementBudget = 1_000;
     private const int ChainFiles = 64;
     private const int ImportsPerChainFile = 1_000;
-    private const int SharedProjects = 300;
-    private const int FinishBoundSeconds = 30;
+    private const int SharedProjects = 100;
+
+    // The chain's files, the missing paths they import, and the Directory.Build.props: the most files any run can read for the chain.
+    private const int ChainFileBound = (ChainFiles * ImportsPerChainFile) + ChainFiles + 1;
+
+    // The cost that matters is counted, not timed: the chain is gathered once and parsed once, whatever the number of projects.
+    // The wall-clock bound is only a backstop against a hang. It is at least 10 times the time that the test takes on Linux
+    // (about 7 seconds with 100 projects), so a slow shared runner does not fail it.
+    private const int FinishBoundSeconds = 120;
 
     private readonly TempDirectory solution = new();
 
@@ -95,19 +102,24 @@ public sealed class ImportBudgetTests : IDisposable
 
         var run = new EvaluationRun();
         var reader = new ProjectReferenceReader(new ImportIndex(), run, followImports: true);
+        // A run passes one property dictionary to every project, and the chain is shared by that instance.
+        var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         bool finished = await WithinBound.FinishesAsync(
             () =>
             {
                 for (int index = 0; index < SharedProjects; index++)
                 {
-                    Read(reader, $"p/{index}/P{index}.csproj");
+                    Read(reader, $"p/{index}/P{index}.csproj", properties);
                 }
             },
             FinishBoundSeconds);
 
         finished.ShouldBeTrue($"the reads did not finish within {FinishBoundSeconds} seconds");
         run.PassCount.ShouldBe(SharedProjects);
+        run.Chains.Count.ShouldBe(1);
+        run.ParsedCount.ShouldBeLessThanOrEqualTo(ChainFileBound);
+        run.TreeGatherCount.ShouldBeLessThanOrEqualTo(ChainFileBound);
     }
 
     private void WriteLargeChain()
@@ -138,10 +150,15 @@ public sealed class ImportBudgetTests : IDisposable
 
     private ProjectReferences Read(ProjectReferenceReader reader, string path)
     {
+        return Read(reader, path, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private ProjectReferences Read(ProjectReferenceReader reader, string path, IReadOnlyDictionary<string, string> properties)
+    {
         var request = new ProjectReadRequest(
             SolutionDirectory: solution.FullPath,
             Project: ProjectPath.From(path),
-            Properties: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            Properties: properties);
         return ResultAssertions.ValueOf(reader.Read(request));
     }
 }

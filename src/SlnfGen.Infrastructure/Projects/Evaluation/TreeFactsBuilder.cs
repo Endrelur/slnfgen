@@ -22,6 +22,7 @@ internal sealed class TreeFactsBuilder(EvaluationRun run)
     /// <returns>The facts. A file that cannot be read makes the tree opaque.</returns>
     public TreeFacts Build(string root)
     {
+        run.CountTreeGathering();
         Stack<string> pending = new();
         pending.Push(root);
         while (pending.Count > 0)
