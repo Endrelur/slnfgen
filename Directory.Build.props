@@ -18,7 +18,7 @@
         <IsPackable>false</IsPackable>
         <Authors>Endré Hadzalic</Authors>
         <Copyright>Copyright (c) 2026 Endré Hadzalic</Copyright>
-        <Version>0.1.1</Version>
+        <Version>0.2.0</Version>
         <RepositoryUrl>https://github.com/Endrelur/slnfgen</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageProjectUrl>https://github.com/Endrelur/slnfgen</PackageProjectUrl>
