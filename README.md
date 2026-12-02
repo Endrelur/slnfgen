@@ -216,7 +216,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - The clone URL is the repository URL from `Directory.Build.props`. This branch was not pushed, so the quick start was checked against a local clone of the branch.
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
-- Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
+- Project references from `Directory.Build.props` and `Directory.Build.targets` are followed (`followImports`). Conditions beyond the supported grammar, item transforms, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
 - Windows has not been run by hand. The unit tests run on Windows in CI on every pull request, and that is the only Windows check so far. The integration tests and the fixture scripts do not run on Windows.
 - The tool is not published to NuGet. Install the GitHub release with the script in [docs/install.md](docs/install.md), or build from source.
 

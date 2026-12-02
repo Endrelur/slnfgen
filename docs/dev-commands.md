@@ -49,6 +49,14 @@ A new pinned commit is a deliberate change, reviewed like any other.
 Heavy run on GitHub: the `Integration (heavy)` workflow is started by hand from the Actions tab (`workflow_dispatch`), and it
 takes a `repo` input (`sdk`, `roslyn`, `aspnetcore` or `all`). With the GitHub CLI: `gh workflow run integration-heavy.yml -f repo=roslyn`.
 
+## Synthetic solution for a repository without one
+
+`scripts/make-solution.py --repo DIR --output FILE.slnx` writes a `.slnx` that holds every `.csproj` under the repository, with one solution folder per directory, sorted and deterministic. Build output and hidden folders are skipped. `scripts/fetch-fixtures.sh iot` runs it for the iot checkout and keeps the file out of `git status` through `.git/info/exclude`.
+
+## Accuracy tests
+
+`tests/SlnfGen.IntegrationTests/Accuracy` compares the closure that the CLI writes for each sampled project with the MSBuild closure from `scripts/msbuild_closure.py`. The samples are in `docs/data/accuracy-samples.json`. Run them with `dotnet test src/SlnfGen.slnx -- --filter-trait "Category=Integration" --ignore-exit-code 8`, or only the accuracy tests with `--filter "FullyQualifiedName~AccuracyIntegrationTests"`. They need `python3` and `dotnet` on `PATH`, and they skip with a message when either is missing.
+
 ## MSBuild ground truth
 
 `scripts/msbuild_closure.py` gives the closure that MSBuild itself evaluates, including the references that come from

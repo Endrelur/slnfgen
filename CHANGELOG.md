@@ -4,10 +4,11 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference. This changes the output: filters can list more projects than in 0.1.1.
+Closures can grow: run `slnfgen generate` and commit the result; `generate --check` fails until you do. Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference.
 
 ### Added
 
+- A wildcard in `Include` (`*`, `?`, `**`) in a project file or an imported file is expanded against the disk from the project folder, case-insensitively, honouring `Exclude` (also an item list defined earlier in the same file, as `@(Name)`). Only the files that are projects of the solution become edges. A pattern that matches more than 50,000 files adds none (`GEN006`); a pattern that matches nothing is `GEN002` information.
 - `followImports` defaults to `true`. Project references in `Directory.Build.props`, `Directory.Build.targets` and plain literal `<Import>` elements (also inside imported files) are evaluated and followed. Set `"followImports": false` to get the 0.1.1 graph back.
 - A small evaluator of MSBuild properties and items: properties in document order with config `properties` winning over every file, `MSBuildThisFileDirectory` per file, tri-state conditions (`==`, `!=`, `and`, `or`, `!`, `Exists()`, `HasTrailingSlash()`), `Choose`, the framework identifier from `TargetFramework` (or the first of `TargetFrameworks`), and the path functions `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory` and `Path.Combine`.
 - `GEN007` (warning) for a property that is read by a statement that can change a `ProjectReference` but is not defined. It counts as empty, as in MSBuild. One finding per run gives the count and the first ten names; every name, with its first use, is in the `details` of the finding (shown with `-v`, and in JSON). The hint says to set it under `properties`, and that environment variables are not read.
@@ -28,9 +29,9 @@ Project references that come from imported build files are followed, so `generat
 
 ### Known limits
 
-- Wildcards in `Include` are not expanded (`GEN002`). Item transforms (`@()`, `%()`) and targets are not evaluated.
+- Item transforms (`@()`, `%()`) in `Include`, `Update` and `Remove` are not evaluated, and targets are not. An item list read by an `Exclude` is followed only when it is defined earlier in the evaluation order.
 - Environment variables and properties defined by the SDK or Arcade are not read, so they appear as `GEN007`. A `properties` value applies to every project; define project-specific values in the project file.
-- The evaluator works on the slice of each import chain (the statements that can change a `ProjectReference`), so it allocates 1.05x (aspnetcore) to 1.39x (sdk) of 0.1.1 in process. End to end, Release, median of five runs, single-threaded: sdk +92 ms, roslyn +113 ms, aspnetcore +213 ms (parallel: +61, +86 and +98 ms); see `docs/performance.md`. The in-process allocation guards of the integration suite are met for aspnetcore and not for sdk and roslyn. Set `"followImports": false` to get the 0.1.1 cost and graph.
+- The evaluator and the wildcard expansion add allocation to every run. The in-process allocation baselines of sdk and roslyn were re-measured once in this release: sdk 10.2 MB to 15.2 MB (+49%) and roslyn 23.8 MB to 33.1 MB (+39%) on one worker; aspnetcore 55.0 MB is unchanged as a baseline and its guard passes. The wall-time figures and the reasons are in `docs/performance.md`, 'Cost of import following'. Set `"followImports": false` to get the 0.1.1 cost and graph.
 
 ## [0.1.1] - 2026-12-01
 
