@@ -43,7 +43,9 @@ The config file says which projects each solution filter lists.
 
 slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project, the explicit `<Import>` elements of those files and of the project, and the `ProjectReference` items they declare. Properties are read in document order, a condition is decided true, false or unknown, and an item is kept when its condition cannot be decided. An undefined property counts as empty and is reported as `GEN007`. A wildcard in `Include` is expanded against the disk from the project folder, once per run; only the matched files that are projects of the solution become edges, and a wildcard that matches more than 50,000 files is reported as `GEN006`. Not evaluated, and reported as `GEN006` or `GEN002`: item transforms (`@()`, `%()`), function calls other than the supported ones, and targets. Environment variables and properties that the SDK defines are not read.
 
-Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
+Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed.
+
+Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports. Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
 
 ## Filter fields
 

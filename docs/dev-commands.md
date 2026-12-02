@@ -88,6 +88,10 @@ and `CustomAfterMicrosoftCommonCrossTargetingTargets` hooks, so a project that d
 Tests: `bash scripts/tests/run.sh` runs `scripts/tests/test-msbuild-closure.sh`. Its tests that evaluate projects skip when
 `dotnet` is missing.
 
+### Threat model of the ground-truth tool
+
+`scripts/msbuild_closure.py` evaluates the repository's MSBuild logic with `dotnet msbuild`. MSBuild can run property functions and tasks that the repository defines, so the tool can run code from the repository. Run it only on repositories you trust. It never writes in the repository: it evaluates a scratch copy. The `--json` target must be a regular file, and each run prints the SDK that evaluates the projects. When no `global.json` pins an SDK, that is the SDK of your shell.
+
 ## Other checks
 
 - Lint the workflows with a pinned actionlint, checksum checked: `bash scripts/lint-workflows.sh`

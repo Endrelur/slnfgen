@@ -13,7 +13,7 @@ Closures can grow: run `slnfgen generate` and commit the result; `generate --che
 - A small evaluator of MSBuild properties and items: properties in document order with config `properties` winning over every file, `MSBuildThisFileDirectory` per file, tri-state conditions (`==`, `!=`, `and`, `or`, `!`, `Exists()`, `HasTrailingSlash()`), `Choose`, the framework identifier from `TargetFramework` (or the first of `TargetFrameworks`), and the path functions `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory` and `Path.Combine`.
 - `GEN007` (warning) for a property that is read by a statement that can change a `ProjectReference` but is not defined. It counts as empty, as in MSBuild. One finding per run gives the count and the first ten names; every name, with its first use, is in the `details` of the finding (shown with `-v`, and in JSON). The hint says to set it under `properties`, and that environment variables are not read.
 - `GEN006` and `GEN007` report only what can change a `ProjectReference`: a construct or an undefined property that only other statements read is not evaluated and not reported.
-- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit in an imported file. One finding per file per run gives the count and the first line; the other lines are in `details`.
+- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit (4,096 characters after property expansion) in a project or an imported file. One finding per file per run gives the count and the first line; the other lines are in `details`.
 - JSON findings have an optional `details` array, written only for the summary findings.
 
 ### Changed
@@ -23,6 +23,13 @@ Closures can grow: run `slnfgen generate` and commit the result; `generate --che
 - `ProjectPath` resolves `..` in absolute paths built from properties, so `$(MSBuildThisFileDirectory)../Lib/Lib.csproj` matches the project in the solution.
 
 ### Fixed
+
+- A wildcard pattern with many `**` segments could take minutes against a deep tree; the matcher now remembers the states it has failed in, so it finishes at once.
+- An imported file is read with the 10 MB limit, and at most 1,000 Import elements of one file are read; a file with more gets a `GEN006`. A 9 MB file with 308,000 imports took 5.5 s and 650 MB before, and 0.45 s and 57 MB now.
+- An XML error in an imported file names no element or text of that file, and a failure about an imported file outside the solution folder says only that the file could not be read.
+- Paths of files inside the solution folder are shown relative to it in `GEN006` findings.
+- `scripts/msbuild_closure.py --stub-missing-imports` never creates a placeholder through a link that leads outside the scratch copy, and `--json` refuses a target that is a link, a folder, a device or a pipe.
+- `scripts/make-solution.py` refuses a folder name with a control character, which XML cannot hold, and exits 2.
 
 - A file reached through `GetPathOfFileAbove` with `..` in its folder was reported as an import cycle, and its references were skipped.
 - A bare condition such as `Condition=" $(IsTestProject) "` is false when the property is empty, as in MSBuild.
