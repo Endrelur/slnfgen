@@ -15,7 +15,9 @@ internal sealed class EvaluationRun
     private const string ImportedFileDescription = "Imported file";
 
     private readonly ConcurrentDictionary<string, Lazy<Result<ProjectDocument>>> documents = new(ImportPaths.Comparer);
+    private readonly Lock solutionGate = new();
     private int parsedCount;
+    private string? solutionDirectory;
 
     /// <summary>
     /// Gets the answers about the disk.
@@ -132,6 +134,19 @@ internal sealed class EvaluationRun
         return sources.GetOrAdd(fullPath, path => SourceFile.Of(ProjectPath.From(path)));
     }
 
+    private BoundaryFailure FailureOf(string fullPath)
+    {
+        string? folder;
+        lock (solutionGate)
+        {
+            folder = solutionDirectory;
+        }
+
+        return folder is null
+            ? new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription)
+            : ImportPaths.FailureFor(fullPath, folder);
+    }
+
     /// <summary>
     /// Gets the number of files that were parsed in this run. A file that could not be read is counted too.
     /// </summary>
@@ -154,14 +169,26 @@ internal sealed class EvaluationRun
         return entry.Value;
     }
 
+    /// <summary>
+    /// Sets the folder that holds the solution, which decides how each imported file is described in a failure. The run reads
+    /// one solution, so the first folder that is set is kept.
+    /// </summary>
+    /// <param name="folder">The folder that holds the solution.</param>
+    public void BindSolution(string folder)
+    {
+        lock (solutionGate)
+        {
+            solutionDirectory ??= folder;
+        }
+    }
+
     private Result<ProjectDocument> Parse(string fullPath)
     {
         Interlocked.Increment(ref parsedCount);
-        var failure = new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription);
         return BoundedFileReader.Read(
             fullPath,
-            FileSizeLimits.SolutionAndProjectBytes,
-            failure,
+            FileSizeLimits.ImportedFileBytes,
+            FailureOf(fullPath),
             stream => DocumentParser.Read(stream, fullPath, isProject: false, names: XmlNames));
     }
 }

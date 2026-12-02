@@ -9,8 +9,11 @@ namespace SlnfGen.Infrastructure.Projects;
 /// <param name="Imports">The Project text of each unconditioned import, exactly as the file writes it.</param>
 /// <param name="Targets">The full path of each import that can be decided, in the order of Imports. It is resolved once, when
 /// the file is read, so that the walks of many projects reuse it.</param>
+/// <param name="IgnoredImports">The number of Import elements after the first <see cref="ImportLimits.ImportsPerFile"/>, which
+/// are not read.</param>
 internal sealed record ImportedFile(
     int ProjectReferenceCount,
     int FirstReferenceLine,
     IReadOnlyList<string> Imports,
-    IReadOnlyList<string> Targets);
+    IReadOnlyList<string> Targets,
+    int IgnoredImports);

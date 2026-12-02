@@ -23,20 +23,21 @@ internal sealed class ImportedFileCache
     /// Gets an imported file, reading it on the first request and returning the same result afterwards.
     /// </summary>
     /// <param name="fullPath">The full path of the imported file.</param>
+    /// <param name="solutionDirectory">The folder that holds the solution, which decides how the file is described in a failure.</param>
     /// <returns>What the file holds, or the failure that names the path and the reason it could not be read.</returns>
-    public Result<ImportedFile> Get(string fullPath)
+    public Result<ImportedFile> Get(string fullPath, string solutionDirectory)
     {
         Lazy<Result<ImportedFile>> entry = files.GetOrAdd(
             fullPath,
-            path => new Lazy<Result<ImportedFile>>(() => Parse(path), LazyThreadSafetyMode.ExecutionAndPublication));
+            path => new Lazy<Result<ImportedFile>>(() => Parse(path, solutionDirectory), LazyThreadSafetyMode.ExecutionAndPublication));
         return entry.Value;
     }
 
-    private Result<ImportedFile> Parse(string fullPath)
+    private Result<ImportedFile> Parse(string fullPath, string solutionDirectory)
     {
         Interlocked.Increment(ref parsedCount);
-        var failure = new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, "Imported file");
-        return BoundedFileReader.Read(fullPath, FileSizeLimits.SolutionAndProjectBytes, failure, ImportFileScanner.Read)
+        BoundaryFailure failure = ImportPaths.FailureFor(fullPath, solutionDirectory);
+        return BoundedFileReader.Read(fullPath, FileSizeLimits.ImportedFileBytes, failure, ImportFileScanner.Read)
             .Map(file => file with
             {
                 Targets = TargetsOf(fullPath, file.Imports),

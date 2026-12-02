@@ -34,6 +34,29 @@ internal static class ImportPaths
     }
 
     /// <summary>
+    /// Creates the failure that describes an imported file. A file inside the solution is named by its solution-relative path
+    /// with forward slashes; a file outside it gets the generic detail, because its failures would show what the disk holds.
+    /// </summary>
+    /// <param name="fullPath">The full path of the imported file.</param>
+    /// <param name="solutionDirectory">The folder that holds the solution.</param>
+    /// <returns>The failure to pass to the file reader.</returns>
+    public static BoundaryFailure FailureFor(string fullPath, string solutionDirectory)
+    {
+        string relative = ProjectPath.Relative(ProjectPath.From(solutionDirectory), ProjectPath.From(fullPath)).Value;
+        if (IsInside(relative))
+        {
+            return new BoundaryFailure(
+                ErrorCode.ProjectUnreadable,
+                fullPath,
+                ImportedFileDescription,
+                FailureDisclosure.ImportedInside,
+                relative);
+        }
+
+        return new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription, FailureDisclosure.ImportedOutside);
+    }
+
+    /// <summary>
     /// Gets the full path that an Import element names, as seen from the file that holds the element.
     /// </summary>
     /// <param name="importingFile">The full path of the file that holds the Import element.</param>
@@ -58,6 +81,14 @@ internal static class ImportPaths
 
         string combined = ProjectPath.IsRooted(text) ? text : Path.Combine(folder, text);
         return FullPath(combined);
+    }
+
+    private static bool IsInside(string relative)
+    {
+        return relative.Length > 0
+            && !Path.IsPathRooted(relative)
+            && !string.Equals(relative, "..", StringComparison.Ordinal)
+            && !relative.StartsWith("../", StringComparison.Ordinal);
     }
 
     private static bool IsUndecided(string text)

@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Infrastructure.Projects.Evaluation;
+using SlnfGen.Infrastructure.Tests.Support;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
@@ -36,10 +37,12 @@ public sealed class GlobPatternTests
         string pattern = string.Join('/', Enumerable.Repeat("**", HostileDoubleStars)) + "/*.zzz";
         string path = string.Join('/', Enumerable.Range(0, DeepFolders).Select(index => $"d{index}")) + "/f.txt";
 
-        bool? matched = await ResultWithin(() => GlobPattern.Matches(pattern, path));
+        bool matched = false;
 
-        matched.HasValue.ShouldBeTrue($"the match did not finish within {FinishBoundSeconds} seconds");
-        matched!.Value.ShouldBeFalse();
+        bool finished = await WithinBound.FinishesAsync(() => matched = GlobPattern.Matches(pattern, path), FinishBoundSeconds);
+
+        finished.ShouldBeTrue($"the match did not finish within {FinishBoundSeconds} seconds");
+        matched.ShouldBeFalse();
     }
 
     [Fact]
@@ -48,29 +51,11 @@ public sealed class GlobPatternTests
         string pattern = string.Join('/', Enumerable.Repeat("**", HostileDoubleStars)) + "/*.zzz";
         string path = string.Join('/', Enumerable.Range(0, DeepFolders).Select(index => $"d{index}")) + "/f.zzz";
 
-        bool? matched = await ResultWithin(() => GlobPattern.Matches(pattern, path));
+        bool matched = false;
 
-        matched.HasValue.ShouldBeTrue($"the match did not finish within {FinishBoundSeconds} seconds");
-        matched!.Value.ShouldBeTrue();
-    }
+        bool finished = await WithinBound.FinishesAsync(() => matched = GlobPattern.Matches(pattern, path), FinishBoundSeconds);
 
-    /// <summary>
-    /// Runs a match on a worker and waits for it for a bounded time. The result is null when the bound passes first, so a
-    /// match that never ends fails the test instead of hanging the run.
-    /// </summary>
-    /// <param name="work">The match to run.</param>
-    /// <returns>The result of the match, or null when it did not finish within the bound.</returns>
-    private static async Task<bool?> ResultWithin(Func<bool> work)
-    {
-        try
-        {
-            return await Task.Run(work, TestContext.Current.CancellationToken)
-                .WaitAsync(TimeSpan.FromSeconds(FinishBoundSeconds), TestContext.Current.CancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (TimeoutException)
-        {
-            return null;
-        }
+        finished.ShouldBeTrue($"the match did not finish within {FinishBoundSeconds} seconds");
+        matched.ShouldBeTrue();
     }
 }

@@ -291,6 +291,11 @@ internal sealed class PropertyPass(ProjectState state)
             return;
         }
 
+        if (parsed.IgnoredImports > 0)
+        {
+            state.Diagnostics.Note(UnresolvedReferenceKind.ImportLimit, fullPath, 0, "{0}", ImportLimits.TooManyImportsReason);
+        }
+
         state.Run.Outline(fullPath).TryGetValue(out FileOutline? outline);
         IReadOnlyList<Statement> slice = state.Run.Slices.Of(parsed, outline!, state.Scope.Names, state.Run);
         state.ImportChain.Add(fullPath);

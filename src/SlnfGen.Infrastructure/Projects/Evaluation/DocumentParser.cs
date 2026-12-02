@@ -38,6 +38,9 @@ internal sealed class DocumentParser
         "VSToolsPath",
     ];
 
+    private int importsSeen;
+    private int importsIgnored;
+
     /// <summary>
     /// Reads a project file or an imported file.
     /// </summary>
@@ -65,6 +68,7 @@ internal sealed class DocumentParser
 
     private ProjectDocument ReadRoot(XmlReader reader, string fullPath, bool isProject)
     {
+        // The count of the statements of the file, so that the imports beyond the bound are skipped while the file is read.
         List<Statement> body = [];
         bool sdkRoot = false;
         if (reader.MoveToContent() == XmlNodeType.Element)
@@ -79,7 +83,7 @@ internal sealed class DocumentParser
             body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, ProjectText: string.Empty, ConditionText: null, Line: 0));
         }
 
-        return new ProjectDocument(fullPath, body);
+        return new ProjectDocument(fullPath, body, importsIgnored);
     }
 
     /// <summary>
@@ -133,7 +137,7 @@ internal sealed class DocumentParser
         }
         else if (string.Equals(name, ImportElement, StringComparison.Ordinal))
         {
-            into.Add(ReadImport(reader));
+            AddImport(reader, into);
         }
         else if (string.Equals(name, "Choose", StringComparison.Ordinal))
         {
@@ -193,11 +197,27 @@ internal sealed class DocumentParser
         }
     }
 
-    private static void ReadImportOrSkip(XmlReader reader, List<Statement> into)
+    /// <summary>
+    /// Reads an Import element, or skips it and counts it when the file already holds the most that are read.
+    /// </summary>
+    private void AddImport(XmlReader reader, List<Statement> into)
+    {
+        if (importsSeen >= ImportLimits.ImportsPerFile)
+        {
+            importsIgnored++;
+            reader.Skip();
+            return;
+        }
+
+        importsSeen++;
+        into.Add(ReadImport(reader));
+    }
+
+    private void ReadImportOrSkip(XmlReader reader, List<Statement> into)
     {
         if (string.Equals(reader.LocalName, ImportElement, StringComparison.Ordinal))
         {
-            into.Add(ReadImport(reader));
+            AddImport(reader, into);
         }
         else
         {

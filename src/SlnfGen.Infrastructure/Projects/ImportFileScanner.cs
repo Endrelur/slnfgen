@@ -30,7 +30,7 @@ internal static class ImportFileScanner
     {
         var frames = new ElementFrames();
         var references = new ReferenceTally();
-        List<string> imports = [];
+        var imports = new ImportTally();
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.Element)
@@ -44,10 +44,10 @@ internal static class ImportFileScanner
             }
         }
 
-        return new ImportedFile(references.Count, references.FirstLine, imports, []);
+        return new ImportedFile(references.Count, references.FirstLine, imports.Plain, [], imports.Ignored);
     }
 
-    private static void ReadElement(XmlReader reader, ElementFrames frames, ReferenceTally references, List<string> imports)
+    private static void ReadElement(XmlReader reader, ElementFrames frames, ReferenceTally references, ImportTally imports)
     {
         if (frames.InTarget)
         {
@@ -60,11 +60,54 @@ internal static class ImportFileScanner
             return;
         }
 
-        string? project = reader.GetAttribute(ProjectAttribute);
-        if (project is not null && string.Equals(reader.LocalName, ImportElement, StringComparison.Ordinal)
-            && IsPlainImport(reader, frames))
+        if (string.Equals(reader.LocalName, ImportElement, StringComparison.Ordinal))
         {
-            imports.Add(project);
+            imports.Read(reader, frames);
+        }
+    }
+
+    /// <summary>
+    /// Counts the Import elements of a file, and keeps the plain ones up to the bound. The elements after the bound are not
+    /// read, so a file with millions of them costs no more than one with the bound.
+    /// </summary>
+    private sealed class ImportTally
+    {
+        private readonly List<string> plain = [];
+        private int seen;
+
+        /// <summary>
+        /// Gets the Project text of each plain import that was read, in document order.
+        /// </summary>
+        public IReadOnlyList<string> Plain => plain;
+
+        /// <summary>
+        /// Gets the number of Import elements after the bound, which were not read.
+        /// </summary>
+        public int Ignored
+        {
+            get;
+            private set;
+        }
+
+        /// <summary>
+        /// Reads one Import element, or counts it as ignored when the bound is reached.
+        /// </summary>
+        /// <param name="reader">The reader, positioned on the Import element.</param>
+        /// <param name="frames">The open elements that the reader is inside.</param>
+        public void Read(XmlReader reader, ElementFrames frames)
+        {
+            if (seen >= ImportLimits.ImportsPerFile)
+            {
+                Ignored++;
+                return;
+            }
+
+            seen++;
+            string? project = reader.GetAttribute(ProjectAttribute);
+            if (project is not null && IsPlainImport(reader, frames))
+            {
+                plain.Add(project);
+            }
         }
     }
 

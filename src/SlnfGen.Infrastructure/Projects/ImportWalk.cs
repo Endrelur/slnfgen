@@ -30,8 +30,10 @@ internal sealed class ImportWalk(ImportedFileCache files, string solutionDirecto
 
     private readonly List<UnresolvedReference> findings = [];
     private readonly HashSet<string> visited = new(ImportPaths.Comparer);
+    private readonly HashSet<string> known = new(ImportPaths.Comparer);
     private readonly Queue<ImportVisit> pending = new();
     private bool depthReported;
+    private bool countReported;
 
     /// <summary>
     /// Walks the imports from the root files and returns what the walk found.
@@ -45,6 +47,7 @@ internal sealed class ImportWalk(ImportedFileCache files, string solutionDirecto
             string? fullPath = ImportPaths.FullPath(root);
             if (fullPath is not null)
             {
+                known.Add(fullPath);
                 pending.Enqueue(new ImportVisit(fullPath, Depth: 1, Chain: null));
             }
         }
@@ -61,12 +64,6 @@ internal sealed class ImportWalk(ImportedFileCache files, string solutionDirecto
             if (!visited.Add(visit.Path))
             {
                 continue;
-            }
-
-            if (visited.Count > MaxFiles)
-            {
-                findings.Add(Stopped(visit.Path, CountReason, UnresolvedReferenceKind.ImportLimit));
-                break;
             }
 
             if (visit.Depth > MaxDepth)
@@ -92,7 +89,7 @@ internal sealed class ImportWalk(ImportedFileCache files, string solutionDirecto
 
     private void Read(ImportVisit visit)
     {
-        Result<ImportedFile> read = files.Get(visit.Path);
+        Result<ImportedFile> read = files.Get(visit.Path, solutionDirectory);
         if (!read.TryGetValue(out ImportedFile? file))
         {
             read.TryGetError(out Error error);
@@ -109,9 +106,28 @@ internal sealed class ImportWalk(ImportedFileCache files, string solutionDirecto
                 Line: file.FirstReferenceLine));
         }
 
+        if (file.IgnoredImports > 0)
+        {
+            findings.Add(Stopped(visit.Path, ImportLimits.TooManyImportsReason, UnresolvedReferenceKind.ImportLimit));
+        }
+
         ImportChain chain = new(visit.Path, visit.Chain);
         foreach (string target in file.Targets)
         {
+            if (countReported)
+            {
+                break;
+            }
+
+            // The file that would be the MaxFiles + 1 th distinct file is reported and not queued, so the queue never holds
+            // more distinct files than the walk reads. Repeats are still queued, because a repeat can be a cycle.
+            if (known.Add(target) && known.Count > MaxFiles)
+            {
+                countReported = true;
+                findings.Add(Stopped(target, CountReason, UnresolvedReferenceKind.ImportLimit));
+                break;
+            }
+
             pending.Enqueue(new ImportVisit(target, visit.Depth + 1, chain));
         }
     }

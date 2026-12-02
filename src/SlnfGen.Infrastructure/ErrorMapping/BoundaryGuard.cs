@@ -35,7 +35,7 @@ internal static class BoundaryGuard
         }
         catch (Exception exception) when (IsKnownFailure(exception))
         {
-            return Failed<T>(failure, DescribeFailure(exception));
+            return Failed<T>(failure, DescribeFailure(exception, failure));
         }
     }
 
@@ -67,8 +67,18 @@ internal static class BoundaryGuard
             or OperationCanceledException or InvalidDataException or Win32Exception;
     }
 
-    private static string DescribeFailure(Exception exception)
+    private static string DescribeFailure(Exception exception, BoundaryFailure failure)
     {
+        if (failure.RedactsXmlDetail && exception is XmlException redactedXml)
+        {
+            return $"is not valid XML at line {redactedXml.LineNumber}, position {redactedXml.LinePosition}.";
+        }
+
+        if (failure.RedactsDetail)
+        {
+            return BoundaryFailure.GenericDetail;
+        }
+
         return exception switch
         {
             JsonException json => $"does not match the expected format{JsonFailureDetail.Of(json)}",
