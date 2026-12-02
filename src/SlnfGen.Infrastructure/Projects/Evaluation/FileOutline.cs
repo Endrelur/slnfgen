@@ -8,7 +8,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="run">The run, which decides the static import paths.</param>
 internal sealed class FileOutline(SourceFile file, EvaluationRun run)
 {
-    private readonly Dictionary<string, List<OutlineSite>> definitions = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<OutlineSite> definitionSites = [];
+    private Dictionary<string, List<OutlineSite>>? definitions;
     private readonly List<OutlineSite> items = [];
     private readonly List<OutlineSite> imports = [];
     private readonly Dictionary<Statement, StaticImport> targets = new(ReferenceEqualityComparer.Instance);
@@ -21,7 +22,13 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
     /// <summary>
     /// Gets the definitions of each property name, in document order.
     /// </summary>
-    public IReadOnlyDictionary<string, List<OutlineSite>> Definitions => definitions;
+    public IReadOnlyDictionary<string, List<OutlineSite>> Definitions => Volatile.Read(ref definitions) ?? IndexDefinitions();
+
+    /// <summary>
+    /// Gets the property definitions in document order. A project body is read through this list only, so its outline does
+    /// not build an index that one evaluation would use once.
+    /// </summary>
+    public IReadOnlyList<OutlineSite> DefinitionSites => definitionSites;
 
     /// <summary>
     /// Gets the ProjectReference items, in document order.
@@ -84,13 +91,27 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
 
     private void AddDefinition(PropertyStatement property, IReadOnlyList<string> trail)
     {
-        if (!definitions.TryGetValue(property.Name, out List<OutlineSite>? sites))
+        definitionSites.Add(new OutlineSite(property, trail));
+    }
+
+    private Dictionary<string, List<OutlineSite>> IndexDefinitions()
+    {
+        // The outline of an imported file is shared by the projects of a run; two threads may build the index at once, and
+        // both build the same index, so the first one published is kept.
+        Dictionary<string, List<OutlineSite>> index = new(StringComparer.OrdinalIgnoreCase);
+        foreach (OutlineSite site in definitionSites)
         {
-            sites = [];
-            definitions.Add(property.Name, sites);
+            string name = ((PropertyStatement)site.Statement).Name;
+            if (!index.TryGetValue(name, out List<OutlineSite>? sites))
+            {
+                sites = [];
+                index.Add(name, sites);
+            }
+
+            sites.Add(site);
         }
 
-        sites.Add(new OutlineSite(property, trail));
+        return Interlocked.CompareExchange(ref definitions, index, comparand: null) ?? index;
     }
 
     private void AddImport(ImportStatement import, IReadOnlyList<string> trail)

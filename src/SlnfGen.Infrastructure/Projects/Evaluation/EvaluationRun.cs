@@ -57,6 +57,16 @@ internal sealed class EvaluationRun
     public XmlNamePool XmlNames { get; } = new();
 
     /// <summary>
+    /// Gets the import chain of each project folder.
+    /// </summary>
+    public ChainKeyCache ChainKeys { get; } = new();
+
+    /// <summary>
+    /// Gets the solution-relative form of each referenced project.
+    /// </summary>
+    public RelativePathCache RelativePaths { get; } = new();
+
+    /// <summary>
     /// Gets the outline of an imported file, made on the first request.
     /// </summary>
     /// <param name="fullPath">The full path of the file.</param>

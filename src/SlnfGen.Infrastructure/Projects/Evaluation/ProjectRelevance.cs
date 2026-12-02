@@ -46,11 +46,11 @@ internal sealed class ProjectRelevance(
             closure.AddAll(item.ReadsIn(run.Expressions));
         }
 
-        foreach (KeyValuePair<string, List<OutlineSite>> definitions in outline.Definitions)
+        foreach (OutlineSite definition in outline.DefinitionSites)
         {
-            if (chain.Names.Contains(definitions.Key))
+            if (chain.Names.Contains(NameOf(definition)))
             {
-                AddAll(definitions.Value);
+                closure.AddAll(definition.ReadsIn(run.Expressions));
             }
         }
 
@@ -71,21 +71,22 @@ internal sealed class ProjectRelevance(
 
     private void AddDefinitionsOf(string name)
     {
+        // The body and the files it imports have a few dozen definitions, so a scan costs less than an index per project.
         foreach (FileOutline outline in extras)
         {
-            if (outline.Definitions.TryGetValue(name, out List<OutlineSite>? sites))
+            foreach (OutlineSite definition in outline.DefinitionSites)
             {
-                AddAll(sites);
+                if (string.Equals(NameOf(definition), name, StringComparison.OrdinalIgnoreCase))
+                {
+                    closure.AddAll(definition.ReadsIn(run.Expressions));
+                }
             }
         }
     }
 
-    private void AddAll(List<OutlineSite> sites)
+    private static string NameOf(OutlineSite definition)
     {
-        foreach (OutlineSite site in sites)
-        {
-            closure.AddAll(site.ReadsIn(run.Expressions));
-        }
+        return ((PropertyStatement)definition.Statement).Name;
     }
 
     private void WakeImports()

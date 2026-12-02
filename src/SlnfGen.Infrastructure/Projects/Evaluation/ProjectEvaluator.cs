@@ -16,9 +16,6 @@ internal sealed class ProjectEvaluator(
     ProjectPath solutionDirectory,
     IReadOnlyDictionary<string, string> configuredProperties)
 {
-    private const string DirectoryBuildPropsFile = "Directory.Build.props";
-    private const string DirectoryBuildTargetsFile = "Directory.Build.targets";
-
     /// <summary>
     /// Evaluates a parsed project.
     /// </summary>
@@ -61,9 +58,7 @@ internal sealed class ProjectEvaluator(
             targets |= import.Kind == ImportKind.CommonTargets;
         }
 
-        string? propsPath = props ? run.Probes.FileAbove(DirectoryBuildPropsFile, source.Directory) : null;
-        string? targetsPath = targets ? run.Probes.FileAbove(DirectoryBuildTargetsFile, source.Directory) : null;
-        return new ChainKey(propsPath, targetsPath, configuredProperties);
+        return run.ChainKeys.For(source.Directory, props, targets, run, configuredProperties);
     }
 
     private static void NoteExternalImports(FileOutline body, ProjectState state)
@@ -87,7 +82,7 @@ internal sealed class ProjectEvaluator(
         ReferenceCollector collector = new();
         foreach (ProjectPath target in state.References.Targets)
         {
-            collector.AddResolved(ProjectPath.Relative(solutionDirectory, target));
+            collector.AddResolved(run.RelativePaths.Of(solutionDirectory, target));
         }
 
         foreach (UnresolvedReference finding in state.Diagnostics.Findings)
