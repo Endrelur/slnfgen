@@ -535,18 +535,48 @@ def missing_import_paths(text):
     return sorted({os.path.normpath(path) for path in MISSING_IMPORT_PATTERN.findall(text)})
 
 
+def inside_through_links(path, root):
+    """Returns True when the nearest existing folder above path lies inside the root once links are followed.
+
+    A link inside the scratch copy that points outside it is found here, before any folder is created below it.
+    """
+    folder = os.path.dirname(path)
+    while not os.path.lexists(folder) and os.path.dirname(folder) != folder:
+        folder = os.path.dirname(folder)
+    return is_inside(os.path.realpath(folder), os.path.realpath(root))
+
+
+def write_placeholder(path):
+    """Creates the placeholder file. It never follows a link and never replaces an existing file.
+
+    Raises OSError when the path exists or is a link, so the caller can report it.
+    """
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    file_descriptor = os.open(path, flags, 0o644)
+    with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(PLACEHOLDER_TEXT)
+
+
 def add_placeholders(evaluation, evidence):
     """Writes an empty <Project /> placeholder for each reported missing import inside the scratch copy.
 
-    Returns how many were written. A path outside the scratch copy, or one that already exists, is never written.
+    Returns how many were written. A path outside the scratch copy, one that already exists, and one whose folder is a link
+    to a place outside the scratch copy is never written; the last is reported on standard error.
     """
     written = 0
     for path in missing_import_paths(evidence):
         if not os.path.isabs(path) or not is_inside(path, evaluation.eval_root) or os.path.lexists(path):
             continue
+        if not inside_through_links(path, evaluation.eval_root):
+            print("warning: not writing a placeholder for %s: its folder is a link outside the scratch copy" % path,
+                  file=sys.stderr)
+            continue
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(PLACEHOLDER_TEXT)
+        try:
+            write_placeholder(path)
+        except OSError as problem:
+            print("warning: not writing a placeholder for %s: %s" % (path, problem.strerror or problem), file=sys.stderr)
+            continue
         evaluation.stubs.append(output_path(evaluation.eval_root, path))
         written += 1
     return written
@@ -693,11 +723,17 @@ def run_closure(options, scratch):
         raise UsageError("repository folder not found: %s" % options.repo)
     if options.json and is_inside(os.path.abspath(options.json), repo):
         raise UsageError("--json must not be inside the repository: %s" % options.json)
+    if options.json and os.path.lexists(options.json) and (os.path.islink(options.json) or not os.path.isfile(options.json)):
+        raise UsageError("--json must name a regular file, not a link, a folder, a device or a pipe: %s" % options.json)
     if is_inside(scratch, repo):
         raise EnvironmentProblem("the scratch folder is inside the repository; set TMPDIR to a folder outside it")
     universe = project_universe(repo, options)
     starts = resolve_starts(options.start, universe)
     eval_root, global_json_state, dotnet_version = prepare_workspace(repo, scratch, options.stub_missing_imports)
+    print("dotnet SDK used: %s" % dotnet_version, file=sys.stderr)
+    if global_json_state == "absent":
+        print("warning: no global.json pins an SDK, so the SDK above evaluates the projects; a repository that expects another "
+              "SDK can give other closures (MSB4019)", file=sys.stderr)
     assignments = remap_repository_paths(parse_properties(options.property), repo, eval_root)
     user_arguments = ["-p:" + assignment for assignment in assignments]
     evaluation = Evaluation(

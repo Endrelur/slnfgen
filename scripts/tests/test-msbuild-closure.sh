@@ -347,3 +347,32 @@ test_msbuild_closure_absolute_repository_property_is_mapped_into_the_scratch_cop
     assert_eq '"scratch copy"' "$(json_value "$SCRATCH/out.json" tool workspace)"
     assert_eq "B/B.csproj P/P.csproj" "$(closure_of "$SCRATCH/out.json" P/P.csproj)"
 }
+
+test_msbuild_closure_stub_never_writes_through_a_symlink()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    local outside="$SCRATCH/outside"
+    make_synthetic_repo "$repo"
+    mkdir -p "$outside"
+    ln -s "$outside" "$repo/linked"
+    printf '<Project>\n  <Import Project="linked/Missing.props" />\n</Project>\n' > "$repo/Directory.Build.props"
+    mkdir -p "$repo/Stub"
+    write_sdk_project "$repo/Stub/Stub.csproj"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects Stub/Stub.csproj --stub-missing-imports --json "$SCRATCH/out.json"
+    assert_no_file "$outside/Missing.props"
+}
+
+test_msbuild_closure_json_refuses_a_link_as_its_target()
+{
+    local target="$SCRATCH/keep.txt"
+    printf 'keep\n' > "$target"
+    ln -s "$target" "$SCRATCH/link.json"
+    mkdir -p "$SCRATCH/empty-repo"
+
+    capture python3 "$msbuild_tool" --repo "$SCRATCH/empty-repo" --projects X/X.csproj --json "$SCRATCH/link.json"
+    assert_status 2
+    assert_contains "regular file" "$CAPTURED_OUT"
+    assert_eq "keep" "$(cat "$target")"
+}
