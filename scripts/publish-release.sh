@@ -6,8 +6,9 @@
 # Supported runtime identifiers: linux-x64, win-x64, osx-arm64. The output folder must not exist or must be empty.
 # The optional version (X.Y.Z or X.Y.Z-suffix) overrides the version of the build, so that a test can publish a second
 # version. Without it the version comes from Directory.Build.props.
-# Settings: self-contained, one file, trimming and ahead-of-time compilation off. Trimming is off because
-# Spectre.Console.Cli uses reflection. The measurements that chose the other settings are in docs/releasing.md.
+# Settings: self-contained, one file, ReadyToRun (precompiled code), trimming and ahead-of-time compilation off. Trimming
+# is off because Spectre.Console.Cli uses reflection. ReadyToRun needs the crossgen2 pack from nuget.org at publish time.
+# The measurements that chose the settings are in docs/releasing.md.
 set -euo pipefail
 
 readonly VERSION_PATTERN='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
@@ -59,6 +60,7 @@ main() {
         -p:PublishSingleFile=true \
         -p:PublishTrimmed=false \
         -p:PublishAot=false \
+        -p:PublishReadyToRun=true \
         -p:ContinuousIntegrationBuild=true \
         ${version_property:+"$version_property"}
 
