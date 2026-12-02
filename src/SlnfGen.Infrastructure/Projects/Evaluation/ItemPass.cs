@@ -16,7 +16,6 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </remarks>
 internal sealed class ItemPass(ProjectState state)
 {
-    private const string ListReferencePrefix = "@(";
     private readonly Dictionary<string, List<string>> namedItems = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> excludedListNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,7 +24,7 @@ internal sealed class ItemPass(ProjectState state)
     /// </summary>
     public void Run()
     {
-        excludedListNames = ExcludedListNames(state.DeferredItems);
+        excludedListNames = ItemListNames.Of(state.DeferredItems);
         foreach (DeferredItem deferred in state.DeferredItems)
         {
             Walk(deferred.Statement, deferred.File, deferred.Ambient);
@@ -57,6 +56,12 @@ internal sealed class ItemPass(ProjectState state)
 
     private void WalkGroup(BlockStatement group, SourceFile file, Verdict ambient)
     {
+        // A group that holds no reference and no excluded item list cannot change an edge, so its condition is not read.
+        if (!IsRelevant(group.Body))
+        {
+            return;
+        }
+
         var condition = Verdict.And(
             ambient,
             state.ConditionOf(group.ConditionText, file, state.Project.Directory, group.Line));
@@ -76,6 +81,30 @@ internal sealed class ItemPass(ProjectState state)
         }
 
         WalkAll(group.Body, file, condition);
+    }
+
+    /// <summary>
+    /// Tells whether a list of statements holds a ProjectReference or an item list that an Exclude reads, at any depth.
+    /// </summary>
+    private bool IsRelevant(IReadOnlyList<Statement> statements)
+    {
+        foreach (Statement statement in statements)
+        {
+            bool relevant = statement switch
+            {
+                ItemStatement item => item.ItemName is null || excludedListNames.Contains(item.ItemName),
+                BlockStatement block => IsRelevant(block.Body),
+                ChooseStatement choose => choose.Whens.Any(when => IsRelevant(when.Body))
+                    || (choose.Otherwise is not null && IsRelevant(choose.Otherwise)),
+                _ => false,
+            };
+            if (relevant)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void WalkAll(IReadOnlyList<Statement> statements, SourceFile file, Verdict ambient)
@@ -243,7 +272,7 @@ internal sealed class ItemPass(ProjectState state)
                 continue;
             }
 
-            if (TryListName(text, out string listName))
+            if (ItemListNames.TryParseReference(text, out string listName))
             {
                 if (namedItems.TryGetValue(listName, out List<string>? listed))
                 {
@@ -253,7 +282,7 @@ internal sealed class ItemPass(ProjectState state)
                 continue;
             }
 
-            if (text.Contains(ListReferencePrefix, StringComparison.Ordinal))
+            if (text.Contains(ItemListNames.ReferencePrefix, StringComparison.Ordinal))
             {
                 NoteUnsupported(file, item.Line, "an Exclude with a transform of an item list is not decided; nothing is excluded");
                 continue;
@@ -407,87 +436,6 @@ internal sealed class ItemPass(ProjectState state)
         }
 
         return false;
-    }
-
-    private static bool TryListName(string text, out string listName)
-    {
-        listName = string.Empty;
-        if (!text.StartsWith(ListReferencePrefix, StringComparison.Ordinal) || !text.EndsWith(')'))
-        {
-            return false;
-        }
-
-        string inside = text[ListReferencePrefix.Length..^1].Trim();
-        if (inside.Length == 0 || inside.IndexOfAny(['(', ')', ',', '-']) >= 0)
-        {
-            return false;
-        }
-
-        listName = inside;
-        return true;
-    }
-
-    private static HashSet<string> ExcludedListNames(IReadOnlyList<DeferredItem> items)
-    {
-        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-        foreach (DeferredItem deferred in items)
-        {
-            CollectListNames(deferred.Statement, names);
-        }
-
-        return names;
-    }
-
-    private static void CollectListNames(Statement statement, HashSet<string> names)
-    {
-        switch (statement)
-        {
-            case ItemStatement { ItemName: null, ExcludeText: not null } item:
-                AddListNamesOf(item.ExcludeText, names);
-                break;
-            case BlockStatement block:
-                foreach (Statement child in block.Body)
-                {
-                    CollectListNames(child, names);
-                }
-
-                break;
-            case ChooseStatement choose:
-                CollectChooseListNames(choose, names);
-                break;
-        }
-    }
-
-    private static void CollectChooseListNames(ChooseStatement choose, HashSet<string> names)
-    {
-        foreach (Branch when in choose.Whens)
-        {
-            foreach (Statement child in when.Body)
-            {
-                CollectListNames(child, names);
-            }
-        }
-
-        foreach (Statement child in choose.Otherwise ?? [])
-        {
-            CollectListNames(child, names);
-        }
-    }
-
-    private static void AddListNamesOf(string excludeText, HashSet<string> names)
-    {
-        int start = excludeText.IndexOf(ListReferencePrefix, StringComparison.Ordinal);
-        while (start >= 0)
-        {
-            int end = excludeText.IndexOf(')', start);
-            if (end < 0)
-            {
-                return;
-            }
-
-            names.Add(excludeText[(start + ListReferencePrefix.Length)..end].Trim());
-            start = excludeText.IndexOf(ListReferencePrefix, end, StringComparison.Ordinal);
-        }
     }
 
     private static bool IsWildcard(string text)

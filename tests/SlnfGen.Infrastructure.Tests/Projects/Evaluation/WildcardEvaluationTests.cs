@@ -86,6 +86,19 @@ public sealed class WildcardEvaluationTests : IDisposable
     }
 
     [Fact]
+    public void ItemGroupWithoutReferences_WithAnUndecidedCondition_IsNotReported()
+    {
+        WriteItems(
+            "<ItemGroup Condition=\"$(Undecided.Contains('x'))\"><PackageReference Include=\"Lib\" /></ItemGroup>"
+            + "<ProjectReference Include=\"Other.csproj\" />");
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).ShouldBeSamePathsAs(["src/A/Other.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnknownCondition).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Wildcard_MatchingNothing_IsReportedAsNoMatchAndAddsNoProject()
     {
         WriteItems("<ProjectReference Include=\"Missing\\*.csproj\" />");
