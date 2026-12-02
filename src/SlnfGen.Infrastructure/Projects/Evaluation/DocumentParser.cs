@@ -38,8 +38,6 @@ internal sealed class DocumentParser
         "VSToolsPath",
     ];
 
-    private int buildTimeReferences;
-
     /// <summary>
     /// Reads a project file or an imported file.
     /// </summary>
@@ -81,7 +79,7 @@ internal sealed class DocumentParser
             body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, ProjectText: string.Empty, ConditionText: null, Line: 0));
         }
 
-        return new ProjectDocument(fullPath, body, buildTimeReferences);
+        return new ProjectDocument(fullPath, body);
     }
 
     /// <summary>
@@ -145,10 +143,6 @@ internal sealed class DocumentParser
         {
             into.Add(ReadItem(reader));
         }
-        else if (string.Equals(name, "Target", StringComparison.Ordinal))
-        {
-            CountBuildTimeReferences(reader);
-        }
         else
         {
             reader.Skip();
@@ -204,47 +198,6 @@ internal sealed class DocumentParser
         else
         {
             reader.Skip();
-        }
-    }
-
-    /// <summary>
-    /// Counts the ProjectReference items inside a Target, which are created at build time, and leaves the reader after the Target.
-    /// A ProjectReference nested in another one is part of its metadata and is not counted.
-    /// </summary>
-    private void CountBuildTimeReferences(XmlReader reader)
-    {
-        if (reader.IsEmptyElement)
-        {
-            reader.Read();
-            return;
-        }
-
-        int depth = reader.Depth;
-        int referenceDepth = -1;
-        while (reader.Read())
-        {
-            if (reader.NodeType == XmlNodeType.EndElement)
-            {
-                if (reader.Depth == depth)
-                {
-                    reader.Read();
-                    return;
-                }
-
-                if (reader.Depth == referenceDepth)
-                {
-                    referenceDepth = -1;
-                }
-            }
-            else if (reader.NodeType == XmlNodeType.Element && referenceDepth < 0
-                && string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
-            {
-                buildTimeReferences++;
-                if (!reader.IsEmptyElement)
-                {
-                    referenceDepth = reader.Depth;
-                }
-            }
         }
     }
 

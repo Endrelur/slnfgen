@@ -23,9 +23,10 @@ internal sealed record TreeFacts(
     /// <returns>True when a file of the tree defines the name.</returns>
     public bool Defines(string name)
     {
-        foreach (FileOutline outline in Outlines)
+        // An indexed loop, because a foreach over the interface allocates an enumerator per call.
+        for (int index = 0; index < Outlines.Count; index++)
         {
-            if (outline.Definitions.ContainsKey(name))
+            if (Outlines[index].Definitions.ContainsKey(name))
             {
                 return true;
             }
@@ -41,9 +42,9 @@ internal sealed record TreeFacts(
     /// <returns>True when a file of the tree defines such a name.</returns>
     public bool DefinesAny(IPropertyNameSet names)
     {
-        foreach (FileOutline outline in Outlines)
+        for (int index = 0; index < Outlines.Count; index++)
         {
-            foreach (string name in outline.Definitions.Keys)
+            foreach (string name in Outlines[index].Definitions.Keys)
             {
                 if (names.Contains(name))
                 {
