@@ -44,7 +44,7 @@ public sealed class ImportFileBoundsTests : IDisposable
         ProjectReferences references = ReadSdkProject(followImports);
 
         ImportFindings.Limits(references).Select(reference => reference.Reason)
-            .ShouldBe(["has more than 1000 Import elements, so the rest are ignored"]);
+            .ShouldBe(["has more than 1000 Import elements: the first 1000 are read and the rest are ignored"]);
         ImportFindings.Unfollowed(references).ShouldBeEmpty();
         references.Resolved.ShouldBeEmpty();
     }
@@ -75,7 +75,9 @@ public sealed class ImportFileBoundsTests : IDisposable
 
         string reason = ImportFindings.Unreadable(ReadSdkProject(followImports)).Single().Reason;
 
-        reason.ShouldContain("is not valid XML at line 3");
+        // The line and position would show that the file exists and can be read, so a file outside gets the generic phrase.
+        reason.ShouldContain("could not be read");
+        reason.ShouldNotContain("XML");
         reason.ShouldNotContain("SecretElement");
         reason.ShouldNotContain("OtherElement");
     }

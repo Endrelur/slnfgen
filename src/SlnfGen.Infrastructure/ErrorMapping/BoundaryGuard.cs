@@ -69,14 +69,16 @@ internal static class BoundaryGuard
 
     private static string DescribeFailure(Exception exception, BoundaryFailure failure)
     {
-        if (failure.RedactsXmlDetail && exception is XmlException redactedXml)
-        {
-            return $"is not valid XML at line {redactedXml.LineNumber}, position {redactedXml.LinePosition}.";
-        }
-
+        // A file outside the solution gets the generic phrase even for an XML error: the line and position would show that the
+        // file exists and can be read.
         if (failure.RedactsDetail)
         {
             return BoundaryFailure.GenericDetail;
+        }
+
+        if (failure.RedactsXmlDetail && exception is XmlException redactedXml)
+        {
+            return $"is not valid XML at line {redactedXml.LineNumber}, position {redactedXml.LinePosition}.";
         }
 
         return exception switch

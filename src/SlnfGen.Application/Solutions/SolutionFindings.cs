@@ -166,7 +166,7 @@ internal static class SolutionFindings
         return new Finding(
             Id: "GEN006",
             Severity: Severity.Warning,
-            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' is not read: {reference.Reason}. "
+            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' is not read in full: {reference.Reason}. "
                 + "The references below it are unknown, so a filter may lack a dependency.",
             Hint: "Shorten the chain of imports, or add the ProjectReference to the project file.");
     }

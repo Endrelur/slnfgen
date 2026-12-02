@@ -1,6 +1,7 @@
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.ErrorMapping;
+using SlnfGen.Infrastructure.Files;
 
 namespace SlnfGen.Infrastructure.Projects;
 
@@ -36,6 +37,7 @@ internal static class ImportPaths
     /// <summary>
     /// Creates the failure that describes an imported file. A file inside the solution is named by its solution-relative path
     /// with forward slashes; a file outside it gets the generic detail, because its failures would show what the disk holds.
+    /// A path inside the solution that leads outside through a symbolic link counts as outside.
     /// </summary>
     /// <param name="fullPath">The full path of the imported file.</param>
     /// <param name="solutionDirectory">The folder that holds the solution.</param>
@@ -43,7 +45,7 @@ internal static class ImportPaths
     public static BoundaryFailure FailureFor(string fullPath, string solutionDirectory)
     {
         string relative = ProjectPath.Relative(ProjectPath.From(solutionDirectory), ProjectPath.From(fullPath)).Value;
-        if (IsInside(relative))
+        if (IsInside(relative) && LinkedPaths.StaysInside(fullPath, solutionDirectory))
         {
             return new BoundaryFailure(
                 ErrorCode.ProjectUnreadable,

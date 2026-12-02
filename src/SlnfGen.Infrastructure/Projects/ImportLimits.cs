@@ -13,5 +13,5 @@ internal static class ImportLimits
     /// <summary>
     /// The reason of the warning for a file with more Import elements than <see cref="ImportsPerFile"/>.
     /// </summary>
-    public const string TooManyImportsReason = "has more than 1000 Import elements, so the rest are ignored";
+    public const string TooManyImportsReason = "has more than 1000 Import elements: the first 1000 are read and the rest are ignored";
 }
