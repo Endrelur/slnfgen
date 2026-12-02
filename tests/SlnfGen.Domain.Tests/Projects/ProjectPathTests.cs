@@ -415,6 +415,29 @@ public sealed class ProjectPathTests
     }
 
     [Theory]
+    [InlineData("/repo/src/App/App.csproj")]
+    [InlineData("src/App/App.csproj")]
+    [InlineData("C:/repo/App.csproj")]
+    public void From_TextThatIsAlreadyNormalised_KeepsTheSameText(string text)
+    {
+        // A path read from a normalised source costs no new text; the reader resolves thousands of such paths per run.
+        ReferenceEquals(ProjectPath.From(text).Value, text).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("/repo//src", "/repo/src")]
+    [InlineData("/repo/./src", "/repo/src")]
+    [InlineData("/repo/x/../src", "/repo/src")]
+    [InlineData("/repo/src/", "/repo/src")]
+    [InlineData("\\repo\\src", "/repo/src")]
+    [InlineData("../src", "../src")]
+    [InlineData("/", "/")]
+    public void From_TextThatIsNotNormalised_IsResolved(string text, string expected)
+    {
+        ProjectPath.From(text).Value.ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData("/x", true)]
     [InlineData("\\x", true)]
     [InlineData("C:", true)]

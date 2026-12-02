@@ -77,6 +77,11 @@ public readonly record struct ProjectPath
     /// <returns>The normalised path.</returns>
     public static ProjectPath From(string path)
     {
+        if (IsNormalised(path))
+        {
+            return new ProjectPath(path);
+        }
+
         string forwardSlashes = path.Replace(WindowsSeparator, Separator);
         bool isRooted = forwardSlashes.StartsWith(Separator);
         var resolved = new ResolvedSegments(capacity: forwardSlashes.Length);
@@ -114,6 +119,12 @@ public readonly record struct ProjectPath
         if (IsRooted(forwardSlashes))
         {
             return From(forwardSlashes);
+        }
+
+        if (IsNormalised(Text) && IsNormalised(forwardSlashes))
+        {
+            // Neither part has a segment to resolve, so joining them gives the same text as resolving would.
+            return new ProjectPath($"{Text}{Separator}{forwardSlashes}");
         }
 
         bool isRooted = Text.StartsWith(Separator);
@@ -196,6 +207,41 @@ public readonly record struct ProjectPath
         }
 
         return commonCount;
+    }
+
+    private static bool IsNormalised(string path)
+    {
+        // Normalised text has forward slashes only, an optional leading separator, and segments that are neither empty,
+        // nor . nor .., so resolving it would give the same text.
+        if (path.Length == 0 || path.Contains(WindowsSeparator, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        int start = path[0] == Separator ? 1 : 0;
+        if (start == path.Length)
+        {
+            return false;
+        }
+
+        while (start <= path.Length)
+        {
+            int end = path.IndexOf(Separator, start);
+            if (end < 0)
+            {
+                end = path.Length;
+            }
+
+            ReadOnlySpan<char> segment = path.AsSpan(start, end - start);
+            if (segment.Length == 0 || segment.Equals(".", StringComparison.Ordinal) || segment.Equals(ParentSegment, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            start = end + 1;
+        }
+
+        return true;
     }
 
     private static void AppendSegment(StringBuilder text, ReadOnlySpan<char> segment)
