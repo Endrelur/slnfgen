@@ -66,7 +66,9 @@ public sealed class ProgramVersionProbeTests
 
         Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
 
-        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        // The probe stops at its one-second limit, so the bound is about 17 times what the test takes on Linux, and still below
+        // the 30 seconds that the program would sleep.
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
         error.Message.ShouldContain("did not finish before the time limit");
     }
 

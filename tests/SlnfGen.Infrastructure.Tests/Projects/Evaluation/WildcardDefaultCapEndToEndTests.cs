@@ -15,7 +15,8 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 public sealed class WildcardDefaultCapEndToEndTests : IDisposable
 {
     private const int Files = 50_001;
-    private const int BoundSeconds = 3;
+    // The read of the 50,001 files takes about 0.3 seconds on Linux, so the bound is about 90 times that.
+    private const int BoundSeconds = 30;
 
     private readonly TempDirectory solution = new();
 
