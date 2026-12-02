@@ -2,7 +2,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
 /// Expands one wildcard pattern against the disk. The walk starts at the literal part of the pattern, so a pattern under a
-/// folder that does not exist costs nothing.
+/// folder that does not exist costs nothing. A pattern or an exclude with more than
+/// <see cref="GlobPattern.MaxWildcardSegments"/> segments from its first wildcard on is not expanded.
 /// </summary>
 /// <param name="maxMatches">The number of files above which a pattern is capped.</param>
 internal sealed class WildcardExpander(int maxMatches)
@@ -20,7 +21,13 @@ internal sealed class WildcardExpander(int maxMatches)
     /// <returns>The matches, sorted, or a capped result.</returns>
     public WildcardMatches Expand(string fullPattern, IReadOnlyList<string> fullExcludes)
     {
-        List<string> pattern = GlobPattern.Split(fullPattern);
+        List<string> pattern = GlobPattern.Compile(fullPattern);
+        List<IReadOnlyList<string>> excludes = [.. fullExcludes.Select(GlobPattern.Compile)];
+        if (IsTooComplex(pattern) || excludes.Any(IsTooComplex))
+        {
+            return new WildcardMatches([], Capped: false, TooComplex: true);
+        }
+
         int literal = LiteralSegmentCount(pattern);
         string root = RootOf(pattern, literal);
         if (!Directory.Exists(root))
@@ -30,8 +37,12 @@ internal sealed class WildcardExpander(int maxMatches)
 
         bool anyFolders = pattern.Contains("**");
         int maxDepth = anyFolders ? int.MaxValue : pattern.Count - literal - 1;
-        List<IReadOnlyList<string>> excludes = [.. fullExcludes.Select(GlobPattern.Split)];
         return new WildcardWalk(pattern, excludes, maxMatches, maxDepth).Run(root);
+    }
+
+    private static bool IsTooComplex(IReadOnlyList<string> pattern)
+    {
+        return GlobPattern.WildcardSegmentCount(pattern) > GlobPattern.MaxWildcardSegments;
     }
 
     private static int LiteralSegmentCount(List<string> pattern)

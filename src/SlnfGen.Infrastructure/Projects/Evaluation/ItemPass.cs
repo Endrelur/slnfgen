@@ -16,6 +16,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </remarks>
 internal sealed class ItemPass(ProjectState state)
 {
+    private static readonly string MaxSegmentsText = GlobPattern.MaxWildcardSegments.ToString(CultureInfo.InvariantCulture);
+
     private readonly Dictionary<string, List<string>> namedItems = new(StringComparer.OrdinalIgnoreCase);
     private HashSet<string> excludedListNames = new(StringComparer.OrdinalIgnoreCase);
 
@@ -377,6 +379,18 @@ internal sealed class ItemPass(ProjectState state)
     {
         string pattern = state.ProjectDirectory.Combine(text).Value;
         WildcardMatches matches = state.Run.Wildcards.Get(pattern, excludes);
+        if (matches.TooComplex)
+        {
+            state.Diagnostics.Note(
+                UnresolvedReferenceKind.WildcardLimit,
+                file.FullPath,
+                line,
+                "the wildcard {1} or its Exclude is too complex: it has more than {0} segments after the first wildcard, so it is not expanded",
+                MaxSegmentsText,
+                text);
+            return;
+        }
+
         if (matches.Capped)
         {
             string limit = WildcardExpander.DefaultMaxMatches.ToString(CultureInfo.InvariantCulture);

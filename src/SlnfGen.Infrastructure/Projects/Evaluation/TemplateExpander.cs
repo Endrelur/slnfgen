@@ -48,7 +48,8 @@ internal sealed class TemplateExpander(
     {
         if (template.LiteralText is { } literal)
         {
-            return ValueOutcome.Known(literal);
+            // The limit applies to a literal text too, so an over-long Include never reaches the wildcard matcher.
+            return literal.Length > ReferenceText.MaxFollowedLength ? ValueOutcome.TooLong() : ValueOutcome.Known(literal);
         }
 
         if (template.Segments.Count == 1)
