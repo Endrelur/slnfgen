@@ -84,7 +84,7 @@ None of these was more than about 10% of its phase, or mattered end to end.
 - Config load (21 to 23 microseconds warm), filter writes (under 0.3 ms warm), JSON report rendering (0.3 to 1.0 ms
   warm), graph build (1.6 ms on aspnetcore), closure (about 240 microseconds), cycle search (under 55 microseconds).
 - Runtime settings, each tried with 10 runs: `TieredCompilation=0`, `ReadyToRun=0`, invariant globalization, concurrent
-  GC off and a larger gen0 budget gave no gain or were worse. Publishing with ReadyToRun is not measured.
+  GC off and a larger gen0 budget gave no gain or were worse. The shipped executable is published with ReadyToRun; see [releasing.md](releasing.md#measured-sizes-and-start-up).
 
 ## What `--parallel` does
 
