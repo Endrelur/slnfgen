@@ -1,5 +1,5 @@
-using System.Globalization;
 using SlnfGen.Domain.Projects;
+using System.Globalization;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
