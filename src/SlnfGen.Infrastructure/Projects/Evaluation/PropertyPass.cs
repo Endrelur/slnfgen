@@ -17,6 +17,7 @@ internal sealed class PropertyPass(ProjectState state)
 {
     private const int MaxDepth = 16;
     private const int MaxImports = 64;
+    private const int MaxImportElements = 1_000;
     private const string DirectoryBuildPropsFile = "Directory.Build.props";
     private const string DirectoryBuildTargetsFile = "Directory.Build.targets";
     private const string PropsSwitch = "ImportDirectoryBuildProps";
@@ -30,6 +31,7 @@ internal sealed class PropertyPass(ProjectState state)
     private const string TrueText = "true";
     private static readonly string MaxDepthText = MaxDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static readonly string MaxImportsText = MaxImports.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly string MaxImportElementsText = MaxImportElements.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Walks statements in document order under a verdict.
@@ -127,7 +129,11 @@ internal sealed class PropertyPass(ProjectState state)
                 // The project evaluator reports every external import of the project file; no other file reports them.
                 break;
             default:
-                FollowFile(import, file, ambient, level);
+                if (!IsBeyondElementBudget(file, import.Line))
+                {
+                    FollowFile(import, file, ambient, level);
+                }
+
                 break;
         }
     }
@@ -348,6 +354,32 @@ internal sealed class PropertyPass(ProjectState state)
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Counts the Import elements that one project visits in all its files, and stops at the budget, so that a chain of large
+    /// files costs each project a bounded amount whatever its size. The budget is reported once.
+    /// </summary>
+    private bool IsBeyondElementBudget(SourceFile file, int line)
+    {
+        state.ImportElementsVisited++;
+        if (state.ImportElementsVisited <= MaxImportElements)
+        {
+            return false;
+        }
+
+        if (!state.ElementBudgetReported)
+        {
+            state.ElementBudgetReported = true;
+            state.Diagnostics.Note(
+                UnresolvedReferenceKind.ImportLimit,
+                file.FullPath,
+                line,
+                "the project's files have more than {0} Import elements in total, so the rest are not read",
+                MaxImportElementsText);
+        }
+
+        return true;
     }
 
     private bool IsMiss(string fullPath)

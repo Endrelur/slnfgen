@@ -7,8 +7,9 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </summary>
 /// <param name="id">A number that tells chains of the run apart.</param>
 /// <param name="outlines">The outlines of every file of the chain.</param>
+/// <param name="files">The full paths of every file of the chain, also those that cannot be read.</param>
 /// <param name="run">The run, which parses the texts and knows the trees of the imported files.</param>
-internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines, EvaluationRun run)
+internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines, IReadOnlySet<string> files, EvaluationRun run)
 {
     private static readonly string[] AlwaysRelevant =
     [
@@ -26,9 +27,9 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
     public int Id => id;
 
     /// <summary>
-    /// Gets the full paths of the files of the chain.
+    /// Gets the full paths of the files of the chain, also those that cannot be read.
     /// </summary>
-    public IReadOnlySet<string> Files { get; } = FilesOf(outlines);
+    public IReadOnlySet<string> Files { get; } = FilesOf(outlines, files);
 
     /// <summary>
     /// Gets the names that are relevant for every project of the chain.
@@ -40,16 +41,18 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
     /// </summary>
     /// <param name="id">A number that tells chains of the run apart.</param>
     /// <param name="outlines">The outlines of every file of the chain.</param>
+    /// <param name="files">The full paths of every file of the chain, also those that cannot be read.</param>
     /// <param name="run">The run.</param>
     /// <param name="configured">The properties that the configuration sets.</param>
     /// <returns>The relevance, with its names closed.</returns>
     public static ChainRelevance Build(
         int id,
         IReadOnlyList<FileOutline> outlines,
+        IReadOnlySet<string> files,
         EvaluationRun run,
         IReadOnlyDictionary<string, string> configured)
     {
-        ChainRelevance chain = new(id, outlines, run);
+        ChainRelevance chain = new(id, outlines, files, run);
         chain.Close(configured);
         return chain;
     }
@@ -120,14 +123,14 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
         }
     }
 
-    private static HashSet<string> FilesOf(IReadOnlyList<FileOutline> outlines)
+    private static HashSet<string> FilesOf(IReadOnlyList<FileOutline> outlines, IReadOnlySet<string> treeFiles)
     {
-        HashSet<string> files = new(ImportPaths.Comparer);
+        HashSet<string> all = new(treeFiles, ImportPaths.Comparer);
         foreach (FileOutline outline in outlines)
         {
-            files.Add(outline.File.FullPath);
+            all.Add(outline.File.FullPath);
         }
 
-        return files;
+        return all;
     }
 }

@@ -33,6 +33,7 @@ internal sealed class ProjectEvaluator(
         List<string> reached = [];
         while (true)
         {
+            run.CountPass();
             var scope = ProjectScope.Of(chain, body, reached, run, configuredProperties);
             ProjectState state = new(source, solutionDirectory, run, configuredProperties, scope, body, solutionProjects);
             NoteExternalImports(body, state);

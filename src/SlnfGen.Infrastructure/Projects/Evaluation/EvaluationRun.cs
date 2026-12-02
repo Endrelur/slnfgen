@@ -17,6 +17,7 @@ internal sealed class EvaluationRun
     private readonly ConcurrentDictionary<string, Lazy<Result<ProjectDocument>>> documents = new(ImportPaths.Comparer);
     private readonly Lock solutionGate = new();
     private int parsedCount;
+    private int passCount;
     private string? solutionDirectory;
 
     /// <summary>
@@ -151,6 +152,20 @@ internal sealed class EvaluationRun
     /// Gets the number of files that were parsed in this run. A file that could not be read is counted too.
     /// </summary>
     public int ParsedCount => Volatile.Read(ref parsedCount);
+
+    /// <summary>
+    /// Gets the number of evaluation passes of this run: one per project, and one more each time an evaluation reaches a file
+    /// that its relevant names do not account for and starts again.
+    /// </summary>
+    public int PassCount => Volatile.Read(ref passCount);
+
+    /// <summary>
+    /// Counts one evaluation pass.
+    /// </summary>
+    public void CountPass()
+    {
+        Interlocked.Increment(ref passCount);
+    }
 
     /// <summary>
     /// Gets an imported file, parsing it on the first request and returning the same result afterwards.

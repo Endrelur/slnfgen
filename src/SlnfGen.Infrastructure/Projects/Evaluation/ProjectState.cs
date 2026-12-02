@@ -103,6 +103,24 @@ internal sealed class ProjectState(
     }
 
     /// <summary>
+    /// Gets or sets the number of file Import elements that this project has visited in all its files.
+    /// </summary>
+    public int ImportElementsVisited
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    /// Gets or sets whether the budget of Import elements has been reported for this project.
+    /// </summary>
+    public bool ElementBudgetReported
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
     /// Gets or sets whether the import depth limit has been reported for this project.
     /// </summary>
     public bool DepthReported
