@@ -185,8 +185,24 @@ fetch_fixture() {
         clone_at_commit "$name" "$url" "$commit" "$target"
     fi
 
+    if [ "$name" = "iot" ]; then
+        generate_iot_solution "$target" "$solution"
+    fi
+
     verify_solution_exists "$name" "$target" "$solution"
     print_fixture_size "$name" "$target"
+}
+
+# dotnet/iot has no single solution. The synthetic one lists every project under the checkout, and it is generated here, not
+# committed. Git ignores it through .git/info/exclude, so the checkout still counts as clean and is not fetched again.
+generate_iot_solution() {
+    local target="$1"
+    local solution="$2"
+    python3 "$script_dir/make-solution.py" --repo "$target" --output "$target/$solution" || fail "could not write $solution for iot"
+    local exclude_file="$target/.git/info/exclude"
+    if ! grep -qxF "/$solution" "$exclude_file" 2> /dev/null; then
+        printf '/%s\n' "$solution" >> "$exclude_file"
+    fi
 }
 
 is_pinned_name() {
