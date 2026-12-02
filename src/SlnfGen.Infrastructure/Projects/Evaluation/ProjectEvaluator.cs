@@ -18,6 +18,12 @@ internal sealed class ProjectEvaluator(
     IReadOnlyDictionary<string, string> configuredProperties,
     IReadOnlySet<ProjectPath>? solutionProjects)
 {
+    // Each pass that starts again has reached a file that no earlier pass reached, by following an import, and a pass follows
+    // at most 64 files, so the inputs we know of end within 65 passes. The limit is a guard: past it, the files of the last
+    // pass that were not read are reported and the project is finished with what was read.
+    private const int MaxPasses = 65;
+    private static readonly string MaxPassesText = MaxPasses.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Evaluates a parsed project.
     /// </summary>
@@ -31,7 +37,7 @@ internal sealed class ProjectEvaluator(
         var body = FileOutline.Of(document.Body, source, run);
         ChainRelevance chain = run.Chains.For(ChainKeyOf(body, source), run);
         List<string> reached = [];
-        while (true)
+        for (int pass = 1; ; pass++)
         {
             run.CountPass();
             var scope = ProjectScope.Of(chain, body, reached, run, configuredProperties);
@@ -40,13 +46,31 @@ internal sealed class ProjectEvaluator(
             state.ImportChain.Add(source.FullPath);
             IReadOnlyList<Statement> slice = new StatementSlicer(scope.Names, body, run).Slice(document.Body);
             new PropertyPass(state).Walk(slice, source, Verdict.True, level: 0);
-            if (scope.Misses.Count == 0)
+            if (scope.Misses.Count == 0 || pass == MaxPasses)
             {
+                NoteUnreadMisses(scope, state);
                 new ItemPass(state).Run();
                 return Collect(state, project);
             }
 
             reached.AddRange(scope.Misses);
+        }
+    }
+
+    /// <summary>
+    /// Reports the files of the last pass that were not read because the pass limit was reached. A pass that ends normally
+    /// has none.
+    /// </summary>
+    private static void NoteUnreadMisses(ProjectScope scope, ProjectState state)
+    {
+        if (scope.Misses.Count > 0)
+        {
+            state.Diagnostics.Note(
+                UnresolvedReferenceKind.ImportLimit,
+                scope.Misses[0],
+                line: 0,
+                "the evaluation found new imported files in {0} passes, so the rest is not read",
+                MaxPassesText);
         }
     }
 
