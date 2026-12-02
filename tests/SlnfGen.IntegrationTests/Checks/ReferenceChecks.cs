@@ -43,8 +43,10 @@ internal static class ReferenceChecks
         IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
         IReadOnlyList<FindingEntry> findings = report.FindingsWithId("GEN002");
 
-        findings.Count(finding => string.Equals(finding.Severity, "info", StringComparison.Ordinal)).ShouldBe(kinds[ReferenceCategory.Import]);
-        findings.Count(finding => string.Equals(finding.Severity, "warning", StringComparison.Ordinal)).ShouldBe(findings.Count - kinds[ReferenceCategory.Import]);
+        // Information is an import that is not read, or a wildcard that matches no file. Everything else is a warning.
+        int information = kinds[ReferenceCategory.Import] + kinds[ReferenceCategory.NoMatch];
+        findings.Count(finding => string.Equals(finding.Severity, "info", StringComparison.Ordinal)).ShouldBe(information);
+        findings.Count(finding => string.Equals(finding.Severity, "warning", StringComparison.Ordinal)).ShouldBe(findings.Count - information);
         findings.Count(finding => string.Equals(finding.Severity, "error", StringComparison.Ordinal)).ShouldBe(0);
     }
 

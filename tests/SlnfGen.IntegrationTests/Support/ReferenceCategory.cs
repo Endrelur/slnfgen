@@ -42,6 +42,11 @@ internal static class ReferenceCategory
     public const string MissingInclude = "missingInclude";
 
     /// <summary>
+    /// A wildcard that matches no file on disk, which is information and not a warning.
+    /// </summary>
+    public const string NoMatch = "noMatch";
+
+    /// <summary>
     /// A GEN002 finding whose message matches none of the known kinds.
     /// </summary>
     public const string Unclassified = "unclassified";
@@ -55,6 +60,7 @@ internal static class ReferenceCategory
         ("is not defined", UndefinedProperty),
         ("Update and Remove items are not applied", UpdateOrRemove),
         ("has no Include attribute", MissingInclude),
+        ("no file matches the wildcard", NoMatch),
     ];
 
     /// <summary>
