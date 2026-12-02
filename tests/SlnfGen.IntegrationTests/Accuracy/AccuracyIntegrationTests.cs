@@ -54,6 +54,8 @@ public sealed class AccuracyIntegrationTests
         RepositoryAccuracy accuracy = AccuracyMeasurement.Measure(AspNetCore, stubMissingImports: true);
         Console.WriteLine(Describe(accuracy));
 
+        RequireSampled(accuracy);
+        accuracy.AffectedCount.ShouldBeGreaterThan(0, "no affected sample was measured, so the share would be vacuous");
         accuracy.AffectedShare.ShouldBeGreaterThanOrEqualTo(RequiredAspNetCoreShare, Details(accuracy));
         var unexpected = Extras(accuracy).Where(extra => !AllowedExtras.Contains(extra, StringComparer.Ordinal)).ToList();
         unexpected.ShouldBeEmpty(Details(accuracy));
@@ -77,20 +79,54 @@ public sealed class AccuracyIntegrationTests
         RepositoryAccuracy accuracy = AccuracyMeasurement.Measure(repository);
         Console.WriteLine(Describe(accuracy));
 
+        RequireSampled(accuracy);
+        accuracy.TruthCount.ShouldBeGreaterThan(0, "no ground-truth project was measured, so the match would be vacuous");
+        accuracy.Found.ShouldBe(accuracy.TruthCount, Details(accuracy));
         accuracy.Missed.ShouldBe(0, Details(accuracy));
         accuracy.Extra.ShouldBe(0, Details(accuracy));
+    }
+
+    /// <summary>
+    /// Checks that the measurement covered every sample that docs/data/accuracy-samples.json lists for the repository, so that
+    /// a sample cannot drop out of the comparison unnoticed.
+    /// </summary>
+    /// <param name="accuracy">The measured accuracy.</param>
+    private static void RequireSampled(RepositoryAccuracy accuracy)
+    {
+        int listed = AccuracySamples.Of(accuracy.Repository).Samples.Count;
+        accuracy.Samples.Count.ShouldBe(listed, $"every sample of {accuracy.Repository} in accuracy-samples.json must be measured");
+    }
+
+    /// <summary>
+    /// Skips a test when a tool is missing on a developer machine. On a continuous integration runner the same gap is a failure,
+    /// because the accuracy would then go unchecked.
+    /// </summary>
+    private static void Require(string reason)
+    {
+        if (IsContinuousIntegration())
+        {
+            Assert.Fail(reason + " On continuous integration this is a failure, not a skip.");
+        }
+
+        Assert.Skip(reason);
+    }
+
+    private static bool IsContinuousIntegration()
+    {
+        return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CI"))
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
     }
 
     private static void RequireTools()
     {
         if (!DotnetSdk.IsAvailable())
         {
-            Assert.Skip("dotnet is not on PATH, and the accuracy tests need the .NET SDK to evaluate projects.");
+            Require("dotnet is not on PATH, and the accuracy tests need the .NET SDK to evaluate projects.");
         }
 
         if (!MsBuildOracle.IsAvailable())
         {
-            Assert.Skip("python3 is not on PATH, and the accuracy tests run scripts/msbuild_closure.py with it.");
+            Require("python3 is not on PATH, and the accuracy tests run scripts/msbuild_closure.py with it.");
         }
     }
 

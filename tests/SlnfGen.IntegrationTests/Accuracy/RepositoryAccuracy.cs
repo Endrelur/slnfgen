@@ -49,6 +49,6 @@ internal sealed record RepositoryAccuracy(string Repository, IReadOnlyList<Sampl
     {
         int truth = samples.Sum(sample => sample.TruthCount);
         int matched = samples.Sum(sample => sample.Matched.Count);
-        return truth == 0 ? 1.0 : matched / (double)truth;
+        return truth == 0 ? 0.0 : matched / (double)truth;
     }
 }
