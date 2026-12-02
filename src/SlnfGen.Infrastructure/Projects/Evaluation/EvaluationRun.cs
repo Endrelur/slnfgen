@@ -135,17 +135,12 @@ internal sealed class EvaluationRun
         return sources.GetOrAdd(fullPath, path => SourceFile.Of(ProjectPath.From(path)));
     }
 
-    private BoundaryFailure FailureOf(string fullPath)
+    private string? SolutionFolder()
     {
-        string? folder;
         lock (solutionGate)
         {
-            folder = solutionDirectory;
+            return solutionDirectory;
         }
-
-        return folder is null
-            ? new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription)
-            : ImportPaths.FailureFor(fullPath, folder);
     }
 
     /// <summary>
@@ -200,10 +195,15 @@ internal sealed class EvaluationRun
     private Result<ProjectDocument> Parse(string fullPath)
     {
         Interlocked.Increment(ref parsedCount);
-        return BoundedFileReader.Read(
+        string? folder = SolutionFolder();
+        BoundaryFailure failure = folder is null
+            ? new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription)
+            : ImportPaths.FailureFor(fullPath, folder);
+        Result<ProjectDocument> read = BoundedFileReader.Read(
             fullPath,
             FileSizeLimits.ImportedFileBytes,
-            FailureOf(fullPath),
+            failure,
             stream => DocumentParser.Read(stream, fullPath, isProject: false, names: XmlNames));
+        return folder is null ? read : ImportPaths.OnRealPlace(read, failure, folder);
     }
 }

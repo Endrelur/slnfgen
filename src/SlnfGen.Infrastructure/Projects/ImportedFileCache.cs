@@ -37,7 +37,8 @@ internal sealed class ImportedFileCache
     {
         Interlocked.Increment(ref parsedCount);
         BoundaryFailure failure = ImportPaths.FailureFor(fullPath, solutionDirectory);
-        return BoundedFileReader.Read(fullPath, FileSizeLimits.ImportedFileBytes, failure, ImportFileScanner.Read)
+        Result<ImportedFile> read = BoundedFileReader.Read(fullPath, FileSizeLimits.ImportedFileBytes, failure, ImportFileScanner.Read);
+        return ImportPaths.OnRealPlace(read, failure, solutionDirectory)
             .Map(file => file with
             {
                 Targets = TargetsOf(fullPath, file.Imports),

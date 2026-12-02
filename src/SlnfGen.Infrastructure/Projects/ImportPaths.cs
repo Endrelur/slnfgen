@@ -37,7 +37,7 @@ internal static class ImportPaths
     /// <summary>
     /// Creates the failure that describes an imported file. A file inside the solution is named by its solution-relative path
     /// with forward slashes; a file outside it gets the generic detail, because its failures would show what the disk holds.
-    /// A path inside the solution that leads outside through a symbolic link counts as outside.
+    /// The decision is on the spelling of the path; <see cref="OnRealPlace{T}"/> corrects it for a path that a link leads out.
     /// </summary>
     /// <param name="fullPath">The full path of the imported file.</param>
     /// <param name="solutionDirectory">The folder that holds the solution.</param>
@@ -45,7 +45,7 @@ internal static class ImportPaths
     public static BoundaryFailure FailureFor(string fullPath, string solutionDirectory)
     {
         string relative = ProjectPath.Relative(ProjectPath.From(solutionDirectory), ProjectPath.From(fullPath)).Value;
-        if (IsInside(relative) && LinkedPaths.StaysInside(fullPath, solutionDirectory))
+        if (IsInside(relative))
         {
             return new BoundaryFailure(
                 ErrorCode.ProjectUnreadable,
@@ -56,6 +56,29 @@ internal static class ImportPaths
         }
 
         return new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription, FailureDisclosure.ImportedOutside);
+    }
+
+    /// <summary>
+    /// Gives a failed read of a file inside the solution the generic detail when a symbolic link on its path leads outside the
+    /// solution, so that the failure does not tell the size, existence, kind or permissions of the file outside. Only a
+    /// failure is checked, so a file that reads costs no extra look at the disk.
+    /// </summary>
+    /// <typeparam name="T">The type of the read value.</typeparam>
+    /// <param name="read">The result of the read.</param>
+    /// <param name="failure">The failure that the read was given, from <see cref="FailureFor"/>.</param>
+    /// <param name="solutionDirectory">The folder that holds the solution.</param>
+    /// <returns>The read, or the generic failure for a path that leads outside.</returns>
+    public static Result<T> OnRealPlace<T>(Result<T> read, BoundaryFailure failure, string solutionDirectory)
+    {
+        if (read.IsSuccess
+            || failure.Disclosure != FailureDisclosure.ImportedInside
+            || LinkedPaths.StaysInside(failure.Path, solutionDirectory))
+        {
+            return read;
+        }
+
+        var outside = new BoundaryFailure(failure.Code, failure.Path, failure.Description, FailureDisclosure.ImportedOutside);
+        return outside.Fail<T>(BoundaryFailure.GenericDetail);
     }
 
     /// <summary>
