@@ -49,7 +49,9 @@ Deviation (T2): the factory takes the switch, `Create(bool followImports)`, inst
 
 ## Security
 
-Imports are read from outside the solution folder and can name any path. Reading uses `BoundedFileReader` with the existing 10 MB and 100 MB limits, regular files only (no pipes or devices), DTDs prohibited, a limit of 64 imports per project and a depth limit of 16, a cycle check, and a cap on wildcard matches (default 50,000 files per pattern). A failure to read an import is GEN006 as a warning, never an error exit. Paths that leave the repository root are read, since MSBuild reads them, and they are reported.
+Imports are read from outside the solution folder and can name any path. Reading uses `BoundedFileReader`: regular files only (no pipes or devices), DTDs prohibited, the 10 MB limit for every imported file (the 100 MB limit stays for solution and project files), at most 1,000 Import elements per file, applied while the file is parsed, a limit of 64 imports per project that stops the queueing as well as the reading, a depth limit of 16, a cycle check, and a cap on wildcard matches (default 50,000 files per pattern). Pattern matching is bounded: the failed states of a pattern with several `**` are remembered. A failure to read an import is GEN006 as a warning, never an error exit.
+
+What a finding may say about a file: a file inside the solution folder keeps its specific reason, named by its solution-relative path. A file outside it says only that it could not be read, with its path, so that a finding does not show whether the file exists, its type or its size. An XML error in any imported file gives only its line and position. Paths that leave the repository root are read, since MSBuild reads them, and they are reported. Values from such a file, such as a property it defines, can appear in a finding or a path, as they do in MSBuild. The MSBuild ground-truth tool (`scripts/msbuild_closure.py`) runs MSBuild on the repository, so it must be run only on trusted repositories; see `docs/dev-commands.md`.
 
 ## Performance
 

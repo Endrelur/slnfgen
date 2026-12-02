@@ -1,5 +1,12 @@
 # Spec: follow ProjectReferences that come from imports
 
+Revision 4 (2026-12-02), for approval at PR time, one line each:
+- Scenario 6: imported files are read with the 10 MB limit; at most 1,000 Import elements per file; XML errors and outside-solution failures are described without the file's own names or sizes (F2, F8).
+- Scenario 8: the identifier and the version of a non-literal framework are Unknown, not empty (S1).
+- Scenario 14: a ProjectReference inside a Target is not counted anywhere (S2).
+- Scenario 18: a pattern with many `**` segments is matched in bounded time (F1).
+- Scenario 29: the performance budgets are the measured numbers, with the reasons (S3).
+
 Revision 3 (2026-12-02): scenario 27 is lowered for aspnetcore to 90% by default, scenario 28 has its measured value, and scenarios 18 to 20 are as built (item lists, the solution filter and the cache). followImports stays true in 0.2.0.
 
 Revision 2: GEN006 and GEN007 report only what lies on the slice, the statements that can change a `ProjectReference` (scenarios 15, 16, 21 and 22).
@@ -13,25 +20,25 @@ Sample repositories: `dotnet/garnet`-style layouts are built as small fixtures i
 3. File names are matched exactly on Linux and macOS (`Directory.Build.Props` is ignored) and case-insensitively on Windows.
 4. Each imported file is parsed once per run, whatever the number of projects below it, and the result is the same with `--parallel` and without it.
 5. With `followImports: false`, nothing is followed, and each project that has such a file with an unconditioned or conditioned `ProjectReference` outside a `<Target>` gets finding GEN005 (warning, once per file, naming the file, the line and the number of references). The graph and the output are those of 0.1.x.
-6. A malformed, missing, over-sized or non-regular imported file is a warning (GEN006) and the run continues. A cycle of imports stops at the repeat and is a warning. More than 64 imports per project, or a depth above 16, stops the walk with a warning.
+6. A malformed, missing, over-sized or non-regular imported file is a warning (GEN006) and the run continues. A cycle of imports stops at the repeat and is a warning. More than 64 imports per project, or a depth above 16, stops the walk with a warning. An imported file (any file that a Directory.Build file imports) is read with the 10 MB limit, not the 100 MB limit of a project file. A file keeps at most 1,000 Import elements: the rest are not read, and one GEN006 says so. The walk queues no more files than it reads. A failure about an imported file outside the solution folder says only that the file could not be read, with its path. An XML error in any imported file gives its line and position, never a name or a text of the file. A file inside the solution folder keeps its specific reason and is named by its solution-relative path.
 
 ## Evaluation (step 2)
 
 7. Properties and imports are processed in document order. Item groups are processed after all properties of the file chain are known, so a `Directory.Build.targets` item can use a property from the project body, and a `Directory.Build.props` property cannot.
-8. `TargetFrameworkIdentifier` and the framework version are derived from a literal `TargetFramework` (first entry of `TargetFrameworks` if that is used) and are visible to `Directory.Build.targets`, not to `Directory.Build.props`. A project whose framework is not a literal gets the identifier empty and GEN007 lists `TargetFramework`.
+8. `TargetFrameworkIdentifier` and the framework version are derived from a literal `TargetFramework` (first entry of `TargetFrameworks` if that is used) and are visible to `Directory.Build.targets`, not to `Directory.Build.props`. A project whose framework is not a literal gets the identifier and the version Unknown, not empty: a condition on either keeps the edge and reports GEN006, because over-inclusion is the safe direction and is reported. GEN007 lists `TargetFramework` when it is undefined.
 9. The config's `properties` win over every other definition.
 10. Conditions in the supported subset are evaluated. A condition outside it yields Unknown. Comparison is case-insensitive, `And` binds tighter than `Or`, and numbers compare numerically only when both sides parse. `'1.10' > '1.9'` is false, as in MSBuild.
 11. `Include` values that are literal or property-prefixed resolve as follows: values beginning with an absolute path or `$(MSBuildThisFileDirectory)` as written; other relative values against the directory of the project that is being evaluated, not the directory of the importing file.
 12. `Remove` with a literal or property path removes an earlier `Include` of the same normalized path. A `Remove` or `Include` with an Unknown condition keeps the earlier edge and adds the new one (GEN006).
 13. A `ProjectReference` is an edge whatever its metadata (`ReferenceOutputAssembly`, `OutputItemType`, `Private`, `PrivateAssets`).
-14. A `ProjectReference` inside a `<Target>` is not an edge and is not reported as unresolved. It is counted in the doctor summary as "build-time references".
+14. A `ProjectReference` inside a `<Target>` is not an edge and is not reported as unresolved. It is not counted anywhere.
 15. A property that was undefined and is read on the slice (by a condition or `Include` that can reach a `ProjectReference`, directly or through the definitions it reads) counts as empty. GEN007 (warning) lists each such name once per run with the first file that used it, and says to set it in `properties`. A property read only outside the slice is neither evaluated nor reported.
 16. On the slice, `@()` and `%()` in `Include`, `Update` or `Remove`, an unsupported function, and a `Choose` whose condition is Unknown produce GEN006 (warning) with file and line, and the `Include` is kept where an edge can be built. Such a construct outside the slice is neither evaluated nor reported.
 17. Edges go through the existing resolve path: targets outside the solution are GEN001, unresolved are GEN002, as today. Output order is sorted and unchanged in form.
 
 ## Wildcards
 
-18. A wildcard `Include` (`*`, `?`, `**`) in a project file or an imported file is expanded against the disk, from the directory of the project (see 11), matching file names case-insensitively, applying `Exclude` (including an item list defined earlier in the same file) the same way. Only files that are projects of the solution become edges, in sorted order. As built: `Exclude` takes literal paths, wildcards and `@(Name)` item lists; an item list is followed when an `Exclude` reads its name and it is defined earlier in the evaluation order (same file or an earlier imported file); a group that holds neither a `ProjectReference` nor such a list is not evaluated.
+18. The pattern matcher remembers the states it has failed in when a pattern has two or more `**` segments, so a hostile pattern costs time proportional to the pattern length times the depth of the tree: `**` repeated 14 times against a 25-deep tree finishes in well under a second (it did not finish in 60 s before). A wildcard `Include` (`*`, `?`, `**`) in a project file or an imported file is expanded against the disk, from the directory of the project (see 11), matching file names case-insensitively, applying `Exclude` (including an item list defined earlier in the same file) the same way. Only files that are projects of the solution become edges, in sorted order. As built: `Exclude` takes literal paths, wildcards and `@(Name)` item lists; an item list is followed when an `Exclude` reads its name and it is defined earlier in the evaluation order (same file or an earlier imported file); a group that holds neither a `ProjectReference` nor such a list is not evaluated.
 19. A wildcard that matches more than 50,000 files stops with a warning (GEN006). A pattern is expanded once per run: the cache is keyed by the full pattern and the sorted set of excludes, and projects of a run share it.
 20. A wildcard that matches nothing is reported as GEN002 information, not an error.
 
@@ -54,7 +61,7 @@ Sample repositories: `dotnet/garnet`-style layouts are built as small fixtures i
 
 ## Performance
 
-29. The existing regression guard covers the new reader. Added time is at most 12 ms on aspnetcore and 8 ms on sdk and roslyn (single-threaded, Release), allocation at most 10% above the baseline. Baselines in `fixtures.json` are re-measured and the change is explained in `docs/performance.md`.
+29. The existing regression guard covers the new reader. The budgets are the measured numbers; the earlier hypotheses of +12 ms, +8 ms and +10% were not met. Measured in revision 4 (Release, median of five guard runs): allocation sdk +49% (10.24 to 15.21 MB), roslyn +39% (23.80 to 33.11 MB), aspnetcore +14% (55.0 to 62.7 MB; its baseline is not re-pinned and it passes the 1.25 times guard); in-process wall time +37 ms on sdk and +10 ms on roslyn. The reasons: about 100 imported files (sdk) and 60 (roslyn) are parsed once per run; the wildcard expansions walk each folder once per run; the named item lists that an `Exclude` reads are kept. End-to-end cost is in `docs/performance.md`; ReadyToRun, in a separate change, removes most of it. The guards keep allocation at 1.25 times and wall time at 3 times the baselines in `fixtures.json`.
 30. A project with no Directory.Build file above it adds no measurable cost.
 
 ## Tests (red first)

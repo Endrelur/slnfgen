@@ -1,6 +1,6 @@
 # Proposal: follow ProjectReferences that come from imports
 
-Revision: 3 (2026-12-02). Revision 1 (2026-12-01) asked for approval; revision 3 lowers the aspnetcore criterion to 90% by default, and followImports stays true in 0.2.0.
+Revision: 4 (2026-12-02). Revision 1 (2026-12-01) asked for approval; revision 3 lowers the aspnetcore criterion to 90% by default, and followImports stays true in 0.2.0.
 
 ## Why
 
@@ -45,7 +45,7 @@ On the pinned repositories, compared with the MSBuild oracle over the sample pro
 - iot, with in-file wildcards expanded: 100%, no extra project.
 - aspnetcore: at least 90% of the ground-truth projects of the affected samples, with `RepoRoot` set by default (measured in revision 3: 80 of 87, 92%; the seven misses come from Arcade-defined `TargetFramework` and `IsTestProject`). Extra projects: none, unless listed in the documented allow list. The case with `RepoRoot` and `TargetFramework` is measured and recorded, not asserted (measured: 99.2% of all sampled projects).
 - No false extra project on any of the three repositories.
-- Added time at most 12 ms on aspnetcore and 8 ms on sdk and roslyn (single-threaded), and allocation at most 10% above the baseline in `fixtures.json`. These budgets are hypotheses and are checked by the existing regression guard.
+- Cost, as measured in revision 4 (the earlier hypotheses of 12 ms, 8 ms and 10% were not met; see spec scenario 29): allocation +49% on sdk (10.24 to 15.21 MB), +39% on roslyn (23.80 to 33.11 MB), +14% on aspnetcore (55.0 to 62.7 MB); in-process wall time +37 ms on sdk and +10 ms on roslyn. The regression guard keeps allocation at 1.25 times and wall time at 3 times the baselines in `fixtures.json`.
 
 ## Evidence (research notes, read-only, in the scratch folder)
 
