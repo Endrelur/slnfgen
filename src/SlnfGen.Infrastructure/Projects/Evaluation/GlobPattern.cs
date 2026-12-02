@@ -5,8 +5,9 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// compared without case, as MSBuild compares them on every platform.
 /// </summary>
 /// <remarks>
-/// Patterns and paths are full paths split into segments. The matcher is recursive over the segments of the pattern, so a
-/// pattern with many <c>**</c> segments costs more; MSBuild projects use one or two.
+/// Patterns and paths are full paths split into segments. The matcher is recursive over the segments of the pattern. A pattern
+/// with two or more <c>**</c> segments remembers the states that failed, so its cost is bounded by the product of the number
+/// of pattern segments and path segments, whatever the number of <c>**</c> segments.
 /// </remarks>
 internal static class GlobPattern
 {
@@ -78,7 +79,9 @@ internal static class GlobPattern
     /// <returns>True when the path matches.</returns>
     public static bool Matches(IReadOnlyList<string> pattern, IReadOnlyList<string> path)
     {
-        return SegmentsMatch(pattern, path, 0, 0);
+        // The table is allocated only for patterns where one <c>**</c> can take several spans, so the common pattern costs nothing.
+        bool[]? failed = CountAnyFolders(pattern) >= 2 ? new bool[pattern.Count * (path.Count + 1)] : null;
+        return SegmentsMatch(pattern, path, 0, 0, failed);
     }
 
     /// <summary>
@@ -107,18 +110,59 @@ internal static class GlobPattern
         return pattern == '?' || (pattern != '*' && char.ToUpperInvariant(pattern) == char.ToUpperInvariant(name));
     }
 
-    private static bool SegmentsMatch(IReadOnlyList<string> pattern, IReadOnlyList<string> path, int patternIndex, int pathIndex)
+    private static int CountAnyFolders(IReadOnlyList<string> pattern)
+    {
+        int count = 0;
+        foreach (string segment in pattern)
+        {
+            if (string.Equals(segment, AnyFolders, StringComparison.Ordinal))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static bool SegmentsMatch(
+        IReadOnlyList<string> pattern,
+        IReadOnlyList<string> path,
+        int patternIndex,
+        int pathIndex,
+        bool[]? failed)
     {
         if (patternIndex == pattern.Count)
         {
             return pathIndex == path.Count;
         }
 
+        int state = (patternIndex * (path.Count + 1)) + pathIndex;
+        if (failed is not null && failed[state])
+        {
+            return false;
+        }
+
+        bool matched = SegmentMatchesFrom(pattern, path, patternIndex, pathIndex, failed);
+        if (!matched && failed is not null)
+        {
+            failed[state] = true;
+        }
+
+        return matched;
+    }
+
+    private static bool SegmentMatchesFrom(
+        IReadOnlyList<string> pattern,
+        IReadOnlyList<string> path,
+        int patternIndex,
+        int pathIndex,
+        bool[]? failed)
+    {
         if (string.Equals(pattern[patternIndex], AnyFolders, StringComparison.Ordinal))
         {
             for (int skip = pathIndex; skip <= path.Count; skip++)
             {
-                if (SegmentsMatch(pattern, path, patternIndex + 1, skip))
+                if (SegmentsMatch(pattern, path, patternIndex + 1, skip, failed))
                 {
                     return true;
                 }
@@ -129,6 +173,6 @@ internal static class GlobPattern
 
         return pathIndex < path.Count
             && NameMatches(pattern[patternIndex], path[pathIndex])
-            && SegmentsMatch(pattern, path, patternIndex + 1, pathIndex + 1);
+            && SegmentsMatch(pattern, path, patternIndex + 1, pathIndex + 1, failed);
     }
 }
