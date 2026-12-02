@@ -73,6 +73,29 @@ public sealed class ImportCacheTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Read_ProjectsWhoseWalksShareAFile_ParseTheSharedFileOnce()
+    {
+        WriteSharedTargets();
+        solution.WriteText("src/Plain/Plain.csproj", """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <Import Project="Extra.targets" />
+            </Project>
+            """);
+        solution.WriteText("src/Plain/Extra.targets", ProjectXml.PlainDocument());
+        WriteSdkProject("src/Sdk/Sdk.csproj");
+        var index = new ImportIndex();
+        var reader = new ProjectReferenceReader(index, new EvaluationRun(), followImports: false);
+
+        // The first project walks from its own plain import, so it reads the Directory.Build.targets, the file it imports and
+        // its own import. The second project walks from its Directory.Build.targets alone: a different walk that must reuse them.
+        Read(reader, "src/Plain/Plain.csproj");
+        index.ParsedFileCount.ShouldBe(3);
+
+        Read(reader, "src/Sdk/Sdk.csproj");
+        index.ParsedFileCount.ShouldBe(3);
+    }
+
     private void WriteSharedTargets()
     {
         solution.WriteText("Directory.Build.targets", ProjectXml.PlainDocument(
