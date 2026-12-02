@@ -55,6 +55,17 @@ internal sealed class EvaluationRun
     public WildcardCache Wildcards { get; } = new(WildcardExpander.DefaultMaxMatches);
 
     /// <summary>
+    /// Gets the property names that every project of the run treats as relevant, in place of the names its chain gives. A
+    /// product run never sets it. A test sets every property name, so that the slice cuts no definition, and compares the
+    /// references with a run that slices.
+    /// </summary>
+    internal string[]? AllPropertyNames
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
     /// Gets the remembered evaluations of the run.
     /// </summary>
     public EvaluationMemo Memo { get; } = new();

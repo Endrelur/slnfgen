@@ -61,7 +61,9 @@ internal sealed class ProjectScope(RelevantNames names, IReadOnlySet<string> cha
             AddTree(file, chain, run, extraFiles, extras);
         }
 
-        RelevantNames names = new ProjectRelevance(chain, extras, run, configured).Names();
+        RelevantNames names = run.AllPropertyNames is { } all
+            ? new RelevantNames(new HashSet<string>(all, StringComparer.OrdinalIgnoreCase))
+            : new ProjectRelevance(chain, extras, run, configured).Names();
         return new ProjectScope(names, chain.Files, extraFiles);
     }
 
