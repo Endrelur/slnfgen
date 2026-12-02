@@ -156,7 +156,7 @@ A config in a subfolder of the solution folder is the common case where this mat
 
 - Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
 - Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
-- A name that is not defined counts as empty. It is reported as one `GEN007` warning per run that gives the count and the first ten names; `-v` and the JSON `details` list every name with its first use. Set it under `properties` if the value matters.
+- A name that is not defined counts as empty. When a statement that can change a `ProjectReference` reads it, it is reported as one `GEN007` warning per run that gives the count and the first ten names; `-v` and the JSON `details` list every name with its first use. Set it under `properties` if the value matters.
 - Environment variables are not read. A name such as `TF_BUILD` is undefined unless it is set under `properties`, so the output does not depend on the machine it runs on. For CI behaviour, set it under `properties`.
 - A `properties` value applies to every project of the solution, not only to the one that needs it. For a value that is specific to one project, define it in that project file instead. This is a known trade-off until per-project evaluation is available. For example, a global `TargetFramework` gives an extra edge to a netstandard project that a build would not reference.
 - A reference longer than 4096 characters after expansion is not followed. It gives a `GEN002` warning that says it is too long.
@@ -223,5 +223,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Wildcards in `Include` are not expanded (`GEN002`). Item transforms and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006`. Environment variables are not read (see `GEN007`). The evaluator runs for each project, so `generate` on a large repository takes more time than with `followImports` set to `false`; see the change notes. See [Imported files](#imported-files) and [architecture](architecture.md).
+- Wildcards in `Include` are not expanded (`GEN002`). Item transforms and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

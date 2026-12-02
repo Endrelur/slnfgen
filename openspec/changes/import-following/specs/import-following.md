@@ -1,5 +1,7 @@
 # Spec: follow ProjectReferences that come from imports
 
+Revision 2: GEN006 and GEN007 report only what lies on the slice, the statements that can change a `ProjectReference` (scenarios 15, 16, 21 and 22).
+
 Sample repositories: `dotnet/garnet`-style layouts are built as small fixtures in unit tests. The three pinned real repositories and the pins for `microsoft/garnet` and `dotnet/iot` are used in integration tests.
 
 ## Discovery (step 1)
@@ -21,8 +23,8 @@ Sample repositories: `dotnet/garnet`-style layouts are built as small fixtures i
 12. `Remove` with a literal or property path removes an earlier `Include` of the same normalized path. A `Remove` or `Include` with an Unknown condition keeps the earlier edge and adds the new one (GEN006).
 13. A `ProjectReference` is an edge whatever its metadata (`ReferenceOutputAssembly`, `OutputItemType`, `Private`, `PrivateAssets`).
 14. A `ProjectReference` inside a `<Target>` is not an edge and is not reported as unresolved. It is counted in the doctor summary as "build-time references".
-15. A property that was undefined and used in a condition or `Include` counts as empty. GEN007 (warning) lists each such name once per run with the first file that used it, and says to set it in `properties`.
-16. `@()` and `%()` in `Include`, `Update` or `Remove`, an unsupported function, and a `Choose` whose condition is Unknown produce GEN006 (warning) with file and line, and the `Include` is kept where an edge can be built.
+15. A property that was undefined and is read on the slice (by a condition or `Include` that can reach a `ProjectReference`, directly or through the definitions it reads) counts as empty. GEN007 (warning) lists each such name once per run with the first file that used it, and says to set it in `properties`. A property read only outside the slice is neither evaluated nor reported.
+16. On the slice, `@()` and `%()` in `Include`, `Update` or `Remove`, an unsupported function, and a `Choose` whose condition is Unknown produce GEN006 (warning) with file and line, and the `Include` is kept where an edge can be built. Such a construct outside the slice is neither evaluated nor reported.
 17. Edges go through the existing resolve path: targets outside the solution are GEN001, unresolved are GEN002, as today. Output order is sorted and unchanged in form.
 
 ## Wildcards
@@ -33,8 +35,8 @@ Sample repositories: `dotnet/garnet`-style layouts are built as small fixtures i
 
 ## Findings
 
-21. New ids, documented in `docs/troubleshooting.md`: GEN005 (warning: references in an imported file are not followed because `followImports` is false), GEN006 (warning: a file or construct could not be read or decided; the reference was kept), GEN007 (warning: a property was undefined and counted as empty). Messages name file and line and say how to fix. No id becomes an error, and no exit code changes.
-22. The text and JSON outputs show the new findings in the same shape as the existing ones. Findings are capped per id as GEN002 is today.
+21. New ids, documented in `docs/troubleshooting.md`: GEN005 (warning: references in an imported file are not followed because `followImports` is false), GEN006 (warning: a file or construct on the slice could not be read or decided; the reference was kept), GEN007 (warning: a property read on the slice was undefined and counted as empty). Messages name file and line and say how to fix. No id becomes an error, and no exit code changes.
+22. The text and JSON outputs show the new findings, which concern the slice only, in the same shape as the existing ones. Findings are capped per id as GEN002 is today.
 
 ## Compatibility
 

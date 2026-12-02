@@ -185,6 +185,39 @@ These measurements do not agree, so they are not settled.
   about 26 ms and 2 ms when measured separately. The gap is not explained.
 - **BenchmarkDotNet generate timing.** The error bars are 70% to 770% of the mean, so only its allocation figures are used.
 
+## Cost of import following
+
+`followImports` (the default) evaluates the import chain of each project. The evaluator works on the slice: only the
+statements that can change a `ProjectReference` are evaluated, and a statement that reads only chain-level values is
+evaluated once per chain (see the design of the change). The edges are the same as when every statement is evaluated.
+
+In-process allocation of one `generate` run, from the integration guard (Debug, median of five runs after two warm-ups),
+against the 0.1.x baselines in `fixtures.json`. "Every statement" is the evaluator before slicing.
+
+| Repo | Every statement, single | Slice, single | Slice, `--parallel 4` | Guard limit (x1.25) |
+|---|---:|---:|---:|---:|
+| sdk | 40.8 MB (3.99x) | 14.3 MB (1.39x) | 14.2 MB (1.39x) | 12.8 MB |
+| roslyn | 85.4 MB (3.59x) | 30.4 MB (1.28x) | 30.5 MB (1.28x) | 29.7 MB |
+| aspnetcore | 257.6 MB (4.68x) | 57.9 MB (1.05x) | 58.2 MB (1.06x) | 68.8 MB |
+
+The sdk and roslyn allocation guards are not met (about 11% and 2% over the limit). What remains is mostly the first
+parse and outline of the imported files (about 100 files in sdk, the XML reader alone costs 9 to 15 KB per file) and a
+per-project outline and relevance closure of a few KB.
+
+End to end, Release, `scripts/time-cli.py` with `PERF_RUNS=5`, variant `all`, fresh process per run, load average 1.2 to
+1.8, compared with 0.1.x (main) built the same way:
+
+| Repo | main, single | slice, single | change | main, `--parallel` | slice, `--parallel` | change |
+|---|---:|---:|---:|---:|---:|---:|
+| sdk | 312 ms | 404 ms | +92 ms | 307 ms | 368 ms | +61 ms |
+| roslyn | 345 ms | 458 ms | +113 ms | 321 ms | 407 ms | +86 ms |
+| aspnetcore | 396 ms | 609 ms | +213 ms | 349 ms | 447 ms | +98 ms |
+
+The other variants show the same differences within 25 ms. The end-to-end cost is larger than the in-process time of
+the evaluator (the guard measures 47 ms single-threaded for sdk, against a 30 ms baseline); a fresh process also compiles
+the evaluator's code, which is the likely remainder but is not measured separately. Set `"followImports": false` to get
+the 0.1.x cost and graph.
+
 ## Known limits
 
 - One machine and three fixtures. The ratios may differ on other machines more than the absolute numbers.

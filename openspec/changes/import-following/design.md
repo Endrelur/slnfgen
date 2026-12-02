@@ -21,11 +21,20 @@ Facts are labelled F (read in source or docs), M (measured) or H (hypothesis). T
 - Items: `Include` as a literal or property-prefixed path or a `;` list, `Remove` with a literal or property path, wildcard `*`, `?` and `**` with `Exclude`, matched case-insensitively. `Update` and metadata are read only to the extent of keeping the edge.
 - Out of the subset, reported and kept: `@()` and `%()` in `Include`, `Update` or `Remove`, a `Choose` whose condition is unknown, an unknown property function.
 
+## Evaluation by slicing
+
+Only a few statements of an import chain can change a `ProjectReference` (186 `ProjectReference` elements in all imported files of ten repositories), so the evaluator works on a slice:
+
+- Per chain (the nearest `Directory.Build.props` and `Directory.Build.targets` and the flags that select them), once per run, the relevant property names are computed by fixpoint: the names read by each `ProjectReference` `Include`, `Update` and `Remove` and by the conditions of the `ItemGroup`, `When` and `Import` elements around it, then the names read by the conditions and values of the definitions of those names, and the conditions of the imports and `Choose` blocks that hold such definitions. Per project, the names read by the project file's own references and imports are added in the same way.
+- The slice is the relevant definitions and items in document order, with their condition trails. Every other statement is never evaluated. An import whose files define no relevant name and hold no reference is not walked. A file reached outside the expected scope makes the project evaluate again with that file included, so the slice cannot drop a statement silently.
+- The conditions and values of imported files are remembered per place and per input values, so a statement that reads only chain-level values is evaluated once per chain; a place whose inputs change per project, such as one that reads `MSBuildProjectName`, is evaluated per project.
+- The edges are those of evaluating every statement: the `.slnf` output of one filter per project is byte-identical on garnet, iot, aspnetcore, sdk and roslyn.
+
 ## Policy for what cannot be decided
 
-- An undefined property is empty (MSBuild does this). Every property that was used and was undefined in the project, its imports and the config is listed once per run in GEN007, with the files that used it. The user can set it in `properties`.
-- An `Include` whose condition is unknown (unsupported function, unsupported construct) is kept, and GEN006 names the file and line. A `Remove` whose condition is unknown does not remove. Both choices only ever add projects.
-- Never silent: each of these ends in a finding.
+- An undefined property is empty (MSBuild does this). Every property that is read on the slice and is undefined in the project, its imports and the config is listed once per run in GEN007, with the files that used it. The user can set it in `properties`. A property read only outside the slice cannot change an edge and is not reported.
+- An `Include` whose condition is unknown (unsupported function, unsupported construct) is kept, and GEN006 names the file and line. A `Remove` whose condition is unknown does not remove. Both choices only ever add projects. GEN006 covers the constructs on the slice only: a condition of a relevant statement, a relevant property definition, or a relevant import.
+- Never silent: each of these on the slice ends in a finding.
 
 ## Architecture (from research-code)
 
