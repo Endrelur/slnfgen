@@ -62,6 +62,17 @@ public sealed class WildcardExpanderTests : IDisposable
     }
 
     [Fact]
+    public void Expand_QuestionMarkInAFolderName_MatchesOneCharacterOfThatName()
+    {
+        folder.WriteText("Lib1/x.csproj", string.Empty);
+        folder.WriteText("Lib12/x.csproj", string.Empty);
+
+        WildcardMatches matches = new WildcardExpander(maxMatches: 10).Expand(Full("Lib?/*.csproj"), []);
+
+        matches.Files.ShouldBeSamePathsAs([Full("Lib1/x.csproj")]);
+    }
+
+    [Fact]
     public void Expand_MoreMatchesThanTheCap_IsCappedWithNoFiles()
     {
         folder.WriteText("a.csproj", string.Empty);
