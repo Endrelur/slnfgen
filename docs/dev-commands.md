@@ -49,6 +49,37 @@ A new pinned commit is a deliberate change, reviewed like any other.
 Heavy run on GitHub: the `Integration (heavy)` workflow is started by hand from the Actions tab (`workflow_dispatch`), and it
 takes a `repo` input (`sdk`, `roslyn`, `aspnetcore` or `all`). With the GitHub CLI: `gh workflow run integration-heavy.yml -f repo=roslyn`.
 
+## MSBuild ground truth
+
+`scripts/msbuild_closure.py` gives the closure that MSBuild itself evaluates, including the references that come from
+imports, `Directory.Build.props` and `Directory.Build.targets`. The oracle script above reads the XML only and does not see
+those. It needs `python3` and the .NET SDK on `PATH`, and it uses the SDK that `global.json` selects. Standard library only.
+
+- Closure of one project in a solution: `python3 scripts/msbuild_closure.py --repo . --solution Garnet.slnx --start libs/common/Garnet.common.csproj --json /tmp/closure.json`
+- Closure of a list of projects, with a global property: `python3 scripts/msbuild_closure.py --repo . --projects A/A.csproj B/B.csproj --property Configuration=Release --json /tmp/closure.json`
+- A repository with generated imports (Arcade's `artifacts/bin/GenerateFiles`, missing in a fresh clone), and an SDK pin that is not installed: `python3 scripts/msbuild_closure.py --repo .fixtures/aspnetcore --solution AspNetCore.slnx --start Microsoft.AspNetCore.Components --stub-missing-imports --json /tmp/closure.json`
+
+The JSON holds, per start project, its sorted closure and whether every project in it evaluated. It holds the edges of each
+evaluated project, with the file that defines each edge, and a `tool` block (the SDK and MSBuild versions). Failed projects
+and stubbed imports are listed in `warnings`. Exit status: 0 success, 1 some project failed to evaluate (the JSON is still
+written), 2 usage error, 3 environment error (no `dotnet`, or an SDK pin that cannot be met even in a scratch copy).
+
+The tool never restores, never builds and never writes inside `--repo`. Its `--json` file must be outside the repository.
+If `global.json` pins an SDK that is not installed, the tool evaluates a scratch copy whose `global.json` keeps only
+`msbuild-sdks`, and it prints one line that says so. `--stub-missing-imports` writes empty `<Project />` placeholders in
+that scratch copy only, for imports that MSBuild reports as missing (MSB4019), and lists each one in `warnings`.
+
+Limits: it evaluates; it does not restore, so `project.assets.json` and the NuGet-generated props are not read; items that
+targets add at build time are not seen; the default configuration is used, plus the `--property` values; a multi-targeted
+project contributes the union of its evaluations, one per `TargetFrameworks` entry; a Windows-only project fails on Linux
+and macOS (for example a C++ `.vcxproj` without the Visual Studio toolset), and it is listed in `warnings`. Stubs are empty,
+so a property that a generated file would define stays undefined. The probe target uses the `CustomAfterMicrosoftCommonTargets`
+and `CustomAfterMicrosoftCommonCrossTargetingTargets` hooks, so a project that does not import them is evaluated with
+`-getItem` instead. A repository that sets those two properties itself is overridden for the run.
+
+Tests: `bash scripts/tests/run.sh` runs `scripts/tests/test-msbuild-closure.sh`. Its tests that evaluate projects skip when
+`dotnet` is missing.
+
 ## Other checks
 
 - Lint the workflows with a pinned actionlint, checksum checked: `bash scripts/lint-workflows.sh`
