@@ -22,7 +22,85 @@ internal sealed class EvaluationRun
     /// </summary>
     public ProbeCache Probes { get; } = new();
 
+    /// <summary>
+    /// Gets the parsed values and conditions of the run, each text parsed once.
+    /// </summary>
+    public ExpressionCache Expressions { get; } = new();
+
     private readonly ConcurrentDictionary<string, SourceFile> sources = new(ImportPaths.Comparer);
+    private readonly ConcurrentDictionary<string, Lazy<Result<FileOutline>>> outlines = new(ImportPaths.Comparer);
+    private readonly ConcurrentDictionary<string, Lazy<TreeFacts>> facts = new(ImportPaths.Comparer);
+
+    /// <summary>
+    /// Gets the relevance of each chain of Directory.Build files of the run, and the sets of relevant names.
+    /// </summary>
+    public ChainCatalog Chains { get; } = new();
+
+    /// <summary>
+    /// Gets the slices of the imported files of the run, made once for each set of relevant names.
+    /// </summary>
+    public SliceCache Slices { get; } = new();
+
+    /// <summary>
+    /// Gets one instance of each finding of the run.
+    /// </summary>
+    public FindingCache Findings { get; } = new();
+
+    /// <summary>
+    /// Gets the remembered evaluations of the run.
+    /// </summary>
+    public EvaluationMemo Memo { get; } = new();
+
+    /// <summary>
+    /// Gets the name tables the XML readers of the run borrow.
+    /// </summary>
+    public XmlNamePool XmlNames { get; } = new();
+
+    /// <summary>
+    /// Gets the outline of an imported file, made on the first request.
+    /// </summary>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <returns>The outline, or the failure when the file cannot be read.</returns>
+    public Result<FileOutline> Outline(string fullPath)
+    {
+        if (!outlines.TryGetValue(fullPath, out Lazy<Result<FileOutline>>? entry))
+        {
+            entry = outlines.GetOrAdd(
+            fullPath,
+            path => new Lazy<Result<FileOutline>>(() => MakeOutline(path), LazyThreadSafetyMode.ExecutionAndPublication));
+        }
+
+        return entry.Value;
+    }
+
+    /// <summary>
+    /// Gets the facts of the tree of files below an imported file, gathered on the first request.
+    /// </summary>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <returns>The facts.</returns>
+    public TreeFacts Facts(string fullPath)
+    {
+        if (!facts.TryGetValue(fullPath, out Lazy<TreeFacts>? entry))
+        {
+            entry = facts.GetOrAdd(
+            fullPath,
+            path => new Lazy<TreeFacts>(() => new TreeFactsBuilder(this).Build(path), LazyThreadSafetyMode.ExecutionAndPublication));
+        }
+
+        return entry.Value;
+    }
+
+    private Result<FileOutline> MakeOutline(string fullPath)
+    {
+        Result<ProjectDocument> document = Document(fullPath);
+        if (!document.TryGetValue(out ProjectDocument? parsed))
+        {
+            document.TryGetError(out Error error);
+            return Result.Failure<FileOutline>(error);
+        }
+
+        return Result.Success(FileOutline.Of(parsed.Body, SourceOf(fullPath), this));
+    }
 
     /// <summary>
     /// Gets the source of a file, made once per run, so that the reserved properties of the file are computed once.
@@ -31,6 +109,11 @@ internal sealed class EvaluationRun
     /// <returns>The source of the file.</returns>
     public SourceFile SourceOf(string fullPath)
     {
+        if (sources.TryGetValue(fullPath, out SourceFile? known))
+        {
+            return known;
+        }
+
         return sources.GetOrAdd(fullPath, path => SourceFile.Of(ProjectPath.From(path)));
     }
 
@@ -46,9 +129,13 @@ internal sealed class EvaluationRun
     /// <returns>The parsed file, or the failure that names the path and the reason it could not be read.</returns>
     public Result<ProjectDocument> Document(string fullPath)
     {
-        Lazy<Result<ProjectDocument>> entry = documents.GetOrAdd(
+        if (!documents.TryGetValue(fullPath, out Lazy<Result<ProjectDocument>>? entry))
+        {
+            entry = documents.GetOrAdd(
             fullPath,
             path => new Lazy<Result<ProjectDocument>>(() => Parse(path), LazyThreadSafetyMode.ExecutionAndPublication));
+        }
+
         return entry.Value;
     }
 
@@ -60,6 +147,6 @@ internal sealed class EvaluationRun
             fullPath,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
-            stream => DocumentParser.Read(stream, fullPath, isProject: false));
+            stream => DocumentParser.Read(stream, fullPath, isProject: false, names: XmlNames));
     }
 }

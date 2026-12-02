@@ -5,8 +5,10 @@ using System.Xml;
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Reads a project or an imported file into statements. Each element is read once; its conditions and values are parsed here, so
-/// that each project that evaluates the file only expands them. The reader refuses DTDs and other untrusted XML features.
+/// Reads a project or an imported file into statements, in one forward pass. Only what the evaluator can act on is kept: property
+/// groups, ProjectReference items, imports and Choose elements. Other items, target bodies and metadata are skipped without
+/// building text for them, and values and conditions are kept as written, so that only those the evaluator needs are parsed.
+/// The reader refuses DTDs and other untrusted XML features.
 /// </summary>
 internal sealed class DocumentParser
 {
@@ -45,11 +47,22 @@ internal sealed class DocumentParser
     /// <param name="fullPath">The full path of the file.</param>
     /// <param name="isProject">True for a project file. A project with an Sdk attribute gets the SDK imports that come before and
     /// after its body.</param>
+    /// <param name="names">The name tables the reader borrows.</param>
     /// <returns>The parsed file.</returns>
-    public static ProjectDocument Read(Stream stream, string fullPath, bool isProject)
+    public static ProjectDocument Read(Stream stream, string fullPath, bool isProject, XmlNamePool names)
     {
-        using var reader = XmlReader.Create(stream, UntrustedXmlSettings.Create());
-        return new DocumentParser().ReadRoot(reader, fullPath, isProject);
+        XmlNameTable table = names.Rent();
+        try
+        {
+            XmlReaderSettings settings = UntrustedXmlSettings.Create();
+            settings.NameTable = table;
+            using var reader = XmlReader.Create(stream, settings);
+            return new DocumentParser().ReadRoot(reader, fullPath, isProject);
+        }
+        finally
+        {
+            names.Return(table);
+        }
     }
 
     private ProjectDocument ReadRoot(XmlReader reader, string fullPath, bool isProject)
@@ -59,66 +72,49 @@ internal sealed class DocumentParser
         if (reader.MoveToContent() == XmlNodeType.Element)
         {
             sdkRoot = reader.GetAttribute(SdkAttribute) is not null;
-            ReadBody(reader, Scope.Statements, body);
+            ReadChildren(reader, body, ReadStatement);
         }
 
         if (isProject && sdkRoot)
         {
-            body.Insert(0, new ImportStatement(Kind: ImportKind.CommonProps, Project: Template.Literal(string.Empty), Condition: null, Line: 0));
-            body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, Project: Template.Literal(string.Empty), Condition: null, Line: 0));
+            body.Insert(0, new ImportStatement(Kind: ImportKind.CommonProps, ProjectText: string.Empty, ConditionText: null, Line: 0));
+            body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, ProjectText: string.Empty, ConditionText: null, Line: 0));
         }
 
         return new ProjectDocument(fullPath, body, buildTimeReferences);
     }
 
     /// <summary>
-    /// Reads the children of the element the reader is on, until the element's end tag. The reader leaves on that end tag, or on
-    /// the element itself when it is empty. Each child is handled by its scope.
+    /// Hands each child element of the element the reader is on to a reader of children. Each reader of children leaves the
+    /// reader on the node after its element, so that the loop never skips a sibling. The loop leaves the reader on the node after
+    /// the parent element.
     /// </summary>
-    private void ReadBody(XmlReader reader, Scope scope, List<Statement> into)
+    private static void ReadChildren(XmlReader reader, List<Statement> into, Action<XmlReader, List<Statement>> readChild)
     {
         if (reader.IsEmptyElement)
         {
+            reader.Read();
             return;
         }
 
         int depth = reader.Depth;
-        while (reader.Read())
+        reader.Read();
+        while (!reader.EOF)
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
+                reader.Read();
                 return;
             }
 
-            if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1)
+            if (reader.NodeType == XmlNodeType.Element)
             {
-                ReadChild(reader, scope, into);
+                readChild(reader, into);
             }
-        }
-    }
-
-    private void ReadChild(XmlReader reader, Scope scope, List<Statement> into)
-    {
-        switch (scope)
-        {
-            case Scope.Statements:
-                ReadStatement(reader, into);
-                break;
-            case Scope.Properties:
-                into.Add(ReadProperty(reader));
-                break;
-            case Scope.Items:
-                ReadItemOrSkip(reader, into);
-                break;
-            case Scope.Imports:
-                ReadImportOrSkip(reader, into);
-                break;
-            case Scope.Build:
-                ReadBuildChild(reader);
-                break;
-            default:
-                ReadBody(reader, Scope.Ignored, into);
-                break;
+            else
+            {
+                reader.Read();
+            }
         }
     }
 
@@ -127,15 +123,15 @@ internal sealed class DocumentParser
         string name = reader.LocalName;
         if (string.Equals(name, "PropertyGroup", StringComparison.Ordinal))
         {
-            into.Add(ReadBlock(reader, BlockKind.Properties));
+            AddBlock(reader, into, BlockKind.Properties, ReadProperty);
         }
         else if (string.Equals(name, "ItemGroup", StringComparison.Ordinal))
         {
-            into.Add(ReadBlock(reader, BlockKind.Items));
+            AddBlock(reader, into, BlockKind.Items, ReadItemOrSkip);
         }
         else if (string.Equals(name, "ImportGroup", StringComparison.Ordinal))
         {
-            into.Add(ReadBlock(reader, BlockKind.Imports));
+            AddBlock(reader, into, BlockKind.Imports, ReadImportOrSkip);
         }
         else if (string.Equals(name, ImportElement, StringComparison.Ordinal))
         {
@@ -151,15 +147,43 @@ internal sealed class DocumentParser
         }
         else if (string.Equals(name, "Target", StringComparison.Ordinal))
         {
-            ReadBody(reader, Scope.Build, []);
+            CountBuildTimeReferences(reader);
         }
         else
         {
-            ReadBody(reader, Scope.Ignored, []);
+            reader.Skip();
         }
     }
 
-    private void ReadItemOrSkip(XmlReader reader, List<Statement> into)
+    /// <summary>
+    /// Reads a group and keeps it only when it holds a statement, because an empty group can change nothing the evaluator reports.
+    /// </summary>
+    private static void AddBlock(
+        XmlReader reader,
+        List<Statement> into,
+        BlockKind kind,
+        Action<XmlReader, List<Statement>> readChild)
+    {
+        int line = XmlLines.Of(reader);
+        string? condition = ConditionOf(reader);
+        List<Statement> body = [];
+        ReadChildren(reader, body, readChild);
+        if (body.Count > 0)
+        {
+            into.Add(new BlockStatement(kind, condition, body, line));
+        }
+    }
+
+    private static void ReadProperty(XmlReader reader, List<Statement> into)
+    {
+        int line = XmlLines.Of(reader);
+        string? condition = ConditionOf(reader);
+        string name = reader.LocalName;
+        string text = ReadText(reader).Trim();
+        into.Add(new PropertyStatement(name, text, condition, line));
+    }
+
+    private static void ReadItemOrSkip(XmlReader reader, List<Statement> into)
     {
         if (string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
         {
@@ -167,11 +191,11 @@ internal sealed class DocumentParser
         }
         else
         {
-            ReadBody(reader, Scope.Ignored, []);
+            reader.Skip();
         }
     }
 
-    private void ReadImportOrSkip(XmlReader reader, List<Statement> into)
+    private static void ReadImportOrSkip(XmlReader reader, List<Statement> into)
     {
         if (string.Equals(reader.LocalName, ImportElement, StringComparison.Ordinal))
         {
@@ -179,48 +203,58 @@ internal sealed class DocumentParser
         }
         else
         {
-            ReadBody(reader, Scope.Ignored, []);
+            reader.Skip();
         }
     }
 
-    private void ReadBuildChild(XmlReader reader)
+    /// <summary>
+    /// Counts the ProjectReference items inside a Target, which are created at build time, and leaves the reader after the Target.
+    /// A ProjectReference nested in another one is part of its metadata and is not counted.
+    /// </summary>
+    private void CountBuildTimeReferences(XmlReader reader)
     {
-        if (string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
+        if (reader.IsEmptyElement)
         {
-            buildTimeReferences++;
-            ReadBody(reader, Scope.Ignored, []);
+            reader.Read();
+            return;
         }
-        else
+
+        int depth = reader.Depth;
+        int referenceDepth = -1;
+        while (reader.Read())
         {
-            ReadBody(reader, Scope.Build, []);
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (reader.Depth == depth)
+                {
+                    reader.Read();
+                    return;
+                }
+
+                if (reader.Depth == referenceDepth)
+                {
+                    referenceDepth = -1;
+                }
+            }
+            else if (reader.NodeType == XmlNodeType.Element && referenceDepth < 0
+                && string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
+            {
+                buildTimeReferences++;
+                if (!reader.IsEmptyElement)
+                {
+                    referenceDepth = reader.Depth;
+                }
+            }
         }
     }
 
-    private BlockStatement ReadBlock(XmlReader reader, BlockKind kind)
+    private static ItemStatement ReadItem(XmlReader reader)
     {
         int line = XmlLines.Of(reader);
-        ConditionNode? condition = ConditionOf(reader);
-        List<Statement> body = [];
-        ReadBody(reader, ScopeOf(kind), body);
-        return new BlockStatement(kind, condition, body, line);
-    }
-
-    private static PropertyStatement ReadProperty(XmlReader reader)
-    {
-        int line = XmlLines.Of(reader);
-        ConditionNode? condition = ConditionOf(reader);
-        string name = reader.LocalName;
-        string text = ReadText(reader).Trim();
-        return new PropertyStatement(name, TemplateParser.Parse(text), condition, line);
-    }
-
-    private ItemStatement ReadItem(XmlReader reader)
-    {
-        int line = XmlLines.Of(reader);
-        ConditionNode? condition = ConditionOf(reader);
+        string? condition = ConditionOf(reader);
         string? include = reader.GetAttribute(IncludeAttribute);
-        string? update = reader.GetAttribute(UpdateAttribute);
-        string? remove = reader.GetAttribute(RemoveAttribute);
+        string? update = include is null ? reader.GetAttribute(UpdateAttribute) : null;
+        string? remove = include is null && update is null ? reader.GetAttribute(RemoveAttribute) : null;
         string? exclude = reader.GetAttribute(ExcludeAttribute);
         ItemAction action = ActionOf(include, update, remove);
         string? valueText = action switch
@@ -230,104 +264,79 @@ internal sealed class DocumentParser
             ItemAction.Remove => remove,
             _ => null,
         };
-        Template? value = valueText is null ? null : TemplateParser.Parse(valueText.Trim());
-        Template? excluded = exclude is null ? null : TemplateParser.Parse(exclude.Trim());
-        ReadBody(reader, Scope.Ignored, []);
-        return new ItemStatement(action, value, excluded, condition, line);
+        reader.Skip();
+        return new ItemStatement(action, valueText?.Trim(), exclude?.Trim(), condition, line);
     }
 
-    private ImportStatement ReadImport(XmlReader reader)
+    private static ImportStatement ReadImport(XmlReader reader)
     {
         int line = XmlLines.Of(reader);
         string project = reader.GetAttribute(ProjectAttribute) ?? string.Empty;
         string? sdk = reader.GetAttribute(SdkAttribute);
-        ConditionNode? condition = ConditionOf(reader);
-        ReadBody(reader, Scope.Ignored, []);
-        return new ImportStatement(KindOf(project, sdk), TemplateParser.Parse(project.Trim()), condition, line);
+        string? condition = ConditionOf(reader);
+        reader.Skip();
+        return new ImportStatement(KindOf(project, sdk), project.Trim(), condition, line);
     }
 
     private ChooseStatement ReadChoose(XmlReader reader)
     {
         int line = XmlLines.Of(reader);
         List<Branch> whens = [];
-        List<Statement>? otherwise = null;
-        if (!reader.IsEmptyElement)
-        {
-            int depth = reader.Depth;
-            while (reader.Read())
-            {
-                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
-                {
-                    break;
-                }
-
-                if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1)
-                {
-                    otherwise = ReadBranch(reader, whens, otherwise);
-                }
-            }
-        }
-
-        return new ChooseStatement(whens, otherwise, line);
+        BranchCollector collector = new(this, whens);
+        ReadChildren(reader, [], collector.ReadBranch);
+        return new ChooseStatement(whens, collector.Otherwise, line);
     }
 
-    private List<Statement>? ReadBranch(XmlReader reader, List<Branch> whens, List<Statement>? otherwise)
-    {
-        if (string.Equals(reader.LocalName, "When", StringComparison.Ordinal))
-        {
-            ConditionNode? condition = ConditionOf(reader);
-            List<Statement> body = [];
-            ReadBody(reader, Scope.Statements, body);
-            whens.Add(new Branch(condition, body));
-            return otherwise;
-        }
-
-        if (string.Equals(reader.LocalName, "Otherwise", StringComparison.Ordinal))
-        {
-            List<Statement> body = [];
-            ReadBody(reader, Scope.Statements, body);
-            return body;
-        }
-
-        ReadBody(reader, Scope.Ignored, []);
-        return otherwise;
-    }
-
+    /// <summary>
+    /// Reads the text of an element, including the text of any element inside it, and leaves the reader after the element. A
+    /// value with one text node, the common case, is returned without copying it again.
+    /// </summary>
     private static string ReadText(XmlReader reader)
     {
         if (reader.IsEmptyElement)
         {
+            reader.Read();
             return string.Empty;
         }
 
-        StringBuilder text = new();
+        string? single = null;
+        StringBuilder? joined = null;
         int depth = reader.Depth;
         while (reader.Read())
         {
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth)
             {
+                reader.Read();
                 break;
             }
 
             if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace
                 or XmlNodeType.SignificantWhitespace)
             {
-                text.Append(reader.Value);
+                if (single is null)
+                {
+                    single = reader.Value;
+                }
+                else
+                {
+                    joined ??= new StringBuilder(single);
+                    joined.Append(reader.Value);
+                }
             }
         }
 
-        return text.ToString();
+        return joined?.ToString() ?? single ?? string.Empty;
     }
 
-    private static ConditionNode? ConditionOf(XmlReader reader)
+    private static string? ConditionOf(XmlReader reader)
     {
         string? condition = reader.GetAttribute(ConditionAttribute);
-        if (condition is null || condition.Trim().Length == 0)
+        if (condition is null || condition.AsSpan().Trim().Length == 0)
         {
             return null;
         }
 
-        return ConditionParser.Parse(condition);
+        return condition;
     }
 
     private static ItemAction ActionOf(string? include, string? update, string? remove)
@@ -347,7 +356,7 @@ internal sealed class DocumentParser
 
     private static ImportKind KindOf(string project, string? sdk)
     {
-        string fileName = FileNameOf(project);
+        ReadOnlySpan<char> fileName = FileNameOf(project);
         if (fileName.Equals(CommonPropsFile, StringComparison.OrdinalIgnoreCase))
         {
             return ImportKind.CommonProps;
@@ -366,7 +375,7 @@ internal sealed class DocumentParser
         return IsExternalPath(project) ? ImportKind.External : ImportKind.File;
     }
 
-    private static ImportKind SdkKindOf(string fileName)
+    private static ImportKind SdkKindOf(ReadOnlySpan<char> fileName)
     {
         if (fileName.Equals(SdkPropsFile, StringComparison.OrdinalIgnoreCase))
         {
@@ -376,12 +385,24 @@ internal sealed class DocumentParser
         return fileName.Equals(SdkTargetsFile, StringComparison.OrdinalIgnoreCase) ? ImportKind.CommonTargets : ImportKind.External;
     }
 
+    /// <summary>
+    /// Tells whether an import path starts with a property of MSBuild's own folders, written as $(Name), without building the
+    /// text of each candidate.
+    /// </summary>
     private static bool IsExternalPath(string project)
     {
-        string text = project.TrimStart();
+        ReadOnlySpan<char> text = project.AsSpan().TrimStart();
+        if (!text.StartsWith("$(", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> name = text[2..];
         foreach (string property in ExternalProperties)
         {
-            if (text.StartsWith("$(" + property + ")", StringComparison.OrdinalIgnoreCase))
+            if (name.Length > property.Length
+                && name.StartsWith(property, StringComparison.OrdinalIgnoreCase)
+                && name[property.Length] == ')')
             {
                 return true;
             }
@@ -390,32 +411,53 @@ internal sealed class DocumentParser
         return false;
     }
 
-    private static string FileNameOf(string project)
+    private static ReadOnlySpan<char> FileNameOf(string project)
     {
         int separator = project.LastIndexOfAny([PathSeparatorForward, PathSeparatorBack]);
-        return project[(separator + 1)..].Trim();
-    }
-
-    private static Scope ScopeOf(BlockKind kind)
-    {
-        return kind switch
-        {
-            BlockKind.Properties => Scope.Properties,
-            BlockKind.Items => Scope.Items,
-            _ => Scope.Imports,
-        };
+        return project.AsSpan(separator + 1).Trim();
     }
 
     /// <summary>
-    /// The kinds of element content that the reader handles in one way.
+    /// Collects the branches of one Choose: each When with its condition, and the Otherwise body.
     /// </summary>
-    private enum Scope
+    /// <param name="parser">The parser, which reads the statements of each branch.</param>
+    /// <param name="whens">The When branches, in document order.</param>
+    private sealed class BranchCollector(DocumentParser parser, List<Branch> whens)
     {
-        Statements,
-        Properties,
-        Items,
-        Imports,
-        Build,
-        Ignored,
+        /// <summary>
+        /// Gets the statements of the Otherwise branch, or null when there is none.
+        /// </summary>
+        public List<Statement>? Otherwise
+        {
+            get;
+            private set;
+        }
+
+        /// <summary>
+        /// Reads one child of a Choose and leaves the reader after it. A child that is not a branch is skipped.
+        /// </summary>
+        /// <param name="reader">The reader, on the child element.</param>
+        /// <param name="unused">Not used: the branches are collected here, not as statements.</param>
+        public void ReadBranch(XmlReader reader, List<Statement> unused)
+        {
+            if (string.Equals(reader.LocalName, "When", StringComparison.Ordinal))
+            {
+                string? condition = ConditionOf(reader);
+                List<Statement> body = [];
+                ReadChildren(reader, body, parser.ReadStatement);
+                whens.Add(new Branch(condition, body));
+                return;
+            }
+
+            if (string.Equals(reader.LocalName, "Otherwise", StringComparison.Ordinal))
+            {
+                List<Statement> body = [];
+                ReadChildren(reader, body, parser.ReadStatement);
+                Otherwise = body;
+                return;
+            }
+
+            reader.Skip();
+        }
     }
 }

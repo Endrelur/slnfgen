@@ -10,8 +10,12 @@ internal sealed class ProjectState(
     SourceFile project,
     ProjectPath solutionDirectory,
     EvaluationRun run,
-    IReadOnlyDictionary<string, string> configuredProperties)
+    IReadOnlyDictionary<string, string> configuredProperties,
+    ProjectScope scope,
+    FileOutline body)
 {
+    private readonly MemoInputs inputs = new();
+
     /// <summary>
     /// Gets the project file.
     /// </summary>
@@ -26,6 +30,26 @@ internal sealed class ProjectState(
     /// Gets the run that the project belongs to.
     /// </summary>
     public EvaluationRun Run { get; } = run;
+
+    /// <summary>
+    /// Gets what the evaluation may read: the relevant names and the files they account for.
+    /// </summary>
+    public ProjectScope Scope { get; } = scope;
+
+    /// <summary>
+    /// Gets the outline of a file of the evaluation: the project body or an imported file.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <returns>The outline, or null when the imported file cannot be read.</returns>
+    public FileOutline? OutlineOf(SourceFile file)
+    {
+        if (ReferenceEquals(file, Project))
+        {
+            return body;
+        }
+
+        return Run.Outline(file.FullPath).TryGetValue(out FileOutline? outline) ? outline : null;
+    }
 
     /// <summary>
     /// Gets the expander for value texts. It holds the properties of the project and what the evaluation could not decide.
@@ -109,7 +133,7 @@ internal sealed class ProjectState(
         IReadOnlyDictionary<string, string> configuredProperties)
     {
         var environment = new PropertyEnvironment(configuredProperties);
-        return new TemplateExpander(environment, project, run.Probes, new EvaluationDiagnostics(solutionDirectory));
+        return new TemplateExpander(environment, project, run.Probes, new EvaluationDiagnostics(solutionDirectory, run.Findings));
     }
 
     /// <summary>
@@ -125,15 +149,40 @@ internal sealed class ProjectState(
     /// <summary>
     /// Evaluates the condition of an element.
     /// </summary>
-    /// <param name="condition">The parsed condition, or null when the element has none.</param>
+    /// <param name="condition">The condition text, or null when the element has none.</param>
     /// <param name="file">The file that holds the element.</param>
     /// <param name="existsDirectory">The folder that a relative Exists path starts from.</param>
     /// <param name="line">The line of the element.</param>
     /// <returns>The verdict. A missing condition is true.</returns>
-    public Verdict ConditionOf(ConditionNode? condition, SourceFile file, string existsDirectory, int line)
+    public Verdict ConditionOf(string? condition, SourceFile file, string existsDirectory, int line)
     {
-        return condition is null
-            ? Verdict.True
-            : condition.Evaluate(new ConditionScope(Expander, file, existsDirectory, line));
+        ConditionNode? parsed = Run.Expressions.Condition(condition);
+        if (parsed is null)
+        {
+            return Verdict.True;
+        }
+
+        var conditionScope = new ConditionScope(Expander, file, existsDirectory, line);
+        return ReferenceEquals(file, Project)
+            ? parsed.Evaluate(conditionScope)
+            : Run.Memo.Condition(parsed, conditionScope, inputs);
+    }
+
+    /// <summary>
+    /// Expands a value text.
+    /// </summary>
+    /// <param name="text">The value text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The expanded value, or the unknown value with its reason.</returns>
+    public ValueOutcome Expand(string text, SourceFile file, int line)
+    {
+        Template template = Run.Expressions.Template(text);
+        if (template.LiteralText is not null || ReferenceEquals(file, Project))
+        {
+            return Expander.Expand(template, file, line);
+        }
+
+        return Run.Memo.Value(template, Expander, file, line, inputs);
     }
 }

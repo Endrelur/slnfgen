@@ -25,4 +25,10 @@ internal sealed record ExistsCondition(Template Path) : ConditionNode
         string full = ProjectPath.From(scope.ExistsDirectory).Combine(path.Text).Value;
         return Verdict.Of(scope.Expander.Probes.Exists(full));
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        names.AddRange(Path.ReadNames);
+    }
 }

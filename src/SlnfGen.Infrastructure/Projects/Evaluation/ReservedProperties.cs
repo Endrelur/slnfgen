@@ -10,6 +10,9 @@ internal static class ReservedProperties
     private const string ProjectPrefix = "MSBuildProject";
     private const StringComparison Comparison = StringComparison.OrdinalIgnoreCase;
 
+    // Only the name decides whether a property is reserved, so any file answers the question.
+    private static readonly SourceFile ProbeFile = new(FullPath: "/p.proj", Directory: "/", FileName: "p.proj");
+
     /// <summary>
     /// Gets the value of a reserved property.
     /// </summary>
@@ -32,6 +35,38 @@ internal static class ReservedProperties
 
         value = string.Empty;
         return false;
+    }
+
+    /// <summary>
+    /// Tells whether a name is a reserved property, which no file can define.
+    /// </summary>
+    /// <param name="name">The property name, without case sensitivity.</param>
+    /// <returns>True for a name of the MSBuildThisFile or MSBuildProject family that has a value.</returns>
+    public static bool IsReserved(string name)
+    {
+        return IsOfThisFile(name) || IsOfProject(name);
+    }
+
+    /// <summary>
+    /// Tells whether a name is a reserved property of the file that holds the expression, which is the same for every project.
+    /// </summary>
+    /// <param name="name">The property name, without case sensitivity.</param>
+    /// <returns>True for a name of the MSBuildThisFile family that has a value.</returns>
+    public static bool IsOfThisFile(string name)
+    {
+        return name.AsSpan().StartsWith(ThisFilePrefix, Comparison)
+            && ThisFileValue(name.AsSpan(ThisFilePrefix.Length), ProbeFile, out _);
+    }
+
+    /// <summary>
+    /// Tells whether a name is a reserved property of the project, which differs from project to project.
+    /// </summary>
+    /// <param name="name">The property name, without case sensitivity.</param>
+    /// <returns>True for a name of the MSBuildProject family that has a value.</returns>
+    public static bool IsOfProject(string name)
+    {
+        return name.AsSpan().StartsWith(ProjectPrefix, Comparison)
+            && ProjectValue(name.AsSpan(ProjectPrefix.Length), ProbeFile, out _);
     }
 
     private static bool ThisFileValue(ReadOnlySpan<char> suffix, SourceFile file, out string value)

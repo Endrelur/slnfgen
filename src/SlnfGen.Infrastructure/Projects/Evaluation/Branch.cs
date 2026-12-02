@@ -1,8 +1,8 @@
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// One branch of a Choose: a When with its condition and body, or the Otherwise body.
+/// One When branch of a Choose, with its condition and body.
 /// </summary>
-/// <param name="Condition">The condition of a When, or null for the Otherwise branch.</param>
+/// <param name="ConditionText">The condition text of the When, or null when it has none.</param>
 /// <param name="Body">The statements of the branch.</param>
-internal sealed record Branch(ConditionNode? Condition, IReadOnlyList<Statement> Body);
+internal sealed record Branch(string? ConditionText, IReadOnlyList<Statement> Body);

@@ -22,6 +22,12 @@ internal sealed class Template(string raw, IReadOnlyList<TemplateSegment> segmen
     public IReadOnlyList<TemplateSegment> Segments { get; } = segments;
 
     /// <summary>
+    /// Gets the names of the properties that expanding the text reads, including the property and the arguments of a function,
+    /// in the order they appear. A name can appear more than once.
+    /// </summary>
+    public IReadOnlyList<string> ReadNames { get; } = NamesOf(segments);
+
+    /// <summary>
     /// Creates a template of plain text, with no reference.
     /// </summary>
     /// <param name="text">The text.</param>
@@ -29,6 +35,39 @@ internal sealed class Template(string raw, IReadOnlyList<TemplateSegment> segmen
     public static Template Literal(string text)
     {
         return new Template(text, text.Length == 0 ? [] : [new LiteralSegment(text)]);
+    }
+
+    private static string[] NamesOf(IReadOnlyList<TemplateSegment> segments)
+    {
+        List<string>? names = null;
+        foreach (TemplateSegment segment in segments)
+        {
+            if (segment is PropertySegment property)
+            {
+                names ??= [];
+                names.Add(property.Name);
+            }
+            else if (segment is CallSegment call)
+            {
+                names ??= [];
+                AddCallNames(call.Call, names);
+            }
+        }
+
+        return names is null ? [] : [.. names];
+    }
+
+    private static void AddCallNames(FunctionCall call, List<string> names)
+    {
+        if (call.Property is not null)
+        {
+            names.Add(call.Property);
+        }
+
+        foreach (Template argument in call.Arguments)
+        {
+            names.AddRange(argument.ReadNames);
+        }
     }
 
     private static string? LiteralOf(IReadOnlyList<TemplateSegment> segments)

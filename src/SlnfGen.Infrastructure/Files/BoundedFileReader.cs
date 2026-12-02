@@ -10,7 +10,8 @@ namespace SlnfGen.Infrastructure.Files;
 /// </summary>
 internal static class BoundedFileReader
 {
-    private const int ReadBufferBytes = 4096;
+    // The readers on top of the stream buffer what they read, so a second buffer in the file stream only costs memory.
+    private const int ReadBufferBytes = 1;
     private const long OneMegabyte = 1024 * 1024;
 
     /// <summary>

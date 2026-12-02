@@ -60,4 +60,11 @@ internal sealed record ComparisonCondition(ComparisonOperator Operator, Template
             _ => order >= 0,
         };
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        names.AddRange(Left.ReadNames);
+        names.AddRange(Right.ReadNames);
+    }
 }

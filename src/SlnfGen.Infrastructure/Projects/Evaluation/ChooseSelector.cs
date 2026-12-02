@@ -30,7 +30,7 @@ internal static class ChooseSelector
         bool taken = false;
         foreach (Branch branch in choose.Whens)
         {
-            Verdict condition = state.ConditionOf(branch.Condition, file, existsDirectory, choose.Line);
+            Verdict condition = state.ConditionOf(branch.ConditionText, file, existsDirectory, choose.Line);
             if (condition.IsFalse)
             {
                 continue;
@@ -58,7 +58,8 @@ internal static class ChooseSelector
                 UnresolvedReferenceKind.UnknownCondition,
                 file.FullPath,
                 choose.Line,
-                $"a Choose could not be decided: {undecided.Reason}; every branch that may run is kept");
+                "a Choose could not be decided: {0}; every branch that may run is kept",
+                undecided.Reason);
         }
 
         return chosen;

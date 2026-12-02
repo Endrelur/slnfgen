@@ -1,4 +1,3 @@
-using SlnfGen.Domain.Projects;
 using System.Collections.Concurrent;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -41,27 +40,31 @@ internal sealed class ProbeCache
     /// <returns>The full path of the file, or null when no folder at or above the start has one.</returns>
     public string? FileAbove(string fileName, string folder)
     {
+        if (nearest.TryGetValue((fileName, folder), out string? known))
+        {
+            return known;
+        }
+
         return nearest.GetOrAdd((fileName, folder), key => SearchUpwards(key.FileName, key.Folder));
     }
 
     private string? SearchUpwards(string fileName, string folder)
     {
-        var current = ProjectPath.From(folder);
-        while (true)
+        // The folder is a normalised path, so the file name is joined with one separator and the parent is the text before
+        // the last separator. The parent's answer is cached too, so the projects of one tree share the walk up.
+        string candidate = folder.EndsWith('/') ? folder + fileName : $"{folder}/{fileName}";
+        if (FileExists(candidate))
         {
-            string candidate = current.Combine(fileName).Value;
-            if (FileExists(candidate))
-            {
-                return candidate;
-            }
-
-            ProjectPath parent = current.Directory;
-            if (parent.Value.Length == 0 || string.Equals(parent.Value, current.Value, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            current = parent;
+            return candidate;
         }
+
+        int last = folder.TrimEnd('/').LastIndexOf('/');
+        if (last < 0)
+        {
+            return null;
+        }
+
+        string parent = last == 0 ? "/" : folder[..last];
+        return string.Equals(parent, folder, StringComparison.Ordinal) ? null : FileAbove(fileName, parent);
     }
 }

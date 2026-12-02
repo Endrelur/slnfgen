@@ -18,4 +18,10 @@ internal sealed record HasTrailingSlashCondition(Template Path) : ConditionNode
         string text = path.Text!;
         return Verdict.Of(text.Length > 0 && text[^1] is '/' or '\\');
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        names.AddRange(Path.ReadNames);
+    }
 }

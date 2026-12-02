@@ -28,4 +28,10 @@ internal sealed record BooleanCondition(Template Operand) : ConditionNode
 
         return Verdict.Unknown($"'{text}' is not true or false");
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        names.AddRange(Operand.ReadNames);
+    }
 }

@@ -13,4 +13,11 @@ internal sealed record DisjunctionCondition(ConditionNode Left, ConditionNode Ri
         Verdict left = Left.Evaluate(scope);
         return left.IsTrue ? left : Verdict.Or(left, Right.Evaluate(scope));
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        Left.AddReadNames(names);
+        Right.AddReadNames(names);
+    }
 }

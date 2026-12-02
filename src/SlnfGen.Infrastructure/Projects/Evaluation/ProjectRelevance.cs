@@ -1,0 +1,113 @@
+namespace SlnfGen.Infrastructure.Projects.Evaluation;
+
+/// <summary>
+/// Adds to the relevance of a chain what one project brings: the items, definitions and imports of its body, and of the files
+/// it imports that are not in the chain. Most bodies add no name, and then the project shares the chain's names and slices.
+/// </summary>
+/// <param name="chain">The relevance of the project's Directory.Build files.</param>
+/// <param name="extras">The outlines of the project body and of the files it imports that are not in the chain.</param>
+/// <param name="run">The run.</param>
+/// <param name="configured">The properties that the configuration sets.</param>
+internal sealed class ProjectRelevance(
+    ChainRelevance chain,
+    IReadOnlyList<FileOutline> extras,
+    EvaluationRun run,
+    IReadOnlyDictionary<string, string> configured)
+{
+    private readonly NameClosure closure = new(chain.Names, configured);
+    private List<(OutlineSite Site, TreeFacts Facts)>? waitingImports;
+
+    /// <summary>
+    /// Decides the relevant names of a project.
+    /// </summary>
+    /// <returns>The chain's names when the project adds none, otherwise a shared set that holds the added names.</returns>
+    public RelevantNames Names()
+    {
+        foreach (FileOutline outline in extras)
+        {
+            AddSeeds(outline);
+        }
+
+        WakeImports();
+        while (closure.TryTake(out string name))
+        {
+            chain.AddReadsOf(name, closure);
+            AddDefinitionsOf(name);
+            WakeImports();
+        }
+
+        return closure.Added.Count == 0 ? chain.Names : run.Chains.Intern(chain, closure.Added);
+    }
+
+    private void AddSeeds(FileOutline outline)
+    {
+        foreach (OutlineSite item in outline.Items)
+        {
+            closure.AddAll(item.ReadsIn(run.Expressions));
+        }
+
+        foreach (KeyValuePair<string, List<OutlineSite>> definitions in outline.Definitions)
+        {
+            if (chain.Names.Contains(definitions.Key))
+            {
+                AddAll(definitions.Value);
+            }
+        }
+
+        foreach (OutlineSite site in outline.Imports)
+        {
+            var import = (ImportStatement)site.Statement;
+            if (ImportRelevance.IsAlwaysRelevant(import, outline, run, out TreeFacts? facts))
+            {
+                closure.AddAll(site.ReadsIn(run.Expressions));
+            }
+            else if (facts is not null)
+            {
+                waitingImports ??= [];
+                waitingImports.Add((site, facts));
+            }
+        }
+    }
+
+    private void AddDefinitionsOf(string name)
+    {
+        foreach (FileOutline outline in extras)
+        {
+            if (outline.Definitions.TryGetValue(name, out List<OutlineSite>? sites))
+            {
+                AddAll(sites);
+            }
+        }
+    }
+
+    private void AddAll(List<OutlineSite> sites)
+    {
+        foreach (OutlineSite site in sites)
+        {
+            closure.AddAll(site.ReadsIn(run.Expressions));
+        }
+    }
+
+    private void WakeImports()
+    {
+        if (waitingImports is null)
+        {
+            return;
+        }
+
+        for (int index = waitingImports.Count - 1; index >= 0; index--)
+        {
+            (OutlineSite site, TreeFacts facts) = waitingImports[index];
+            if (DefinesRelevantName(facts))
+            {
+                closure.AddAll(site.ReadsIn(run.Expressions));
+                waitingImports.RemoveAt(index);
+            }
+        }
+    }
+
+    private bool DefinesRelevantName(TreeFacts facts)
+    {
+        return facts.DefinesAny(closure);
+    }
+}

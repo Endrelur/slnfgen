@@ -11,4 +11,10 @@ internal sealed record ConstantCondition(Verdict Value) : ConditionNode
     {
         return Value;
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        // A constant reads nothing.
+    }
 }

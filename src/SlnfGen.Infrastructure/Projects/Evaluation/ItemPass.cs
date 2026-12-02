@@ -49,7 +49,7 @@ internal sealed class ItemPass(ProjectState state)
     {
         var condition = Verdict.And(
             ambient,
-            state.ConditionOf(group.Condition, file, state.Project.Directory, group.Line));
+            state.ConditionOf(group.ConditionText, file, state.Project.Directory, group.Line));
         if (condition.IsFalse)
         {
             return;
@@ -61,7 +61,8 @@ internal sealed class ItemPass(ProjectState state)
                 UnresolvedReferenceKind.UnknownCondition,
                 file.FullPath,
                 group.Line,
-                $"the condition on the item group could not be decided: {condition.Reason}; its items are kept");
+                "the condition on the item group could not be decided: {0}; its items are kept",
+                condition.Reason);
         }
 
         WalkAll(group.Body, file, condition);
@@ -69,15 +70,15 @@ internal sealed class ItemPass(ProjectState state)
 
     private void WalkAll(IReadOnlyList<Statement> statements, SourceFile file, Verdict ambient)
     {
-        foreach (Statement statement in statements)
+        for (int index = 0; index < statements.Count; index++)
         {
-            Walk(statement, file, ambient);
+            Walk(statements[index], file, ambient);
         }
     }
 
     private void ApplyItem(ItemStatement item, SourceFile file, Verdict ambient)
     {
-        var condition = Verdict.And(ambient, state.ConditionOf(item.Condition, file, state.Project.Directory, item.Line));
+        var condition = Verdict.And(ambient, state.ConditionOf(item.ConditionText, file, state.Project.Directory, item.Line));
         if (condition.IsFalse)
         {
             return;
@@ -90,7 +91,9 @@ internal sealed class ItemPass(ProjectState state)
                 UnresolvedReferenceKind.UnknownCondition,
                 file.FullPath,
                 item.Line,
-                $"the condition on the reference could not be decided: {condition.Reason}; {effect}");
+                "the condition on the reference could not be decided: {0}; {1}",
+                condition.Reason,
+                effect);
         }
 
         switch (item.Action)
@@ -112,7 +115,7 @@ internal sealed class ItemPass(ProjectState state)
 
     private void ApplyInclude(ItemStatement item, SourceFile file, Verdict condition)
     {
-        ValueOutcome value = state.Expander.Expand(item.Value!, file, item.Line);
+        ValueOutcome value = state.Expand(item.ValueText!, file, item.Line);
         if (!value.IsKnown)
         {
             ReportUndecidedInclude(item, file, value);
@@ -154,26 +157,26 @@ internal sealed class ItemPass(ProjectState state)
         {
             state.Diagnostics.Reference(
                 UnresolvedReferenceKind.TooLong,
-                ReferenceText.Shorten(item.Value!.Raw),
+                ReferenceText.Shorten(item.ValueText!),
                 value.Reason,
                 item.Line);
             return;
         }
 
-        NoteUnsupported(file, item.Line, $"the Include is not decided: {value.Reason}; the reference is not followed");
+        NoteUnsupported(file, item.Line, "the Include is not decided: {0}; the reference is not followed", value.Reason);
     }
 
     private HashSet<string>? ExcludedPaths(ItemStatement item, SourceFile file)
     {
-        if (item.Exclude is null)
+        if (item.ExcludeText is null)
         {
             return null;
         }
 
-        ValueOutcome excluded = state.Expander.Expand(item.Exclude, file, item.Line);
+        ValueOutcome excluded = state.Expand(item.ExcludeText, file, item.Line);
         if (!excluded.IsKnown)
         {
-            NoteUnsupported(file, item.Line, $"the Exclude is not decided: {excluded.Reason}; no reference is excluded");
+            NoteUnsupported(file, item.Line, "the Exclude is not decided: {0}; no reference is excluded", excluded.Reason);
             return null;
         }
 
@@ -205,10 +208,10 @@ internal sealed class ItemPass(ProjectState state)
             return;
         }
 
-        ValueOutcome value = state.Expander.Expand(item.Value!, file, item.Line);
+        ValueOutcome value = state.Expand(item.ValueText!, file, item.Line);
         if (!value.IsKnown)
         {
-            NoteUnsupported(file, item.Line, $"the Remove is not decided: {value.Reason}; no reference is removed");
+            NoteUnsupported(file, item.Line, "the Remove is not decided: {0}; no reference is removed", value.Reason);
             return;
         }
 
@@ -232,15 +235,15 @@ internal sealed class ItemPass(ProjectState state)
 
     private void CheckUpdate(ItemStatement item, SourceFile file)
     {
-        if (item.Value is null)
+        if (item.ValueText is null)
         {
             return;
         }
 
-        ValueOutcome value = state.Expander.Expand(item.Value, file, item.Line);
+        ValueOutcome value = state.Expand(item.ValueText, file, item.Line);
         if (!value.IsKnown)
         {
-            NoteUnsupported(file, item.Line, $"the Update is not decided: {value.Reason}; the metadata is not changed");
+            NoteUnsupported(file, item.Line, "the Update is not decided: {0}; the metadata is not changed", value.Reason);
         }
     }
 
@@ -277,9 +280,9 @@ internal sealed class ItemPass(ProjectState state)
         NoteUnsupported(file, line, "wildcards in an imported file are not expanded in this version; the reference is not followed");
     }
 
-    private void NoteUnsupported(SourceFile file, int line, string reason)
+    private void NoteUnsupported(SourceFile file, int line, string message, string reason = "")
     {
-        state.Diagnostics.Note(UnresolvedReferenceKind.UnsupportedConstruct, file.FullPath, line, reason);
+        state.Diagnostics.Note(UnresolvedReferenceKind.UnsupportedConstruct, file.FullPath, line, message, reason);
     }
 
     private static bool IsWildcard(string text)

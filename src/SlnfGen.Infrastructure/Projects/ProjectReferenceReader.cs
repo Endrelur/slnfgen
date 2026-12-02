@@ -59,7 +59,7 @@ internal sealed class ProjectReferenceReader(ImportIndex imports, EvaluationRun 
             projectFile.Value,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
-            stream => DocumentParser.Read(stream, projectFile.Value, isProject: true))
+            stream => DocumentParser.Read(stream, projectFile.Value, isProject: true, names: run.XmlNames))
             .Map(document => evaluator.Evaluate(document, projectFile, request.Project));
     }
 

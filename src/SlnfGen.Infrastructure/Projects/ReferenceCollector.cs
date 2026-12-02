@@ -32,9 +32,16 @@ internal sealed class ReferenceCollector
     public void AddUnresolved(UnresolvedReference reference)
     {
         // The text is shortened here, so that a project with many long references keeps only what a message can show.
+        string shortened = ReferenceText.Shorten(reference.Include);
+        if (ReferenceEquals(shortened, reference.Include))
+        {
+            unresolved.Add(reference);
+            return;
+        }
+
         unresolved.Add(reference with
         {
-            Include = ReferenceText.Shorten(reference.Include),
+            Include = shortened,
         });
     }
 

@@ -11,4 +11,10 @@ internal sealed record NegatedCondition(ConditionNode Operand) : ConditionNode
     {
         return Operand.Evaluate(scope).Negate();
     }
+
+    /// <inheritdoc />
+    public override void AddReadNames(List<string> names)
+    {
+        Operand.AddReadNames(names);
+    }
 }

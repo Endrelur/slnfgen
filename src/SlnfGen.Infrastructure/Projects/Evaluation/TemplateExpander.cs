@@ -18,6 +18,10 @@ internal sealed class TemplateExpander(
     ProbeCache probes,
     EvaluationDiagnostics diagnostics)
 {
+    private static readonly ValueOutcome UndefinedMark = ValueOutcome.Unknown("\u0000undefined");
+
+    private List<string>? recording;
+
     /// <summary>
     /// Gets the answers about the disk.
     /// </summary>
@@ -92,8 +96,44 @@ internal sealed class TemplateExpander(
             return value;
         }
 
+        recording?.Add(name);
         diagnostics.Undefined(name, file, line);
         return ValueOutcome.Known(string.Empty);
+    }
+
+    /// <summary>
+    /// Gets the current value of a property without reporting it, as the input of a remembered evaluation.
+    /// </summary>
+    /// <param name="name">The property name.</param>
+    /// <param name="file">The file that holds the expression.</param>
+    /// <returns>The value, or a mark of its own when the property is not defined.</returns>
+    public ValueOutcome Peek(string name, SourceFile file)
+    {
+        if (ReservedProperties.TryValueOf(name, file, project, out string reserved))
+        {
+            return ValueOutcome.Known(reserved);
+        }
+
+        return environment.TryGet(name, out ValueOutcome value) ? value : UndefinedMark;
+    }
+
+    /// <summary>
+    /// Starts recording the undefined properties that the next evaluation reads.
+    /// </summary>
+    public void StartRecording()
+    {
+        recording = [];
+    }
+
+    /// <summary>
+    /// Stops recording and returns the undefined properties that were read, in order.
+    /// </summary>
+    /// <returns>The names, as often as they were read.</returns>
+    public IReadOnlyList<string> StopRecording()
+    {
+        List<string> names = recording ?? [];
+        recording = null;
+        return names;
     }
 
     private ValueOutcome PieceOf(TemplateSegment segment, SourceFile file, int line)

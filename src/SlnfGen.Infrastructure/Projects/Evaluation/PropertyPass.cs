@@ -28,6 +28,8 @@ internal sealed class PropertyPass(ProjectState state)
     private const string IdentifierProperty = "TargetFrameworkIdentifier";
     private const string VersionProperty = "TargetFrameworkVersion";
     private const string TrueText = "true";
+    private static readonly string MaxDepthText = MaxDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static readonly string MaxImportsText = MaxImports.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Walks statements in document order under a verdict.
@@ -38,8 +40,9 @@ internal sealed class PropertyPass(ProjectState state)
     /// <param name="level">The import level of the file: 0 for the project, and one more for each import.</param>
     public void Walk(IReadOnlyList<Statement> statements, SourceFile file, Verdict ambient, int level)
     {
-        foreach (Statement statement in statements)
+        for (int index = 0; index < statements.Count; index++)
         {
+            Statement statement = statements[index];
             switch (statement)
             {
                 case PropertyStatement property:
@@ -66,7 +69,7 @@ internal sealed class PropertyPass(ProjectState state)
 
     private void Assign(PropertyStatement property, SourceFile file, Verdict ambient)
     {
-        var condition = Verdict.And(ambient, state.ConditionOf(property.Condition, file, file.Directory, property.Line));
+        var condition = Verdict.And(ambient, state.ConditionOf(property.ConditionText, file, file.Directory, property.Line));
         if (condition.IsFalse)
         {
             return;
@@ -75,12 +78,12 @@ internal sealed class PropertyPass(ProjectState state)
         ValueOutcome value;
         if (condition.IsUnknown)
         {
-            NoteUnknownCondition(file, property.Line, $"the condition on property '{property.Name}'", condition.Reason);
+            NoteUnknownCondition(file, property.Line, "the condition on property '{0}' could not be decided: {1}", property.Name, condition.Reason);
             value = ValueOutcome.Unknown(condition.Reason);
         }
         else
         {
-            value = state.Expander.Expand(property.Value, file, property.Line);
+            value = state.Expand(property.ValueText, file, property.Line);
         }
 
         state.Properties.Assign(property.Name, value);
@@ -88,7 +91,7 @@ internal sealed class PropertyPass(ProjectState state)
 
     private void WalkBlock(BlockStatement block, SourceFile file, Verdict ambient, int level)
     {
-        var condition = Verdict.And(ambient, state.ConditionOf(block.Condition, file, file.Directory, block.Line));
+        var condition = Verdict.And(ambient, state.ConditionOf(block.ConditionText, file, file.Directory, block.Line));
         if (condition.IsFalse)
         {
             return;
@@ -96,7 +99,7 @@ internal sealed class PropertyPass(ProjectState state)
 
         if (condition.IsUnknown)
         {
-            NoteUnknownCondition(file, block.Line, "the condition on the group", condition.Reason);
+            NoteUnknownCondition(file, block.Line, "the condition on the group could not be decided: {1}", string.Empty, condition.Reason);
         }
 
         Walk(block.Body, file, condition, level);
@@ -121,7 +124,7 @@ internal sealed class PropertyPass(ProjectState state)
                 TriggerDirectoryBuild(DirectoryBuildKind.Targets, ambient, level);
                 break;
             case ImportKind.External:
-                NoteExternalImport(import, file);
+                // The project evaluator reports every external import of the project file; no other file reports them.
                 break;
             default:
                 FollowFile(import, file, ambient, level);
@@ -129,21 +132,9 @@ internal sealed class PropertyPass(ProjectState state)
         }
     }
 
-    private void NoteExternalImport(ImportStatement import, SourceFile file)
-    {
-        if (state.IsProjectFile(file))
-        {
-            state.Diagnostics.Reference(
-                UnresolvedReferenceKind.Import,
-                import.Project.Raw,
-                "imported file is not scanned for references",
-                import.Line);
-        }
-    }
-
     private void FollowFile(ImportStatement import, SourceFile file, Verdict ambient, int level)
     {
-        var condition = Verdict.And(ambient, state.ConditionOf(import.Condition, file, file.Directory, import.Line));
+        var condition = Verdict.And(ambient, state.ConditionOf(import.ConditionText, file, file.Directory, import.Line));
         if (condition.IsFalse)
         {
             return;
@@ -151,17 +142,30 @@ internal sealed class PropertyPass(ProjectState state)
 
         if (condition.IsUnknown)
         {
-            NoteUnknownCondition(file, import.Line, "the condition of the import", condition.Reason);
+            NoteUnknownCondition(file, import.Line, "the condition of the import could not be decided: {1}", string.Empty, condition.Reason);
         }
 
-        ValueOutcome text = state.Expander.Expand(import.Project, file, import.Line);
+        StaticImport target = state.OutlineOf(file)?.TargetOf(import) ?? StaticImport.Dynamic;
+        if (target.Kind == StaticImportKind.Nothing)
+        {
+            return;
+        }
+
+        if (target.Kind == StaticImportKind.File)
+        {
+            LoadAndWalk(target.FullPath!, condition, level + 1, file.FullPath, import.Line);
+            return;
+        }
+
+        ValueOutcome text = state.Expand(import.ProjectText, file, import.Line);
         if (!text.IsKnown)
         {
             state.Diagnostics.Note(
                 UnresolvedReferenceKind.ImportUndecided,
                 file.FullPath,
                 import.Line,
-                $"the import path is not decided: {text.Reason}; the file is not read");
+                "the import path is not decided: {0}; the file is not read",
+                text.Reason);
             return;
         }
 
@@ -211,7 +215,7 @@ internal sealed class PropertyPass(ProjectState state)
 
         if (enabled.IsUnknown)
         {
-            NoteUnknownCondition(state.Project, 0, $"the switch {switchName}", enabled.Reason);
+            NoteUnknownCondition(state.Project, 0, "the switch {0} could not be decided: {1}", switchName, enabled.Reason);
         }
 
         string? path = DirectoryBuildPath(kind);
@@ -273,6 +277,29 @@ internal sealed class PropertyPass(ProjectState state)
     /// </summary>
     private void LoadAndWalk(string fullPath, Verdict verdict, int level, string importerPath, int line)
     {
+        if (IsBeyondLimits(fullPath, level, importerPath, line) || IsMiss(fullPath))
+        {
+            return;
+        }
+
+        state.ImportsFollowed++;
+        Result<ProjectDocument> document = state.Run.Document(fullPath);
+        if (!document.TryGetValue(out ProjectDocument? parsed))
+        {
+            document.TryGetError(out Error error);
+            state.Diagnostics.Note(UnresolvedReferenceKind.ImportUnreadable, fullPath, line, "{0}", error.Message);
+            return;
+        }
+
+        state.Run.Outline(fullPath).TryGetValue(out FileOutline? outline);
+        IReadOnlyList<Statement> slice = state.Run.Slices.Of(parsed, outline!, state.Scope.Names, state.Run);
+        state.ImportChain.Add(fullPath);
+        Walk(slice, state.Run.SourceOf(fullPath), verdict, level);
+        state.ImportChain.RemoveAt(state.ImportChain.Count - 1);
+    }
+
+    private bool IsBeyondLimits(string fullPath, int level, string importerPath, int line)
+    {
         if (level > MaxDepth)
         {
             if (!state.DepthReported)
@@ -282,10 +309,11 @@ internal sealed class PropertyPass(ProjectState state)
                     UnresolvedReferenceKind.ImportLimit,
                     importerPath,
                     line,
-                    $"the imports are nested deeper than {MaxDepth} levels, so the rest is not read");
+                    "the imports are nested deeper than {0} levels, so the rest is not read",
+                    MaxDepthText);
             }
 
-            return;
+            return true;
         }
 
         if (state.ImportChain.Contains(fullPath))
@@ -295,7 +323,7 @@ internal sealed class PropertyPass(ProjectState state)
                 fullPath,
                 line,
                 "closes an import cycle, so the repeat is not read");
-            return;
+            return true;
         }
 
         if (state.ImportsFollowed >= MaxImports)
@@ -307,24 +335,26 @@ internal sealed class PropertyPass(ProjectState state)
                     UnresolvedReferenceKind.ImportLimit,
                     importerPath,
                     line,
-                    $"the project imports more than {MaxImports} files, so the rest is not read");
+                    "the project imports more than {0} files, so the rest is not read",
+                    MaxImportsText);
             }
 
-            return;
+            return true;
         }
 
-        state.ImportsFollowed++;
-        Result<ProjectDocument> document = state.Run.Document(fullPath);
-        if (!document.TryGetValue(out ProjectDocument? parsed))
+        return false;
+    }
+
+    private bool IsMiss(string fullPath)
+    {
+        if (state.Scope.Contains(fullPath))
         {
-            document.TryGetError(out Error error);
-            state.Diagnostics.Note(UnresolvedReferenceKind.ImportUnreadable, fullPath, line, error.Message);
-            return;
+            return false;
         }
 
-        state.ImportChain.Add(fullPath);
-        Walk(parsed.Body, state.Run.SourceOf(fullPath), verdict, level);
-        state.ImportChain.RemoveAt(state.ImportChain.Count - 1);
+        // The relevant names do not account for this file: the evaluator starts again with it.
+        state.Scope.Misses.Add(fullPath);
+        return true;
     }
 
     /// <summary>
@@ -402,13 +432,9 @@ internal sealed class PropertyPass(ProjectState state)
         return string.Empty;
     }
 
-    private void NoteUnknownCondition(SourceFile file, int line, string subject, string reason)
+    private void NoteUnknownCondition(SourceFile file, int line, string message, string subject, string reason)
     {
-        state.Diagnostics.Note(
-            UnresolvedReferenceKind.UnknownCondition,
-            file.FullPath,
-            line,
-            $"{subject} could not be decided: {reason}");
+        state.Diagnostics.Note(UnresolvedReferenceKind.UnknownCondition, file.FullPath, line, message, subject, reason);
     }
 
     /// <summary>

@@ -158,7 +158,22 @@ public sealed class ImportEvaluationTests : IDisposable
     }
 
     [Fact]
-    public void ImportCycle_StopsAtTheRepeatAndWarnsOnce()
+    public void ImportCycleOnTheSlice_StopsAtTheRepeatAndWarnsOnce()
+    {
+        solution.WriteText("src/A/First.props", PlainFile("<Import Project=\"Second.props\" />"));
+        solution.WriteText(
+            "src/A/Second.props",
+            PlainFile("<Import Project=\"First.props\" /><ItemGroup><ProjectReference Include=\"../B/B.csproj\" /></ItemGroup>"));
+        solution.WriteText(ProjectPath, SdkProject("<Import Project=\"First.props\" />"));
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).Count.ShouldBe(1);
+        Findings(references, UnresolvedReferenceKind.ImportCycle).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void ImportCycleOffTheSlice_IsNotWalkedAndNotReported()
     {
         solution.WriteText("src/A/First.props", PlainFile("<Import Project=\"Second.props\" />"));
         solution.WriteText("src/A/Second.props", PlainFile("<Import Project=\"First.props\" />"));
@@ -167,7 +182,7 @@ public sealed class ImportEvaluationTests : IDisposable
         ProjectReferences references = Read(solution, ProjectPath);
 
         Edges(references).ShouldBeEmpty();
-        Findings(references, UnresolvedReferenceKind.ImportCycle).Count.ShouldBe(1);
+        Findings(references, UnresolvedReferenceKind.ImportCycle).ShouldBeEmpty();
     }
 
     [Fact]

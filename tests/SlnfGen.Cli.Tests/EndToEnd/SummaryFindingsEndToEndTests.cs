@@ -111,11 +111,15 @@ public sealed class SummaryFindingsEndToEndTests : IDisposable
 
     private static string ProjectWithUndefinedProperties()
     {
+        // The reference's condition reads every U property, so each definition is on the slice and its undefined name is reported.
         string lines = string.Concat(Enumerable.Range(1, UndefinedCount).Select(index =>
             $"    <U{index:D2}>$(Undefined{index:D2})</U{index:D2}>\n"));
+        string reads = string.Concat(Enumerable.Range(1, UndefinedCount).Select(index => $"$(U{index:D2})"));
         return "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n" + lines
             + "    <Probe>$(" + EnvironmentName + ")</Probe>\n"
-            + "  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"../B/B.csproj\" />\n  </ItemGroup>\n</Project>\n";
+            + "  </PropertyGroup>\n  <ItemGroup>\n"
+            + "    <ProjectReference Include=\"../B/B.csproj\" Condition=\"'" + reads + "$(Probe)' == ''\" />\n"
+            + "  </ItemGroup>\n</Project>\n";
     }
 
     private static string Config()

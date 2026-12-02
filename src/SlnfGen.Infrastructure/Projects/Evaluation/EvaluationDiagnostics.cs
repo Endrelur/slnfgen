@@ -7,10 +7,11 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// that are skipped, and the constructs and files that the evaluator notes. The findings keep the order of the evaluation.
 /// </summary>
 /// <param name="solutionDirectory">The folder that the reported paths are relative to.</param>
-internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory)
+/// <param name="cache">The findings of the run, so that a finding that many projects share is made once.</param>
+internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, FindingCache cache)
 {
     private readonly List<UnresolvedReference> findings = [];
-    private readonly HashSet<string> undefinedNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> undefinedNames = [];
 
     /// <summary>
     /// Gets the findings, in the order they were made.
@@ -25,13 +26,9 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory)
     /// <param name="line">The line of that use.</param>
     public void Undefined(string name, SourceFile file, int line)
     {
-        if (undefinedNames.Add(name))
+        if (IsFirstUndefined(name))
         {
-            findings.Add(new UnresolvedReference(
-                Include: name,
-                Reason: $"first used in '{Display(file.FullPath)}' (line {line})",
-                Kind: UnresolvedReferenceKind.UndefinedPropertyEmpty,
-                Line: line));
+            findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
         }
     }
 
@@ -54,10 +51,18 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory)
     /// <param name="kind">The kind of the note.</param>
     /// <param name="fullPath">The full path of the file where the construct is.</param>
     /// <param name="line">The line of the construct, or 0 when it is not known.</param>
-    /// <param name="reason">What could not be decided.</param>
-    public void Note(UnresolvedReferenceKind kind, string fullPath, int line, string reason)
+    /// <param name="message">What could not be decided, as a composite format with up to two places.</param>
+    /// <param name="first">The text of the first place.</param>
+    /// <param name="second">The text of the second place.</param>
+    public void Note(
+        UnresolvedReferenceKind kind,
+        string fullPath,
+        int line,
+        string message,
+        string first = "",
+        string second = "")
     {
-        findings.Add(new UnresolvedReference(Include: Display(fullPath), Reason: reason, Kind: kind, Line: line));
+        findings.Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
     }
 
     /// <summary>
@@ -67,6 +72,21 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory)
     /// <returns>The path relative to the solution.</returns>
     public string Display(string fullPath)
     {
-        return ProjectPath.Relative(solutionDirectory, ProjectPath.From(fullPath)).Value;
+        return cache.Display(solutionDirectory, fullPath);
+    }
+
+    private bool IsFirstUndefined(string name)
+    {
+        // A project reads a few dozen undefined names at most, so a list is smaller and as fast as a set.
+        foreach (string known in undefinedNames)
+        {
+            if (string.Equals(known, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        undefinedNames.Add(name);
+        return true;
     }
 }
