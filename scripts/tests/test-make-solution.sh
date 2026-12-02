@@ -82,3 +82,26 @@ test_make_solution_fails_when_no_project_exists() {
         return 1
     }
 }
+
+test_make_solution_refuses_a_folder_name_with_a_control_character() {
+    local repo="$SCRATCH/repo"
+    local control_folder
+    control_folder="$repo/bad$(printf '\001')name"
+    mkdir -p "$control_folder"
+    echo '<Project Sdk="Microsoft.NET.Sdk" />' > "$control_folder/X.csproj"
+    local status=0
+    local stderr
+    stderr="$(python3 "$make_solution_tool" --repo "$repo" --output "$SCRATCH/out.slnx" 2>&1 > /dev/null)" || status=$?
+    [ "$status" -eq 2 ] || {
+        echo "    expected exit 2, got $status"
+        return 1
+    }
+    case "$stderr" in
+        *"control character"*) ;;
+        *)
+            echo "    expected the refusal to name the control character: $stderr"
+            return 1
+            ;;
+    esac
+    [ ! -e "$SCRATCH/out.slnx" ] || return 1
+}

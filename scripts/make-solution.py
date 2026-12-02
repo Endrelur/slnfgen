@@ -12,12 +12,18 @@ The output must not be inside the repository's tracked files. The script never w
 """
 
 import argparse
+import re
 import os
 import sys
 from xml.sax.saxutils import quoteattr
 
 PROJECT_EXTENSION = ".csproj"
 SKIPPED_FOLDERS = {"artifacts", "bin", "node_modules", "obj"}
+
+
+# The characters that XML 1.0 cannot hold, even as text: the C0 controls except tab, line feed and carriage return, and the two
+# non-characters. A folder name with one of them would make the solution not well-formed XML.
+XML_FORBIDDEN_CHARACTER = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
 def find_projects(repo):
@@ -71,6 +77,14 @@ def main(argv):
     if not projects:
         sys.stderr.write(f"make-solution: no {PROJECT_EXTENSION} file under '{arguments.repo}'\n")
         return 1
+
+    refused = [project for project in projects if XML_FORBIDDEN_CHARACTER.search(project)]
+    if refused:
+        sys.stderr.write(
+            f"make-solution: refusing {len(refused)} project path(s) with a control character that XML cannot hold, "
+            f"the first is {ascii(refused[0])}; rename the folder\n"
+        )
+        return 2
 
     with open(arguments.output, "w", encoding="utf-8", newline="\n") as output:
         output.write(render(projects))
