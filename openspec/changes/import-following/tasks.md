@@ -17,5 +17,7 @@ Rules for every task: write the failing test first. Targeted check passes. `dotn
 - Check: the integration command in `docs/dev-commands.md`, all unit and script tests, format, CPM, actionlint.
 - Done: the measured accuracy numbers in scenarios 27 and 28, printed. Spec revised with the measured aspnetcore number for scenario 28.
 
+Status of T3 (revision 3): wildcards, pins, the synthetic iot solution, the accuracy samples, the accuracy tests, the one-time re-baseline of sdk and roslyn and the docs are done. The measured numbers are in scenarios 27 and 28 of the spec.
+
 ## Review
 - Spec auditor, test skeptic and security adversary on the final SHA. At most two fix rounds. Then a draft PR, CI green, your merge, and the release as 0.2.0.
