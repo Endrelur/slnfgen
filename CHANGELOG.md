@@ -4,6 +4,8 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-02
+
 Closures can grow: run `slnfgen generate` and commit the result; `generate --check` fails until you do. Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference.
 
 ### Added
@@ -15,35 +17,21 @@ Closures can grow: run `slnfgen generate` and commit the result; `generate --che
 - `GEN006` and `GEN007` report only what can change a `ProjectReference`: a construct or an undefined property that only other statements read is not evaluated and not reported.
 - `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit (4,096 characters after property expansion) in a project or an imported file. One finding per file per run gives the count and the first line; the other lines are in `details`.
 - JSON findings have an optional `details` array, written only for the summary findings.
+- Limits on what a repository can make slnfgen read, each with a finding when it applies: an imported file is read with a 10 MB limit; at most 1,000 `Import` elements of one file, and 1,000 in all the files of one project, are read (`GEN006` beyond); a pattern or `Exclude` with more than 64 segments from its first wildcard on is not expanded (`GEN006`); a literal `Include` longer than 4,096 characters is reported as too long before it is parsed as a pattern. An XML error in an imported file names no element or text of that file. A failure about a file outside the solution folder, or reached through a link that leads outside it, says only that the file could not be read, so a finding does not reveal the size, kind or permissions of such a file. Paths of files inside the solution folder are shown relative to it.
+- Developer tools, not part of the executable: `scripts/msbuild_closure.py` computes the closure that MSBuild itself evaluates, as ground truth for the accuracy tests (it runs the repository's MSBuild logic, so use it only on repositories you trust), and `scripts/make-solution.py` writes a `.slnx` for a folder of projects. See [docs/dev-commands.md](docs/dev-commands.md).
 
 ### Changed
 
+- The release executables are published with ReadyToRun (precompiled code). On the development machine, `--version` takes 76 ms instead of 168 ms, and `generate` on the dotnet/sdk checkout takes 160 ms instead of 357 ms. The linux-x64 executable grows from 76.05 MB to 91.43 MB, and its archive from 32.93 MB to 38.01 MB. Output is byte-identical. The numbers for all three platforms are in [docs/releasing.md](docs/releasing.md).
 - `GEN005` is reported only with `followImports` set to `false`.
 - A property that is not defined no longer gives `GEN002`: it gives `GEN007`, and the reference is evaluated with an empty value.
 - `ProjectPath` resolves `..` in absolute paths built from properties, so `$(MSBuildThisFileDirectory)../Lib/Lib.csproj` matches the project in the solution.
-
-### Fixed
-
-- A wildcard pattern with many `**` segments could take minutes against a deep tree; the matcher now remembers the states it has failed in, so it finishes at once.
-- An `Include` of 50,000 `**` segments crashed the process with a stack overflow. A literal `Include` longer than 4,096 characters is now reported as too long before it is parsed as a pattern, consecutive `**` count as one, the matcher no longer recurses, and a pattern or `Exclude` with more than 64 segments from its first wildcard on is not expanded (`GEN006`).
-- A chain of imports with many missing files made each project evaluate twice with tens of thousands of extra files: 5,000 projects sharing 64 files of 1,000 imports took 71.5 s, and now take 4.0 s. One project reads at most 1,000 `Import` elements in all its files (`GEN006` beyond).
-- A symbolic link inside the solution folder to a file outside no longer reveals the size, existence, kind or permissions of that file: such a file, and a file outside that is not XML, is reported only as "could not be read".
-- The warning for a file with more than 1,000 `Import` elements says that the first 1,000 are read.
-- `scripts/msbuild_closure.py --json` refuses a path whose folder is a link into the evaluated repository; before, it could overwrite a file of the repository.
-- An imported file is read with the 10 MB limit, and at most 1,000 Import elements of one file are read; a file with more gets a `GEN006`. A 9 MB file with 308,000 imports took 5.5 s and 650 MB before, and 0.45 s and 57 MB now.
-- An XML error in an imported file names no element or text of that file, and a failure about an imported file outside the solution folder says only that the file could not be read.
-- Paths of files inside the solution folder are shown relative to it in `GEN006` findings.
-- `scripts/msbuild_closure.py --stub-missing-imports` never creates a placeholder through a link that leads outside the scratch copy, and `--json` refuses a target that is a link, a folder, a device or a pipe.
-- `scripts/make-solution.py` refuses a folder name with a control character, which XML cannot hold, and exits 2.
-
-- A file reached through `GetPathOfFileAbove` with `..` in its folder was reported as an import cycle, and its references were skipped.
-- A bare condition such as `Condition=" $(IsTestProject) "` is false when the property is empty, as in MSBuild.
 
 ### Known limits
 
 - Item transforms (`@()`, `%()`) in `Include`, `Update` and `Remove` are not evaluated, and targets are not. An item list read by an `Exclude` is followed only when it is defined earlier in the evaluation order.
 - Environment variables and properties defined by the SDK or Arcade are not read, so they appear as `GEN007`. A `properties` value applies to every project; define project-specific values in the project file.
-- The evaluator and the wildcard expansion add allocation to every run. The in-process allocation baselines of sdk and roslyn were re-measured once in this release: sdk 10.2 MB to 15.2 MB (+49%) and roslyn 23.8 MB to 33.1 MB (+39%) on one worker; aspnetcore 55.0 MB is unchanged as a baseline and its guard passes. The wall-time figures and the reasons are in `docs/performance.md`, 'Cost of import following'. Set `"followImports": false` to get the 0.1.1 cost and graph.
+- The evaluator and the wildcard expansion add allocation to every run. The in-process allocation baselines of sdk and roslyn were re-measured once in this release: sdk 10.2 MB to 15.2 MB (+49%) and roslyn 23.8 MB to 33.1 MB (+39%) on one worker; aspnetcore 55.0 MB is unchanged as a baseline and its guard passes. In a fresh process, measured without ReadyToRun, import following adds 92 ms on sdk, 113 ms on roslyn and 213 ms on aspnetcore; with ReadyToRun it adds about 35, 61 and 134 ms to a run that is itself about twice as fast. The figures and the reasons are in `docs/performance.md`, 'Cost of import following'. Set `"followImports": false` to get the 0.1.1 cost and graph.
 
 ## [0.1.1] - 2026-12-01
 
