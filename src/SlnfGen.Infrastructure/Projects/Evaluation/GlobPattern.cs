@@ -87,21 +87,53 @@ internal static class GlobPattern
     /// <returns>True when the path matches.</returns>
     public static bool Matches(IReadOnlyList<string> pattern, IReadOnlyList<string> path)
     {
-        if (!HasAnyFolders(pattern))
+        int first = IndexOfAnyFolders(pattern);
+        if (first < 0)
         {
             return MatchesOneToOne(pattern, path);
         }
 
-        // Row j of the states tells whether the pattern segments so far match the first j path segments. Two rows are enough.
-        int width = path.Count + 1;
+        // The segments before the first ** and after the last ** match one path segment each, at a fixed place, so they are
+        // checked directly (the file name first, as it rejects most paths); only the part between runs on the states.
+        int last = LastIndexOfAnyFolders(pattern);
+        int tail = pattern.Count - last - 1;
+        if (path.Count < first + tail)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < tail; index++)
+        {
+            if (!NameMatches(pattern[last + 1 + index], path[path.Count - tail + index]))
+            {
+                return false;
+            }
+        }
+
+        for (int index = 0; index < first; index++)
+        {
+            if (!NameMatches(pattern[index], path[index]))
+            {
+                return false;
+            }
+        }
+
+        return first == last || MiddleMatches(pattern, first, last, path, first, path.Count - tail);
+    }
+
+    private static bool MiddleMatches(IReadOnlyList<string> pattern, int first, int last, IReadOnlyList<string> path, int start, int end)
+    {
+        // Row j of the states tells whether the pattern segments so far match the first j path segments of the part. Two rows
+        // are enough.
+        int width = end - start + 1;
         Span<bool> rows = width <= MaxStackStates ? stackalloc bool[2 * width] : new bool[2 * width];
         Span<bool> current = rows[..width];
         Span<bool> next = rows[width..];
         current.Clear();
         current[0] = true;
-        foreach (string segment in pattern)
+        for (int segment = first; segment <= last; segment++)
         {
-            if (!Advance(segment, path, current, next))
+            if (!Advance(pattern[segment], path, start, current, next))
             {
                 return false;
             }
@@ -111,7 +143,33 @@ internal static class GlobPattern
             next = swap;
         }
 
-        return current[path.Count];
+        return current[width - 1];
+    }
+
+    private static int IndexOfAnyFolders(IReadOnlyList<string> pattern)
+    {
+        for (int index = 0; index < pattern.Count; index++)
+        {
+            if (IsAnyFolders(pattern[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private static int LastIndexOfAnyFolders(IReadOnlyList<string> pattern)
+    {
+        for (int index = pattern.Count - 1; index >= 0; index--)
+        {
+            if (IsAnyFolders(pattern[index]))
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     /// <summary>
@@ -186,19 +244,6 @@ internal static class GlobPattern
         return string.Equals(segment, AnyFolders, StringComparison.Ordinal);
     }
 
-    private static bool HasAnyFolders(IReadOnlyList<string> pattern)
-    {
-        foreach (string segment in pattern)
-        {
-            if (IsAnyFolders(segment))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private static bool MatchesOneToOne(IReadOnlyList<string> pattern, IReadOnlyList<string> path)
     {
         if (pattern.Count != path.Count)
@@ -220,7 +265,7 @@ internal static class GlobPattern
     /// <summary>
     /// Fills the next row of states from the current one for one pattern segment, and tells whether any state is still alive.
     /// </summary>
-    private static bool Advance(string segment, IReadOnlyList<string> path, ReadOnlySpan<bool> current, Span<bool> next)
+    private static bool Advance(string segment, IReadOnlyList<string> path, int start, ReadOnlySpan<bool> current, Span<bool> next)
     {
         bool alive = false;
         if (IsAnyFolders(segment))
@@ -239,7 +284,7 @@ internal static class GlobPattern
         next[0] = false;
         for (int index = 1; index < current.Length; index++)
         {
-            next[index] = current[index - 1] && NameMatches(segment, path[index - 1]);
+            next[index] = current[index - 1] && NameMatches(segment, path[start + index - 1]);
             alive |= next[index];
         }
 
