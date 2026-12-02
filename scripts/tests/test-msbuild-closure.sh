@@ -338,6 +338,7 @@ test_msbuild_closure_absolute_repository_property_is_mapped_into_the_scratch_cop
     make_synthetic_repo "$repo"
     printf '{\n  "sdk": {\n    "version": "9.0.999",\n    "rollForward": "disable"\n  }\n}\n' > "$repo/global.json"
     mkdir -p "$repo/P"
+    # shellcheck disable=SC2016  # the MSBuild property must stay literal in the project file
     write_sdk_project "$repo/P/P.csproj" '<ItemGroup><ProjectReference Include="$(RepoRoot)B/B.csproj" /></ItemGroup>'
 
     capture python3 "$msbuild_tool" --repo "$repo" --projects P/P.csproj B/B.csproj --start P/P.csproj \
