@@ -87,6 +87,32 @@ public sealed class ImportWalkLimitTests : IDisposable
         ImportFindings.Limits(ReadSdkProject()).Count.ShouldBe(expectedWarnings);
     }
 
+    [Fact]
+    public void Read_TwoBranchesBeyondTheDepthLimit_WarnOnlyOnce()
+    {
+        const int branchDepth = 20;
+        solution.WriteText("App/Directory.Build.targets", ProjectXml.PlainDocument(
+            ProjectXml.Import("Left01.targets"),
+            ProjectXml.Import("Right01.targets")));
+        foreach (string side in new[] { "Left", "Right" })
+        {
+            for (int level = 1; level <= branchDepth; level++)
+            {
+                var elements = new List<string> { ProjectXml.Reference("Lib.csproj") };
+                if (level < branchDepth)
+                {
+                    elements.Add(ProjectXml.Import($"{side}{level + 1:D2}.targets"));
+                }
+
+                solution.WriteText($"App/{side}{level:D2}.targets", ProjectXml.PlainDocument([.. elements]));
+            }
+        }
+
+        WriteSdkProject();
+
+        ImportFindings.Limits(ReadSdkProject()).Count.ShouldBe(1);
+    }
+
     /// <summary>
     /// Writes a chain of files, each importing the next by a literal path. The first file is the project's nearest
     /// Directory.Build.targets, so it is at depth one, and each file that imports another is one level deeper.
