@@ -73,7 +73,7 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
                 case PropertyStatement property:
                     AddDefinition(property, trail);
                     break;
-                case ItemStatement:
+                case ItemStatement { ItemName: null }:
                     items.Add(new OutlineSite(statement, trail));
                     break;
                 case ImportStatement import:

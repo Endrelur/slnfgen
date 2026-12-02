@@ -53,7 +53,7 @@ internal sealed class ProjectReferenceReader(ImportIndex imports, EvaluationRun 
 
     private Result<ProjectReferences> ReadEvaluated(ProjectReadRequest request, ProjectPath projectFile, ProjectPath solutionDirectory)
     {
-        var evaluator = new ProjectEvaluator(run, solutionDirectory, request.Properties);
+        var evaluator = new ProjectEvaluator(run, solutionDirectory, request.Properties, request.SolutionProjects);
         BoundaryFailure failure = new(ErrorCode.ProjectUnreadable, projectFile.Value, ProjectDescription);
         return BoundedFileReader.Read(
             projectFile.Value,

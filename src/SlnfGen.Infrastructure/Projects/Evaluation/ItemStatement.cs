@@ -8,9 +8,11 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="ExcludeText">The Exclude text, trimmed, or null.</param>
 /// <param name="ConditionText">The condition text of the item, or null.</param>
 /// <param name="Line">The line of the element.</param>
+/// <param name="ItemName">The element name for an item list such as one an Exclude reads, or null for a ProjectReference.</param>
 internal sealed record ItemStatement(
     ItemAction Action,
     string? ValueText,
     string? ExcludeText,
     string? ConditionText,
-    int Line) : Statement(Line);
+    int Line,
+    string? ItemName = null) : Statement(Line);

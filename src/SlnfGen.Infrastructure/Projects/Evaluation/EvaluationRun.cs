@@ -47,6 +47,11 @@ internal sealed class EvaluationRun
     public FindingCache Findings { get; } = new();
 
     /// <summary>
+    /// Gets the expansions of the wildcards of the run, each pattern walked once.
+    /// </summary>
+    public WildcardCache Wildcards { get; } = new(WildcardExpander.DefaultMaxMatches);
+
+    /// <summary>
     /// Gets the remembered evaluations of the run.
     /// </summary>
     public EvaluationMemo Memo { get; } = new();

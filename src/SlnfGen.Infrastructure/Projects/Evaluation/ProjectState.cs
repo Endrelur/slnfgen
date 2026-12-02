@@ -12,7 +12,8 @@ internal sealed class ProjectState(
     EvaluationRun run,
     IReadOnlyDictionary<string, string> configuredProperties,
     ProjectScope scope,
-    FileOutline body)
+    FileOutline body,
+    IReadOnlySet<ProjectPath>? solutionProjects)
 {
     private readonly MemoInputs inputs = new();
 
@@ -20,6 +21,17 @@ internal sealed class ProjectState(
     /// Gets the project file.
     /// </summary>
     public SourceFile Project { get; } = project;
+
+    /// <summary>
+    /// Gets the folder of the solution, which the solution-relative form of a matched file is taken from.
+    /// </summary>
+    public ProjectPath SolutionDirectory { get; } = solutionDirectory;
+
+    /// <summary>
+    /// Gets the projects of the solution, relative to its folder, or null when the caller did not give them. A wildcard
+    /// match is an edge only when it is in this set.
+    /// </summary>
+    public IReadOnlySet<ProjectPath>? SolutionProjects { get; } = solutionProjects;
 
     /// <summary>
     /// Gets the folder of the project, which relative item paths start from.

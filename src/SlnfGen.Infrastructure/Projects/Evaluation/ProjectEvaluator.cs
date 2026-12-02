@@ -11,10 +11,12 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="run">The run that shares the parsed files and the answers about the disk.</param>
 /// <param name="solutionDirectory">The folder of the solution, which the references are relative to.</param>
 /// <param name="configuredProperties">The properties that the configuration sets, which win over every file.</param>
+/// <param name="solutionProjects">The projects of the solution, relative to its folder, or null when not given.</param>
 internal sealed class ProjectEvaluator(
     EvaluationRun run,
     ProjectPath solutionDirectory,
-    IReadOnlyDictionary<string, string> configuredProperties)
+    IReadOnlyDictionary<string, string> configuredProperties,
+    IReadOnlySet<ProjectPath>? solutionProjects)
 {
     /// <summary>
     /// Evaluates a parsed project.
@@ -32,7 +34,7 @@ internal sealed class ProjectEvaluator(
         while (true)
         {
             var scope = ProjectScope.Of(chain, body, reached, run, configuredProperties);
-            ProjectState state = new(source, solutionDirectory, run, configuredProperties, scope, body);
+            ProjectState state = new(source, solutionDirectory, run, configuredProperties, scope, body, solutionProjects);
             NoteExternalImports(body, state);
             state.ImportChain.Add(source.FullPath);
             IReadOnlyList<Statement> slice = new StatementSlicer(scope.Names, body, run).Slice(document.Body);

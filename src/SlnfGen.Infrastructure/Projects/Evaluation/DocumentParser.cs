@@ -141,7 +141,7 @@ internal sealed class DocumentParser
         }
         else if (string.Equals(name, ProjectReferenceElement, StringComparison.Ordinal))
         {
-            into.Add(ReadItem(reader));
+            into.Add(ReadItem(reader, itemName: null));
         }
         else
         {
@@ -181,7 +181,11 @@ internal sealed class DocumentParser
     {
         if (string.Equals(reader.LocalName, ProjectReferenceElement, StringComparison.Ordinal))
         {
-            into.Add(ReadItem(reader));
+            into.Add(ReadItem(reader, itemName: null));
+        }
+        else if (reader.GetAttribute(IncludeAttribute) is not null)
+        {
+            into.Add(ReadItem(reader, reader.LocalName));
         }
         else
         {
@@ -201,7 +205,7 @@ internal sealed class DocumentParser
         }
     }
 
-    private static ItemStatement ReadItem(XmlReader reader)
+    private static ItemStatement ReadItem(XmlReader reader, string? itemName)
     {
         int line = XmlLines.Of(reader);
         string? condition = ConditionOf(reader);
@@ -218,7 +222,7 @@ internal sealed class DocumentParser
             _ => null,
         };
         reader.Skip();
-        return new ItemStatement(action, valueText?.Trim(), exclude?.Trim(), condition, line);
+        return new ItemStatement(action, valueText?.Trim(), exclude?.Trim(), condition, line, itemName);
     }
 
     private static ImportStatement ReadImport(XmlReader reader)

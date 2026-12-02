@@ -87,4 +87,14 @@ public enum UnresolvedReferenceKind
     /// A property that is not defined anywhere the evaluator can see. It counts as empty, as it does in MSBuild.
     /// </summary>
     UndefinedPropertyEmpty,
+
+    /// <summary>
+    /// A wildcard matches no file on disk, so it adds no project.
+    /// </summary>
+    WildcardNoMatch,
+
+    /// <summary>
+    /// A wildcard matches more files than the limit, so none of its files is followed.
+    /// </summary>
+    WildcardLimit,
 }

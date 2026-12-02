@@ -57,7 +57,7 @@ internal static class SolutionFindings
 
     private static Severity SeverityOf(UnresolvedReferenceKind kind)
     {
-        if (kind == UnresolvedReferenceKind.Import)
+        if (kind is UnresolvedReferenceKind.Import or UnresolvedReferenceKind.WildcardNoMatch)
         {
             return Severity.Info;
         }
@@ -96,7 +96,8 @@ internal static class SolutionFindings
             or UnresolvedReferenceKind.ImportUndecided
             or UnresolvedReferenceKind.UnknownCondition
             or UnresolvedReferenceKind.UnsupportedConstruct
-            or UnresolvedReferenceKind.UndefinedPropertyEmpty;
+            or UnresolvedReferenceKind.UndefinedPropertyEmpty
+            or UnresolvedReferenceKind.WildcardLimit;
     }
 
     /// <summary>
@@ -113,7 +114,7 @@ internal static class SolutionFindings
             UnresolvedReferenceKind.ImportUnreadable => UnreadableImport(reference),
             UnresolvedReferenceKind.UndefinedPropertyEmpty => UndefinedProperty(reference),
             UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct
-                or UnresolvedReferenceKind.ImportUndecided => NotDecided(reference),
+                or UnresolvedReferenceKind.ImportUndecided or UnresolvedReferenceKind.WildcardLimit => NotDecided(reference),
             _ => StoppedImport(reference),
         };
     }
