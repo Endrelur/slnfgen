@@ -1,5 +1,6 @@
 using Shouldly;
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Infrastructure.Projects;
 using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using Xunit;
@@ -45,6 +46,53 @@ public sealed class ImportFileBoundsTests : IDisposable
 
         ImportFindings.Limits(references).Select(reference => reference.Reason)
             .ShouldBe(["has more than 1000 Import elements: the first 1000 are read and the rest are ignored"]);
+        ImportFindings.Unfollowed(references).ShouldBeEmpty();
+        references.Resolved.ShouldBeEmpty();
+    }
+
+    public static TheoryData<bool, bool, int, int> ConditionalImportCounts()
+    {
+        var data = new TheoryData<bool, bool, int, int>();
+        foreach (bool followImports in new[] { false, true })
+        {
+            foreach (bool nested in new[] { false, true })
+            {
+                data.Add(followImports, nested, ImportsPerFile - 1, 0);
+                data.Add(followImports, nested, ImportsPerFile, 0);
+                data.Add(followImports, nested, ImportsPerFile + 1, 1);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ConditionalImportCounts))]
+    public void Read_ConditionalImportElementsAroundTheBound_WarnOnlyAboveIt(bool followImports, bool nested, int importCount, int expectedWarnings)
+    {
+        // A conditional Import counts toward the bound like any other. Nested, the conditions are on the ImportGroup, and the
+        // Import elements have none of their own, so the bound must hold for the elements inside a conditional group too.
+        string element = nested ? "  <Import Project=\"Never.targets\" />" : "  <Import Project=\"Never.targets\" Condition=\"false\" />";
+        IEnumerable<string> elements = Enumerable.Range(0, importCount).Select(_ => element);
+        string content = nested
+            ? ProjectXml.PlainDocument(["  <ImportGroup Condition=\"false\">", .. elements, "  </ImportGroup>"])
+            : ProjectXml.PlainDocument([.. elements]);
+        solution.WriteText("App/Directory.Build.targets", content);
+        WriteSdkProject();
+
+        ProjectReferences references = ReadSdkProject(followImports);
+
+        // The reason is checked as well: a project-wide budget of 1000 visited Import elements gives a warning of the same kind
+        // for the same file, so the kind alone would not tell a bound that failed to apply from the budget.
+        if (expectedWarnings == 0)
+        {
+            ImportFindings.Limits(references).ShouldBeEmpty();
+        }
+        else
+        {
+            ImportFindings.Limits(references).Select(reference => reference.Reason).ShouldBe([ImportLimits.TooManyImportsReason]);
+        }
+
         ImportFindings.Unfollowed(references).ShouldBeEmpty();
         references.Resolved.ShouldBeEmpty();
     }
@@ -111,6 +159,24 @@ public sealed class ImportFileBoundsTests : IDisposable
 
         reason.ShouldContain("Imported file 'App/Broken.targets' is not valid XML");
         reason.ShouldNotContain(solution.FullPath);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_ImportedFileInsideTheSolutionWithBadXml_NamesNoElementAndGivesThePosition(bool followImports)
+    {
+        solution.WriteText("App/Broken.targets", "<Project>\n  <SecretElement>\n  </OtherElement>\n</Project>\n");
+        solution.WriteText("App/Directory.Build.targets", ProjectXml.PlainDocument(ProjectXml.Import("Broken.targets")));
+        WriteSdkProject();
+
+        string reason = ImportFindings.Unreadable(ReadSdkProject(followImports)).Single().Reason;
+
+        // Inside the solution the reason gives the line and position of the error, which say where the file is wrong, but not the
+        // names of its elements, which the file may hold secrets in.
+        reason.ShouldMatch(@"is not valid XML at line 3, position \d+\.$");
+        reason.ShouldNotContain("SecretElement");
+        reason.ShouldNotContain("OtherElement");
     }
 
     [Fact]

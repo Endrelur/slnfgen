@@ -88,6 +88,28 @@ public sealed class ImportWalkLimitTests : IDisposable
     }
 
     [Fact]
+    public void Read_SixtyFifthFileHoldsAReference_IsNotRead()
+    {
+        // The root file and 63 imports are the 64 files that the walk reads. The 64th import is the 65th distinct file: it is
+        // reported as beyond the limit and must not be read, so its reference is never reported.
+        solution.WriteText("App/Directory.Build.targets", ProjectXml.PlainDocument(
+            Enumerable.Range(1, CountLimit).Select(index => ProjectXml.Import($"Many\\File{index:D2}.targets")).ToArray()));
+        for (int index = 1; index < CountLimit; index++)
+        {
+            solution.WriteText($"App/Many/File{index:D2}.targets", ProjectXml.PlainDocument());
+        }
+
+        solution.WriteText($"App/Many/File{CountLimit:D2}.targets", ProjectXml.PlainDocument(ProjectXml.Reference("..\\Lib\\Lib.csproj")));
+        WriteSdkProject();
+
+        ProjectReferences references = ReadSdkProject();
+
+        ImportFindings.Limits(references).Count.ShouldBe(1);
+        ImportFindings.Unfollowed(references).ShouldBeEmpty();
+        ImportFindings.Unreadable(references).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Read_TwoBranchesBeyondTheDepthLimit_WarnOnlyOnce()
     {
         const int branchDepth = 20;

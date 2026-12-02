@@ -18,6 +18,7 @@ public sealed class EvaluatorImportLimitTests : IDisposable
     private const int DepthLimit = 16;
     private const int CountLimit = 64;
     private const int BranchDepth = 20;
+    private const int ImportsPerFile = 1000;
 
     private readonly TempDirectory solution = new();
 
@@ -83,6 +84,44 @@ public sealed class EvaluatorImportLimitTests : IDisposable
         Edges(references).Count.ShouldBe(Math.Min(importCount, CountLimit - 1));
     }
 
+    [Fact]
+    public void Read_SixtyFifthFileIsMalformed_IsNotParsed()
+    {
+        // The 65th distinct file is beyond the limit, so the evaluator neither parses it nor reports it as unreadable.
+        solution.WriteText("App/Directory.Build.targets", ProjectXml.PlainDocument(
+            Enumerable.Range(1, CountLimit).Select(index => ProjectXml.Import($"Many\\File{index:D2}.targets")).ToArray()));
+        for (int index = 1; index < CountLimit; index++)
+        {
+            solution.WriteText($"App/Many/File{index:D2}.targets", ProjectXml.PlainDocument(ProjectXml.Reference($"..\\..\\Lib{index:D2}\\Lib{index:D2}.csproj")));
+        }
+
+        solution.WriteText($"App/Many/File{CountLimit:D2}.targets", "<Project><ItemGroup></Project>");
+        WriteLibraries(CountLimit - 1);
+        WriteSdkProject();
+
+        ProjectReferences references = ReadSdkProject();
+
+        Limits(references).Count.ShouldBe(1);
+        Unreadable(references).ShouldBeEmpty();
+        Edges(references).Count.ShouldBe(CountLimit - 1);
+    }
+
+    [Theory]
+    [InlineData(ImportsPerFile, 0)]
+    [InlineData(ImportsPerFile + 1, 1)]
+    public void Read_ProjectFileWithImportElementsAroundTheBound_WarnsOnlyAboveIt(int importCount, int expectedWarnings)
+    {
+        // The project file's own Import elements are bounded like those of an imported file, and the warning names the project.
+        string imports = string.Concat(Enumerable.Range(0, importCount).Select(_ => "  <Import Project=\"Never.targets\" Condition=\"false\" />\n"));
+        solution.WriteText(SdkProject, "<Project Sdk=\"Microsoft.NET.Sdk\">\n" + imports + "  <ItemGroup>\n    <ProjectReference Include=\"..\\Lib\\Lib.csproj\" />\n  </ItemGroup>\n</Project>\n");
+        solution.WriteText("Lib/Lib.csproj", ProjectXml.Document());
+
+        ProjectReferences references = ReadSdkProject();
+
+        Limits(references).Count.ShouldBe(expectedWarnings);
+        Edges(references).ShouldBe(["Lib/Lib.csproj"]);
+    }
+
     /// <summary>
     /// Writes a chain of files, each importing the next by a literal path. The first file is the Directory.Build.targets of the
     /// project, so it is at level one, and each file is one level deeper. Each file holds one ProjectReference to a library
@@ -135,5 +174,10 @@ public sealed class EvaluatorImportLimitTests : IDisposable
     private static List<UnresolvedReference> Limits(ProjectReferences references)
     {
         return references.Unresolved.Where(reference => reference.Kind == UnresolvedReferenceKind.ImportLimit).ToList();
+    }
+
+    private static List<UnresolvedReference> Unreadable(ProjectReferences references)
+    {
+        return references.Unresolved.Where(reference => reference.Kind == UnresolvedReferenceKind.ImportUnreadable).ToList();
     }
 }
