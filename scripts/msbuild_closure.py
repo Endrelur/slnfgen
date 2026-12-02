@@ -222,6 +222,28 @@ def parse_properties(assignments):
     return arguments
 
 
+def remap_repository_paths(assignments, repo, eval_root):
+    """Points a global property whose value is a path under the repository at the same place in the evaluation folder.
+
+    The evaluation runs in a scratch copy when the SDK pin cannot be met. A target that a property such as RepoRoot builds from
+    the repository path lies outside the copy then, and it would not match the projects of the repository. A relative value, and
+    a value outside the repository, are passed on as written.
+    """
+    if os.path.abspath(eval_root) == os.path.abspath(repo):
+        return assignments
+    remapped = []
+    for assignment in assignments:
+        name, separator, value = assignment.partition("=")
+        if separator and os.path.isabs(value) and is_inside(value, repo):
+            trailing = value.endswith(("/", os.sep))
+            mapped = os.path.join(eval_root, os.path.relpath(os.path.abspath(value), repo))
+            if trailing:
+                mapped += os.sep
+            value = mapped
+        remapped.append(name + separator + value)
+    return remapped
+
+
 def dotnet_environment():
     """Returns the environment for every dotnet call: no build server, no telemetry, English messages."""
     environment = dict(os.environ)
@@ -675,8 +697,9 @@ def run_closure(options, scratch):
         raise EnvironmentProblem("the scratch folder is inside the repository; set TMPDIR to a folder outside it")
     universe = project_universe(repo, options)
     starts = resolve_starts(options.start, universe)
-    user_arguments = ["-p:" + assignment for assignment in parse_properties(options.property)]
     eval_root, global_json_state, dotnet_version = prepare_workspace(repo, scratch, options.stub_missing_imports)
+    assignments = remap_repository_paths(parse_properties(options.property), repo, eval_root)
+    user_arguments = ["-p:" + assignment for assignment in assignments]
     evaluation = Evaluation(
         eval_root=eval_root,
         scratch=scratch,

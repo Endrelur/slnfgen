@@ -330,3 +330,19 @@ test_msbuild_closure_output_is_deterministic_and_repository_is_unchanged()
     assert_status 0
     assert_eq "$before" "$(tree_digest "$repo")"
 }
+
+test_msbuild_closure_absolute_repository_property_is_mapped_into_the_scratch_copy()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    make_synthetic_repo "$repo"
+    printf '{\n  "sdk": {\n    "version": "9.0.999",\n    "rollForward": "disable"\n  }\n}\n' > "$repo/global.json"
+    mkdir -p "$repo/P"
+    write_sdk_project "$repo/P/P.csproj" '<ItemGroup><ProjectReference Include="$(RepoRoot)B/B.csproj" /></ItemGroup>'
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects P/P.csproj B/B.csproj --start P/P.csproj \
+        --property "RepoRoot=$repo/" --json "$SCRATCH/out.json"
+    assert_status 0
+    assert_eq '"scratch copy"' "$(json_value "$SCRATCH/out.json" tool workspace)"
+    assert_eq "B/B.csproj P/P.csproj" "$(closure_of "$SCRATCH/out.json" P/P.csproj)"
+}
