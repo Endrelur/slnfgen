@@ -45,7 +45,7 @@ slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that
 
 Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed.
 
-Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports. Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
+Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports, and visits at most 1,000 `Import` elements in all its files. A wildcard with more than 64 segments from its first wildcard on is not expanded (`GEN006`). Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
 
 ## Filter fields
 

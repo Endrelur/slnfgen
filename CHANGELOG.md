@@ -25,6 +25,11 @@ Closures can grow: run `slnfgen generate` and commit the result; `generate --che
 ### Fixed
 
 - A wildcard pattern with many `**` segments could take minutes against a deep tree; the matcher now remembers the states it has failed in, so it finishes at once.
+- An `Include` of 50,000 `**` segments crashed the process with a stack overflow. A literal `Include` longer than 4,096 characters is now reported as too long before it is parsed as a pattern, consecutive `**` count as one, the matcher no longer recurses, and a pattern or `Exclude` with more than 64 segments from its first wildcard on is not expanded (`GEN006`).
+- A chain of imports with many missing files made each project evaluate twice with tens of thousands of extra files: 5,000 projects sharing 64 files of 1,000 imports took 71.5 s, and now take 4.0 s. One project reads at most 1,000 `Import` elements in all its files (`GEN006` beyond).
+- A symbolic link inside the solution folder to a file outside no longer reveals the size, existence, kind or permissions of that file: such a file, and a file outside that is not XML, is reported only as "could not be read".
+- The warning for a file with more than 1,000 `Import` elements says that the first 1,000 are read.
+- `scripts/msbuild_closure.py --json` refuses a path whose folder is a link into the evaluated repository; before, it could overwrite a file of the repository.
 - An imported file is read with the 10 MB limit, and at most 1,000 Import elements of one file are read; a file with more gets a `GEN006`. A 9 MB file with 308,000 imports took 5.5 s and 650 MB before, and 0.45 s and 57 MB now.
 - An XML error in an imported file names no element or text of that file, and a failure about an imported file outside the solution folder says only that the file could not be read.
 - Paths of files inside the solution folder are shown relative to it in `GEN006` findings.
