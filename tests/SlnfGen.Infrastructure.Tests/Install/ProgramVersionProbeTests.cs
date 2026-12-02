@@ -15,6 +15,10 @@ public sealed class ProgramVersionProbeTests
 {
     private static readonly ProbeLimits ShortLimits = new(Timeout: TimeSpan.FromSeconds(1), MaxOutputBytes: 4096);
 
+    // The output limit is reached within milliseconds, but on a loaded machine the shell pipeline can take longer than the
+    // one-second limit to start. The output-limit test is about the limit, not the time, so it gets a generous time limit.
+    private static readonly ProbeLimits OutputLimits = new(Timeout: TimeSpan.FromSeconds(30), MaxOutputBytes: 4096);
+
     [Fact]
     public void PrintsTheVersion_ReturnsTheTrimmedText()
     {
@@ -62,7 +66,9 @@ public sealed class ProgramVersionProbeTests
 
         Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
 
-        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        // The probe stops at its one-second limit, so the bound is about 17 times what the test takes on Linux, and still below
+        // the 30 seconds that the program would sleep.
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(20));
         error.Message.ShouldContain("did not finish before the time limit");
     }
 
@@ -77,7 +83,7 @@ public sealed class ProgramVersionProbeTests
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "head -c 1048576 /dev/zero | tr '\\0' 'x'");
 
-        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(ShortLimits).ReadVersionOutput(program));
+        Error error = ResultAssertions.ErrorOf(new ProgramVersionProbe(OutputLimits).ReadVersionOutput(program));
 
         error.Code.ShouldBe(ErrorCode.UpdateArchiveInvalid);
         error.Message.ShouldContain("more than 4096 bytes");

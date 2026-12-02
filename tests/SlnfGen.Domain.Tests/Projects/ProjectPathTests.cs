@@ -31,6 +31,22 @@ public sealed class ProjectPathTests
     }
 
     [Fact]
+    public void From_ParentSegmentInTheMiddle_IsResolved()
+    {
+        var path = ProjectPath.From("/repo/src/devices/../System.Device.Gpio/App.csproj");
+
+        path.Value.ShouldBe("/repo/src/System.Device.Gpio/App.csproj");
+    }
+
+    [Fact]
+    public void From_ParentSegmentInARelativePath_IsResolved()
+    {
+        var path = ProjectPath.From("src/devices/../System.Device.Gpio/App.csproj");
+
+        path.Value.ShouldBe("src/System.Device.Gpio/App.csproj");
+    }
+
+    [Fact]
     public void From_DuplicateSeparators_Collapse()
     {
         var path = ProjectPath.From("src//App///App.csproj");
@@ -396,6 +412,29 @@ public sealed class ProjectPathTests
         var relative = ProjectPath.Relative(fromDirectory: default, toPath: target);
 
         relative.Value.ShouldBe("src/App.csproj");
+    }
+
+    [Theory]
+    [InlineData("/repo/src/App/App.csproj")]
+    [InlineData("src/App/App.csproj")]
+    [InlineData("C:/repo/App.csproj")]
+    public void From_TextThatIsAlreadyNormalised_KeepsTheSameText(string text)
+    {
+        // A path read from a normalised source costs no new text; the reader resolves thousands of such paths per run.
+        ReferenceEquals(ProjectPath.From(text).Value, text).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("/repo//src", "/repo/src")]
+    [InlineData("/repo/./src", "/repo/src")]
+    [InlineData("/repo/x/../src", "/repo/src")]
+    [InlineData("/repo/src/", "/repo/src")]
+    [InlineData("\\repo\\src", "/repo/src")]
+    [InlineData("../src", "../src")]
+    [InlineData("/", "/")]
+    public void From_TextThatIsNotNormalised_IsResolved(string text, string expected)
+    {
+        ProjectPath.From(text).Value.ShouldBe(expected);
     }
 
     [Theory]

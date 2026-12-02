@@ -42,7 +42,8 @@ internal sealed class ConfigModelBuilder(string configPath)
             ConfigDirectory: configDirectory,
             Solution: solution,
             Properties: properties,
-            Filters: filters));
+            Filters: filters,
+            FollowImports: document.FollowImports ?? true));
     }
 
     private static Result<SlnfGenConfig> FailureOf<T>(Result<T> failed)

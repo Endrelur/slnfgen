@@ -1,4 +1,5 @@
 using SlnfGen.Domain.Findings;
+using System.Text.Json.Serialization;
 
 namespace SlnfGen.Cli.Rendering.Json;
 
@@ -9,7 +10,13 @@ namespace SlnfGen.Cli.Rendering.Json;
 /// <param name="Severity">The severity in lower case: info, warning or error.</param>
 /// <param name="Message">What was found.</param>
 /// <param name="Hint">The suggested fix, or null when there is none.</param>
-internal sealed record FindingJson(string Id, string Severity, string Message, string? Hint)
+/// <param name="Details">The items behind a summary message. The key is left out when there are none.</param>
+internal sealed record FindingJson(
+    string Id,
+    string Severity,
+    string Message,
+    string? Hint,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Details)
 {
     /// <summary>
     /// Converts a finding to its JSON shape.
@@ -22,6 +29,7 @@ internal sealed record FindingJson(string Id, string Severity, string Message, s
             Id: finding.Id,
             Severity: EnumNames.Lower(finding.Severity),
             Message: finding.Message,
-            Hint: finding.Hint);
+            Hint: finding.Hint,
+            Details: finding.Details);
     }
 }

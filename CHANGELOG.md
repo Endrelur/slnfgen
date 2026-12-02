@@ -2,6 +2,49 @@
 
 All notable changes to slnfgen are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Closures can grow: run `slnfgen generate` and commit the result; `generate --check` fails until you do. Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference.
+
+### Added
+
+- A wildcard in `Include` (`*`, `?`, `**`) in a project file or an imported file is expanded against the disk from the project folder, case-insensitively, honouring `Exclude` (also an item list defined earlier in the same file, as `@(Name)`). Only the files that are projects of the solution become edges. A pattern that matches more than 50,000 files adds none (`GEN006`); a pattern that matches nothing is `GEN002` information.
+- `followImports` defaults to `true`. Project references in `Directory.Build.props`, `Directory.Build.targets` and plain literal `<Import>` elements (also inside imported files) are evaluated and followed. Set `"followImports": false` to get the 0.1.1 graph back.
+- A small evaluator of MSBuild properties and items: properties in document order with config `properties` winning over every file, `MSBuildThisFileDirectory` per file, tri-state conditions (`==`, `!=`, `and`, `or`, `!`, `Exists()`, `HasTrailingSlash()`), `Choose`, the framework identifier from `TargetFramework` (or the first of `TargetFrameworks`), and the path functions `GetPathOfFileAbove`, `GetDirectoryNameOfFileAbove`, `NormalizePath`, `NormalizeDirectory` and `Path.Combine`.
+- `GEN007` (warning) for a property that is read by a statement that can change a `ProjectReference` but is not defined. It counts as empty, as in MSBuild. One finding per run gives the count and the first ten names; every name, with its first use, is in the `details` of the finding (shown with `-v`, and in JSON). The hint says to set it under `properties`, and that environment variables are not read.
+- `GEN006` and `GEN007` report only what can change a `ProjectReference`: a construct or an undefined property that only other statements read is not evaluated and not reported.
+- `GEN006` now also covers a condition, an item or an import that cannot be decided (the reference is kept, or a `Remove` is not applied), and an `Include` longer than the reference limit (4,096 characters after property expansion) in a project or an imported file. One finding per file per run gives the count and the first line; the other lines are in `details`.
+- JSON findings have an optional `details` array, written only for the summary findings.
+
+### Changed
+
+- `GEN005` is reported only with `followImports` set to `false`.
+- A property that is not defined no longer gives `GEN002`: it gives `GEN007`, and the reference is evaluated with an empty value.
+- `ProjectPath` resolves `..` in absolute paths built from properties, so `$(MSBuildThisFileDirectory)../Lib/Lib.csproj` matches the project in the solution.
+
+### Fixed
+
+- A wildcard pattern with many `**` segments could take minutes against a deep tree; the matcher now remembers the states it has failed in, so it finishes at once.
+- An `Include` of 50,000 `**` segments crashed the process with a stack overflow. A literal `Include` longer than 4,096 characters is now reported as too long before it is parsed as a pattern, consecutive `**` count as one, the matcher no longer recurses, and a pattern or `Exclude` with more than 64 segments from its first wildcard on is not expanded (`GEN006`).
+- A chain of imports with many missing files made each project evaluate twice with tens of thousands of extra files: 5,000 projects sharing 64 files of 1,000 imports took 71.5 s, and now take 4.0 s. One project reads at most 1,000 `Import` elements in all its files (`GEN006` beyond).
+- A symbolic link inside the solution folder to a file outside no longer reveals the size, existence, kind or permissions of that file: such a file, and a file outside that is not XML, is reported only as "could not be read".
+- The warning for a file with more than 1,000 `Import` elements says that the first 1,000 are read.
+- `scripts/msbuild_closure.py --json` refuses a path whose folder is a link into the evaluated repository; before, it could overwrite a file of the repository.
+- An imported file is read with the 10 MB limit, and at most 1,000 Import elements of one file are read; a file with more gets a `GEN006`. A 9 MB file with 308,000 imports took 5.5 s and 650 MB before, and 0.45 s and 57 MB now.
+- An XML error in an imported file names no element or text of that file, and a failure about an imported file outside the solution folder says only that the file could not be read.
+- Paths of files inside the solution folder are shown relative to it in `GEN006` findings.
+- `scripts/msbuild_closure.py --stub-missing-imports` never creates a placeholder through a link that leads outside the scratch copy, and `--json` refuses a target that is a link, a folder, a device or a pipe.
+- `scripts/make-solution.py` refuses a folder name with a control character, which XML cannot hold, and exits 2.
+
+- A file reached through `GetPathOfFileAbove` with `..` in its folder was reported as an import cycle, and its references were skipped.
+- A bare condition such as `Condition=" $(IsTestProject) "` is false when the property is empty, as in MSBuild.
+
+### Known limits
+
+- Item transforms (`@()`, `%()`) in `Include`, `Update` and `Remove` are not evaluated, and targets are not. An item list read by an `Exclude` is followed only when it is defined earlier in the evaluation order.
+- Environment variables and properties defined by the SDK or Arcade are not read, so they appear as `GEN007`. A `properties` value applies to every project; define project-specific values in the project file.
+- The evaluator and the wildcard expansion add allocation to every run. The in-process allocation baselines of sdk and roslyn were re-measured once in this release: sdk 10.2 MB to 15.2 MB (+49%) and roslyn 23.8 MB to 33.1 MB (+39%) on one worker; aspnetcore 55.0 MB is unchanged as a baseline and its guard passes. The wall-time figures and the reasons are in `docs/performance.md`, 'Cost of import following'. Set `"followImports": false` to get the 0.1.1 cost and graph.
+
 ## [0.1.1] - 2026-12-01
 
 A fix release for the Windows install line, and for a rare crash of the progress display.

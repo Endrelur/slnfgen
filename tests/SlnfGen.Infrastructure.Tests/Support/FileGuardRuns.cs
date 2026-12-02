@@ -59,6 +59,6 @@ internal static class FileGuardRuns
             SolutionDirectory: solutionDirectory,
             Project: ProjectPath.From(projectName),
             Properties: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        return new ProjectReferenceReader().Read(request);
+        return new ProjectReferenceReaderFactory().Create(followImports: false).Read(request);
     }
 }

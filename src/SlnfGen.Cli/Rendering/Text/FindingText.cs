@@ -19,6 +19,16 @@ internal static class FindingText
     }
 
     /// <summary>
+    /// Formats one detail line under a summary finding, shown at verbose output.
+    /// </summary>
+    /// <param name="detail">The detail to show.</param>
+    /// <returns>The console markup of the detail line.</returns>
+    public static string DetailLine(string detail)
+    {
+        return $"[dim]      {TextFormatting.Escape(detail)}[/]";
+    }
+
+    /// <summary>
     /// Formats the hint line that follows a finding, when the finding has one.
     /// </summary>
     /// <param name="hint">The hint to show.</param>

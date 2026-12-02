@@ -68,7 +68,7 @@ internal sealed class ColdReadPhases
 
         var solutionDirectory = ProjectPath.From(model!.Directory);
         IReadOnlyDictionary<string, string> properties = PropertyValueResolver.ResolveAll(solutionDirectory, config!.Properties);
-        var reader = new ProjectReferenceReader();
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false);
         var reads = new List<Result<ProjectReferences>>();
         foreach (ProjectPath project in model.Projects)
         {

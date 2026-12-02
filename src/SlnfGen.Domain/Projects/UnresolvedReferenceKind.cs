@@ -40,9 +40,61 @@ public enum UnresolvedReferenceKind
     /// The reference has no usable Include, because the attribute is missing or empty.
     /// </summary>
     MissingInclude,
+
     /// <summary>
     /// The reference is longer than <see cref="ReferenceText.MaxFollowedLength"/> after property expansion, so it is not
     /// followed.
     /// </summary>
     TooLong,
+
+    /// <summary>
+    /// The reference sits in an imported file that is read but whose references are not followed in this version.
+    /// </summary>
+    UnfollowedImportReference,
+
+    /// <summary>
+    /// The imported file cannot be read: it is missing, not a regular file, too large, malformed or carries a DTD.
+    /// </summary>
+    ImportUnreadable,
+
+    /// <summary>
+    /// The import chain repeats a file that is already on the chain, so the repeat is not followed.
+    /// </summary>
+    ImportCycle,
+
+    /// <summary>
+    /// The import walk stopped at the depth limit or the count limit, so the rest of the chain is not read.
+    /// </summary>
+    ImportLimit,
+
+    /// <summary>
+    /// A condition could not be decided, so the element it guards is kept and the file and line are reported.
+    /// </summary>
+    UnknownCondition,
+
+    /// <summary>
+    /// A construct that the evaluator does not support, such as an item transform or an unsupported function. The
+    /// reference is not followed, or it is kept when its condition is the only unknown part.
+    /// </summary>
+    UnsupportedConstruct,
+
+    /// <summary>
+    /// An import whose path could not be decided, so the imported file is not read.
+    /// </summary>
+    ImportUndecided,
+
+    /// <summary>
+    /// A property that is not defined anywhere the evaluator can see. It counts as empty, as it does in MSBuild.
+    /// </summary>
+    UndefinedPropertyEmpty,
+
+    /// <summary>
+    /// A wildcard matches no file on disk, so it adds no project.
+    /// </summary>
+    WildcardNoMatch,
+
+    /// <summary>
+    /// A wildcard matches more files than the limit, so none of its files is followed.
+    /// </summary>
+    WildcardLimit,
 }

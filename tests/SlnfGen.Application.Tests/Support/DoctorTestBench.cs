@@ -4,7 +4,6 @@ using SlnfGen.Application.Selection;
 using SlnfGen.Contracts.Doctor;
 using SlnfGen.Contracts.Environment;
 using SlnfGen.Contracts.FileSystem;
-using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Filters;
 using SlnfGen.Domain.Results;
 using SlnfGen.TestSupport;
@@ -121,13 +120,7 @@ internal sealed class DoctorTestBench
     public DoctorContext LoadContextCancelledDuringRead()
     {
         using var cancellation = new CancellationTokenSource();
-        Ports.ProjectReader
-            .Read(Arg.Any<ProjectReadRequest>())
-            .Returns(_ =>
-            {
-                cancellation.Cancel();
-                return Result.Failure<ProjectReferences>(new Error(ErrorCode.ProjectUnreadable, "Cancelled while reading."));
-            });
+        Ports.CancelReadsWith(cancellation);
         return BuildContext(cancellation.Token);
     }
 
@@ -198,7 +191,7 @@ internal sealed class DoctorTestBench
         return new DoctorUseCase(
             configLoader: Ports.ConfigLoader,
             solutionReader: Ports.SolutionReader,
-            projectReferenceReader: Ports.ProjectReader,
+            projectReferenceReaderFactory: Ports.ProjectReaderFactory,
             selectionResolver: new SelectionResolver(),
             filterStore: Ports.FilterStore,
             checks: checks);
@@ -214,7 +207,7 @@ internal sealed class DoctorTestBench
         var builder = new DoctorContextBuilder(
             configLoader: Ports.ConfigLoader,
             solutionReader: Ports.SolutionReader,
-            projectReader: Ports.ProjectReader,
+            projectReaderFactory: Ports.ProjectReaderFactory,
             selectionResolver: new SelectionResolver(),
             filterStore: Ports.FilterStore);
         return builder.Build(TestConfig.ConfigPath, cancellationToken);

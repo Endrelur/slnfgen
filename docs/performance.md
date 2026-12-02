@@ -106,12 +106,12 @@ allocation on the project reading workers is counted too. Wall time is the time 
 | Median wall time | at most 3 times the baseline | Shared CI runners are noisy, and a single run on a loaded machine varies by up to 40%, so this limit is coarse on purpose. |
 
 Baselines (Debug build, because `dotnet test` runs Debug; each is the median of five guard runs, and each guard run is
-itself the median of five runs):
+itself the median of five runs; sdk and roslyn were re-measured in this release, see [Cost of import following](#cost-of-import-following)):
 
 | Fixture | One worker: bytes, ms | Four workers: bytes, ms |
 |---|---:|---:|
-| sdk | 10,242,416, 29.7 | 10,245,072, 24.2 |
-| roslyn | 23,795,192, 96.6 | 23,797,848, 74.4 |
+| sdk | 15,206,880, 66.5 | 15,275,128, 38.6 |
+| roslyn | 33,114,808, 106.8 | 33,222,552, 62.1 |
 | aspnetcore | 55,029,176, 222.0 | 54,982,328, 153.4 |
 
 The Domain guard `ProjectGraphClosureAllocationTests` stays thread-local on purpose. It checks that `Closure` on a
@@ -184,6 +184,32 @@ These measurements do not agree, so they are not settled.
 - **The load stage in one process.** 135 to 161 ms warm on aspnetcore, while the project reads and the graph build take
   about 26 ms and 2 ms when measured separately. The gap is not explained.
 - **BenchmarkDotNet generate timing.** The error bars are 70% to 770% of the mean, so only its allocation figures are used.
+
+## Cost of import following
+
+`followImports` (the default) evaluates the import chain of each project. The evaluator works on the slice: only the statements that can change a `ProjectReference` are evaluated, and a statement that reads only chain-level values is evaluated once per chain (see the design of the change). The edges are the same as when every statement is evaluated, and wildcards in `Include` are expanded against the disk once per run.
+
+Before and after, in process, one `generate` run, the median of five guard runs (each the median of five runs after two warm-ups), Debug build as `dotnet test` runs it:
+
+| Repo | Baseline before this release (slice, 65a2adc): one worker, four workers | After (this release): one worker, four workers | Change, one worker |
+|---|---:|---:|---:|
+| sdk | 10.24 MB, 29.7 ms; 10.25 MB, 24.2 ms | 15.21 MB, 66.5 ms; 15.28 MB, 38.6 ms | +49% allocation; wall time 2.2 times |
+| roslyn | 23.80 MB, 96.6 ms; 23.80 MB, 74.4 ms | 33.11 MB, 106.8 ms; 33.22 MB, 62.1 ms | +39% allocation; wall time 1.1 times |
+| aspnetcore | 55.03 MB, 222.0 ms; 54.98 MB, 153.4 ms | not re-baselined: 62.7 MB in the same runs (1.14 times the baseline, guard limit 1.25 times) | |
+
+The sdk and roslyn baselines were re-measured once, with the new medians of five guard runs, and the guard limits did not change. The guard still limits allocation to 1.25 times the new baseline and wall time to 3 times it. The aspnetcore baseline was not changed.
+
+Why the allocation grew: the import-following slice parses about 100 imported files once per run in sdk and about 60 in roslyn (the Directory.Build files and the Sdk targets above the projects). This release adds two costs to that: the wildcard expansion, which walks the folders under each wildcard once per run, and the named item lists that an `Exclude` reads, which are now parsed for every item group of the imported files. The split between the two was not measured separately, so the reasons above are not proven per part.
+
+End to end, Release, `scripts/time-cli.py` with `PERF_RUNS=5`, variant `all`, fresh process per run, compared with 0.1.x (main) built the same way, measured before the wildcard change:
+
+| Repo | main, single | slice, single | change | main, `--parallel` | slice, `--parallel` | change |
+|---|---:|---:|---:|---:|---:|---:|
+| sdk | 312 ms | 404 ms | +92 ms | 307 ms | 368 ms | +61 ms |
+| roslyn | 345 ms | 458 ms | +113 ms | 321 ms | 407 ms | +86 ms |
+| aspnetcore | 396 ms | 609 ms | +213 ms | 349 ms | 447 ms | +98 ms |
+
+The end-to-end figures were not re-measured after the wildcard change, so they are older than the baselines above. A fresh process also compiles the evaluator's code, which is the likely remainder of the end-to-end cost. Set `"followImports": false` to get the 0.1.x cost and graph.
 
 ## Known limits
 

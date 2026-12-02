@@ -17,13 +17,12 @@ namespace SlnfGen.Application.Generate;
 internal sealed class GenerateFiltersUseCase(
     IConfigLoader configLoader,
     ISolutionReader solutionReader,
-    IProjectReferenceReader projectReferenceReader,
+    IProjectReferenceReaderFactory projectReferenceReaderFactory,
     IFilterStore filterStore,
     ISelectionResolver selectionResolver,
     IFilterDiffer filterDiffer,
     IProgressReporter progressReporter) : IGenerateFiltersUseCase
 {
-    private readonly SolutionGraphLoader graphLoader = new(solutionReader, projectReferenceReader, progressReporter);
     private readonly FilterRunner filterRunner = new(selectionResolver, filterStore, filterDiffer, progressReporter);
 
     /// <summary>
@@ -42,6 +41,10 @@ internal sealed class GenerateFiltersUseCase(
     {
         ConfigPathResolver paths = new(config);
         WriteMode writeMode = request.DryRun || request.CheckOnly ? WriteMode.Preview : WriteMode.Write;
+        var graphLoader = new SolutionGraphLoader(
+            solutionReader,
+            projectReferenceReaderFactory.Create(followImports: config.FollowImports),
+            progressReporter);
         return graphLoader.Load(paths, request.Parallelism, cancellationToken)
             .Bind(graphs => filterRunner.RunAll(config, graphs, paths, writeMode, cancellationToken)
                 .Map(runs => CreateReport(runs, graphs.Findings)));

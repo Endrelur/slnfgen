@@ -17,17 +17,22 @@ internal static class ProjectReads
     /// <param name="solutionDirectory">The folder that holds the solution in the test.</param>
     /// <param name="projectPath">The project path relative to the solution folder.</param>
     /// <param name="properties">The user property values, or null for none.</param>
+    /// <param name="followImports">Whether the imported files are followed. False reads the project files only, as 0.1.x did.</param>
+    /// <param name="solutionProjects">The projects of the solution, or null to keep every wildcard match.</param>
     /// <returns>The reader's result.</returns>
     public static Result<ProjectReferences> Read(
         TempDirectory solutionDirectory,
         string projectPath,
-        IReadOnlyDictionary<string, string>? properties = null)
+        IReadOnlyDictionary<string, string>? properties = null,
+        bool followImports = false,
+        IReadOnlySet<ProjectPath>? solutionProjects = null)
     {
-        var reader = new ProjectReferenceReader();
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports);
         var request = new ProjectReadRequest(
             SolutionDirectory: solutionDirectory.FullPath,
             Project: ProjectPath.From(projectPath),
-            Properties: properties ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
+            Properties: properties ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            SolutionProjects: solutionProjects);
         return reader.Read(request);
     }
 

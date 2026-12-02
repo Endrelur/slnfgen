@@ -39,6 +39,16 @@ internal sealed class ConfigDocument
     }
 
     /// <summary>
+    /// Gets whether project references in imported files are followed. Absent means false.
+    /// </summary>
+    [Description("Follow ProjectReference items that come from imported files such as Directory.Build.targets and "
+        + "explicit Import elements. Default true. false reports those references as GEN005 and does not follow them.")]
+    public bool? FollowImports
+    {
+        get; init;
+    }
+
+    /// <summary>
     /// Gets the filters to generate, in the order they are written.
     /// </summary>
     [JsonRequired]

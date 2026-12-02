@@ -34,7 +34,7 @@ public sealed class ImportFindingsEndToEndTests : IDisposable
             </Project>
             """);
         repository.WriteConfig("""
-            { "solution": "App.slnx", "filters": [ { "name": "all" } ] }
+            { "solution": "App.slnx", "followImports": false, "filters": [ { "name": "all" } ] }
             """);
     }
 

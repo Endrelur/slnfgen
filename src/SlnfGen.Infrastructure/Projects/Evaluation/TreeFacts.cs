@@ -1,0 +1,68 @@
+namespace SlnfGen.Infrastructure.Projects.Evaluation;
+
+/// <summary>
+/// What a file and the files it imports through static paths hold, as far as the slice needs to know: whether they hold a
+/// ProjectReference, whether they hold an import that cannot be followed before evaluation, and which properties they define.
+/// An import of such a tree is on the slice when the tree can change a reference.
+/// </summary>
+/// <param name="Files">The full paths of the files of the tree, the root first, including a file that cannot be read.</param>
+/// <param name="Outlines">The outlines of the files of the tree that could be read.</param>
+/// <param name="HasItems">True when a file of the tree holds a ProjectReference item.</param>
+/// <param name="HasOpaqueImport">True when the tree has an import whose file is decided per project, cannot be decided, cannot
+/// be read, or is a Directory.Build import.</param>
+internal sealed record TreeFacts(
+    IReadOnlyList<string> Files,
+    IReadOnlyList<FileOutline> Outlines,
+    bool HasItems,
+    bool HasOpaqueImport)
+{
+    /// <summary>
+    /// Tells whether a file of the tree defines a property.
+    /// </summary>
+    /// <param name="name">The property name.</param>
+    /// <returns>True when a file of the tree defines the name.</returns>
+    public bool Defines(string name)
+    {
+        // An indexed loop, because a foreach over the interface allocates an enumerator per call.
+        for (int index = 0; index < Outlines.Count; index++)
+        {
+            if (Outlines[index].Definitions.ContainsKey(name))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether a file of the tree defines one of some names.
+    /// </summary>
+    /// <param name="names">The names.</param>
+    /// <returns>True when a file of the tree defines such a name.</returns>
+    public bool DefinesAny(IPropertyNameSet names)
+    {
+        for (int index = 0; index < Outlines.Count; index++)
+        {
+            foreach (string name in Outlines[index].Definitions.Keys)
+            {
+                if (names.Contains(name))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Tells whether the tree can change a reference of a project whose relevant names are given.
+    /// </summary>
+    /// <param name="names">The relevant names.</param>
+    /// <returns>True when the tree holds an item or an opaque import, or defines a relevant name.</returns>
+    public bool IsRelevantTo(RelevantNames names)
+    {
+        return HasItems || HasOpaqueImport || DefinesAny(names);
+    }
+}

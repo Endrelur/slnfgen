@@ -1,0 +1,37 @@
+using System.Collections.Concurrent;
+
+namespace SlnfGen.Infrastructure.Projects.Evaluation;
+
+/// <summary>
+/// Remembers the expansion of each wildcard of a run, keyed by the pattern and the set of excludes, so that a pattern shared
+/// by many projects or imported files is walked once. Projects read in parallel share it, and each entry is made once.
+/// </summary>
+/// <param name="maxMatches">The cap passed to the expander.</param>
+internal sealed class WildcardCache(int maxMatches)
+{
+    private readonly WildcardExpander expander = new(maxMatches);
+    private readonly ConcurrentDictionary<string, Lazy<WildcardMatches>> entries = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the matches of a pattern for an exclude set, expanding the pattern on the first request.
+    /// </summary>
+    /// <param name="fullPattern">The pattern as a full path.</param>
+    /// <param name="fullExcludes">The exclude patterns as full paths. Their order does not change the key.</param>
+    /// <returns>The matches.</returns>
+    public WildcardMatches Get(string fullPattern, IReadOnlyList<string> fullExcludes)
+    {
+        string key = KeyOf(fullPattern, fullExcludes);
+        Lazy<WildcardMatches> entry = entries.GetOrAdd(
+            key,
+            _ => new Lazy<WildcardMatches>(
+                () => expander.Expand(fullPattern, fullExcludes),
+                LazyThreadSafetyMode.ExecutionAndPublication));
+        return entry.Value;
+    }
+
+    private static string KeyOf(string fullPattern, IReadOnlyList<string> fullExcludes)
+    {
+        IEnumerable<string> sortedExcludes = fullExcludes.Order(StringComparer.Ordinal);
+        return fullPattern + "\n" + string.Join('\n', sortedExcludes);
+    }
+}

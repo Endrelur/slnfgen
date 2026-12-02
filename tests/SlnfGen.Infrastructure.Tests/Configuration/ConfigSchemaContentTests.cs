@@ -86,6 +86,17 @@ public sealed class ConfigSchemaContentTests
         unknownPaths.ShouldBe(["$.filters[0].colour"]);
     }
 
+    [Fact]
+    public void Schema_FollowImports_IsABooleanProperty()
+    {
+        JsonObject schema = ParseGeneratedSchema();
+
+        JsonNode? followImports = schema["properties"]!["followImports"];
+
+        followImports.ShouldNotBeNull();
+        followImports!["type"]!.ToJsonString().ShouldContain("boolean");
+    }
+
     private static JsonObject ParseGeneratedSchema()
     {
         return JsonNode.Parse(new ConfigSchema().GetSchemaJson())!.AsObject();

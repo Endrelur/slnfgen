@@ -57,7 +57,7 @@ internal static class SolutionFindings
 
     private static Severity SeverityOf(UnresolvedReferenceKind kind)
     {
-        if (kind == UnresolvedReferenceKind.Import)
+        if (kind is UnresolvedReferenceKind.Import or UnresolvedReferenceKind.WildcardNoMatch)
         {
             return Severity.Info;
         }
@@ -79,6 +79,101 @@ internal static class SolutionFindings
         }
 
         return "Generation skipped this reference, so a filter may lack a dependency. Use a literal path.";
+    }
+
+    /// <summary>
+    /// Tells whether a reference kind describes an imported file rather than a reference of the project, so that its finding
+    /// is reported once per file.
+    /// </summary>
+    /// <param name="kind">The kind of the unresolved reference.</param>
+    /// <returns>True for the kinds that GEN005, GEN006 and GEN007 report.</returns>
+    public static bool IsImportWarning(UnresolvedReferenceKind kind)
+    {
+        return kind is UnresolvedReferenceKind.UnfollowedImportReference
+            or UnresolvedReferenceKind.ImportUnreadable
+            or UnresolvedReferenceKind.ImportCycle
+            or UnresolvedReferenceKind.ImportLimit
+            or UnresolvedReferenceKind.ImportUndecided
+            or UnresolvedReferenceKind.UnknownCondition
+            or UnresolvedReferenceKind.UnsupportedConstruct
+            or UnresolvedReferenceKind.UndefinedPropertyEmpty
+            or UnresolvedReferenceKind.WildcardLimit;
+    }
+
+    /// <summary>
+    /// Creates the warning for an evaluation finding: GEN005 when an imported file is read but not followed, GEN006 when an
+    /// import or a construct cannot be decided, and GEN007 when a property is used but not defined.
+    /// </summary>
+    /// <param name="reference">The file, property or construct and the reason, as the reader reports it.</param>
+    /// <returns>The finding.</returns>
+    public static Finding ImportWarning(UnresolvedReference reference)
+    {
+        return reference.Kind switch
+        {
+            UnresolvedReferenceKind.UnfollowedImportReference => UnfollowedImport(reference),
+            UnresolvedReferenceKind.ImportUnreadable => UnreadableImport(reference),
+            UnresolvedReferenceKind.UndefinedPropertyEmpty => UndefinedProperty(reference),
+            UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct
+                or UnresolvedReferenceKind.ImportUndecided or UnresolvedReferenceKind.WildcardLimit => NotDecided(reference),
+            _ => StoppedImport(reference),
+        };
+    }
+
+    private static Finding UndefinedProperty(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN007",
+            Severity: Severity.Warning,
+            Message: $"Property '{reference.Include}' is not defined, so it counts as empty ({reference.Reason}).",
+            Hint: "Set the property under 'properties' in the configuration if a reference depends on its value, "
+                + "as the build does with a global property. Environment variables are not read: a name such as "
+                + "TF_BUILD counts as empty here, so set it under 'properties' to get the CI behaviour.");
+    }
+
+    private static Finding NotDecided(UnresolvedReference reference)
+    {
+        string location = reference.Line > 0 ? $" line {reference.Line}" : string.Empty;
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"In '{ReferenceText.Shorten(reference.Include)}'{location}: {TrimPeriod(reference.Reason)}.",
+            Hint: "Set the property under 'properties' in the configuration if the condition depends on it, or add the "
+                + "ProjectReference to the project file.");
+    }
+
+    private static Finding UnfollowedImport(UnresolvedReference reference)
+    {
+        string location = reference.Line > 0 ? $", first at line {reference.Line}" : string.Empty;
+        return new Finding(
+            Id: "GEN005",
+            Severity: Severity.Warning,
+            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' {reference.Reason}{location}. "
+                + "Those references are not followed in this version, so a filter may lack a project that they name.",
+            Hint: "Add a ProjectReference to the project file for each project that a filter needs.");
+    }
+
+    private static Finding UnreadableImport(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"{TrimPeriod(reference.Reason)}. The references in that file are unknown, so a filter may lack a dependency.",
+            Hint: "Fix the import, or add the ProjectReference to the project file. Imports with a Condition or an SDK are not read.");
+    }
+
+    private static Finding StoppedImport(UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN006",
+            Severity: Severity.Warning,
+            Message: $"Imported file '{ReferenceText.Shorten(reference.Include)}' is not read in full: {reference.Reason}. "
+                + "The references below it are unknown, so a filter may lack a dependency.",
+            Hint: "Shorten the chain of imports, or add the ProjectReference to the project file.");
+    }
+
+    private static string TrimPeriod(string text)
+    {
+        return text.TrimEnd('.');
     }
 
     /// <summary>

@@ -70,6 +70,19 @@ internal sealed class SolutionFixture(string fullPath)
     }
 
     /// <summary>
+    /// Adds a project whose file reads cleanly and carries the given unresolved references, each with its own kind and line.
+    /// </summary>
+    /// <param name="path">The project path, relative to the solution folder.</param>
+    /// <param name="unresolved">The references the reader could not turn into edges, as the reader reports them.</param>
+    /// <returns>This fixture, for chaining.</returns>
+    public SolutionFixture WithUnresolved(string path, params UnresolvedReference[] unresolved)
+    {
+        var project = ProjectPath.From(path);
+        var projectReferences = new ProjectReferences(Project: project, Resolved: [], Unresolved: unresolved);
+        return AddProject(project, Result.Success(projectReferences));
+    }
+
+    /// <summary>
     /// Adds a project whose file cannot be read.
     /// </summary>
     /// <param name="path">The project path, relative to the solution folder.</param>

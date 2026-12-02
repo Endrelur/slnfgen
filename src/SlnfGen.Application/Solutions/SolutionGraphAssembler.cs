@@ -20,6 +20,8 @@ internal sealed class SolutionGraphAssembler(
 {
     private readonly ProjectGraphBuilder builder = new();
     private readonly Dictionary<ProjectPath, int> projectIds = [];
+    private readonly HashSet<(UnresolvedReferenceKind Kind, string Include)> reportedImports = [];
+    private readonly ImportFindingAggregator importFindings = new();
 
     /// <summary>
     /// Builds the graph of the solution.
@@ -41,6 +43,8 @@ internal sealed class SolutionGraphAssembler(
                 return Result.Failure<ProjectGraph>(connectionError);
             }
         }
+
+        importFindings.AddFindings(findings);
 
         return Result.Success(builder.Build());
     }
@@ -75,7 +79,7 @@ internal sealed class SolutionGraphAssembler(
 
         foreach (UnresolvedReference unresolved in references.Unresolved)
         {
-            findings.Add(SolutionFindings.UnresolvedReferenceIn(source, unresolved));
+            AddUnresolvedFinding(source, unresolved);
         }
 
         foreach (ProjectPath target in references.Resolved)
@@ -88,6 +92,33 @@ internal sealed class SolutionGraphAssembler(
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// Records the finding for one unresolved reference. An imported file is shared by many projects, so its warning is
+    /// recorded once per solution, not once per project that imports it.
+    /// </summary>
+    /// <param name="source">The project that holds the reference.</param>
+    /// <param name="unresolved">The reference, as the reader reports it.</param>
+    private void AddUnresolvedFinding(ProjectPath source, UnresolvedReference unresolved)
+    {
+        if (!SolutionFindings.IsImportWarning(unresolved.Kind))
+        {
+            findings.Add(SolutionFindings.UnresolvedReferenceIn(source, unresolved));
+            return;
+        }
+
+        if (unresolved.Kind == UnresolvedReferenceKind.UnfollowedImportReference)
+        {
+            if (reportedImports.Add((unresolved.Kind, unresolved.Include)))
+            {
+                findings.Add(SolutionFindings.ImportWarning(unresolved));
+            }
+
+            return;
+        }
+
+        importFindings.Add(unresolved);
     }
 
     private Result ConnectReference(int sourceId, ProjectPath source, ProjectPath target)

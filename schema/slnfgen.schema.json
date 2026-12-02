@@ -26,6 +26,13 @@
       },
       "description": "Property values used to resolve $(Name) in ProjectReference paths."
     },
+    "followImports": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Follow ProjectReference items that come from imported files such as Directory.Build.targets and explicit Import elements. Default true. false reports those references as GEN005 and does not follow them."
+    },
     "filters": {
       "type": "array",
       "items": {

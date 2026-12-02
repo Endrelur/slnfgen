@@ -36,7 +36,16 @@ The config file says which projects each solution filter lists.
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
 | `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. |
+| `followImports` | boolean | no | `true` | Whether `ProjectReference` items in imported files are followed, as MSBuild evaluates them. `false` keeps the 0.1.x graph: the references are not followed and each file is reported as `GEN005`. See [Imported files](#imported-files). |
 | `filters` | array | yes, at least one | none | The filters to generate. |
+
+## Imported files
+
+slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project, the explicit `<Import>` elements of those files and of the project, and the `ProjectReference` items they declare. Properties are read in document order, a condition is decided true, false or unknown, and an item is kept when its condition cannot be decided. An undefined property counts as empty and is reported as `GEN007`. A wildcard in `Include` is expanded against the disk from the project folder, once per run; only the matched files that are projects of the solution become edges, and a wildcard that matches more than 50,000 files is reported as `GEN006`. Not evaluated, and reported as `GEN006` or `GEN002`: item transforms (`@()`, `%()`), function calls other than the supported ones, and targets. Environment variables and properties that the SDK defines are not read.
+
+Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed.
+
+Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports, and visits at most 1,000 `Import` elements in all its files. A wildcard with more than 64 segments from its first wildcard on is not expanded (`GEN006`). Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
 
 ## Filter fields
 
@@ -149,7 +158,10 @@ A config in a subfolder of the solution folder is the common case where this mat
 
 - Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
 - Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
-- A name that is not defined gives a `GEN002` warning. The reference is skipped.
+- Trade-off of `properties`: `RepoRoot` alone is enough for most references. A reference whose condition reads a property that the SDK or Arcade defines, such as `TargetFramework`, needs that property here too. On dotnet/aspnetcore, `RepoRoot` alone finds 80 of 87 projects in the affected samples (92%), and adding `TargetFramework` finds 119 of 120 projects over all samples (99.2%); see the accuracy tests.
+- A name that is not defined counts as empty. When a statement that can change a `ProjectReference` reads it, it is reported as one `GEN007` warning per run that gives the count and the first ten names; `-v` and the JSON `details` list every name with its first use. Set it under `properties` if the value matters.
+- Environment variables are not read. A name such as `TF_BUILD` is undefined unless it is set under `properties`, so the output does not depend on the machine it runs on. For CI behaviour, set it under `properties`.
+- A `properties` value applies to every project of the solution, not only to the one that needs it. For a value that is specific to one project, define it in that project file instead. This is a known trade-off until per-project evaluation is available. For example, a global `TargetFramework` gives an extra edge to a netstandard project that a build would not reference.
 - A reference longer than 4096 characters after expansion is not followed. It gives a `GEN002` warning that says it is too long.
 
 ## A filter with its own solution
@@ -214,5 +226,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Imports (`<Import>`), conditions (`Condition=`), wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a `GEN002` finding: a warning for a condition, a wildcard, an item transform or an `Update` or `Remove` item, and information for an import, which shows with `-v`. See [architecture](architecture.md).
+- Wildcards in `Include` are not expanded (`GEN002`). Item transforms and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

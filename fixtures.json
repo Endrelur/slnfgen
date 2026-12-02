@@ -9,16 +9,19 @@
         "filters": {
           "everything": 206,
           "no-tests": 118,
-          "one-with-deps": 16,
+          "one-with-deps": 23,
           "one-without-deps": 1
         },
         "findings": {
-          "GEN001": 9,
-          "GEN002": 318,
+          "GEN001": 57,
+          "GEN002": 1,
           "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 35,
           "SEL001": 0,
-          "SEL002": 0,
-          "SEL003": 0
+          "SEL002": 2,
+          "SEL003": 0,
+          "GEN007": 1
         }
       },
       "oracle": {
@@ -45,13 +48,13 @@
     "centralProject": "dotnet",
     "performance": {
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, one worker",
-      "allocatedBytes": 10242416,
-      "wallMilliseconds": 29.7
+      "allocatedBytes": 15206880,
+      "wallMilliseconds": 66.5
     },
     "parallelPerformance": {
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
-      "allocatedBytes": 10245072,
-      "wallMilliseconds": 24.2
+      "allocatedBytes": 15275128,
+      "wallMilliseconds": 38.6
     }
   },
   "roslyn": {
@@ -69,11 +72,14 @@
         },
         "findings": {
           "GEN001": 0,
-          "GEN002": 527,
+          "GEN002": 0,
           "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 59,
           "SEL001": 0,
-          "SEL002": 12,
-          "SEL003": 0
+          "SEL002": 10,
+          "SEL003": 0,
+          "GEN007": 1
         }
       },
       "oracle": {
@@ -100,13 +106,13 @@
     "centralProject": "Microsoft.CodeAnalysis.LanguageServer",
     "performance": {
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, one worker",
-      "allocatedBytes": 23795192,
-      "wallMilliseconds": 96.6
+      "allocatedBytes": 33114808,
+      "wallMilliseconds": 106.8
     },
     "parallelPerformance": {
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
-      "allocatedBytes": 23797848,
-      "wallMilliseconds": 74.4
+      "allocatedBytes": 33222552,
+      "wallMilliseconds": 62.1
     }
   },
   "aspnetcore": {
@@ -125,12 +131,15 @@
           "one-without-deps": 1
         },
         "findings": {
-          "GEN001": 19,
-          "GEN002": 129,
+          "GEN001": 18,
+          "GEN002": 0,
           "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 19,
           "SEL001": 0,
-          "SEL002": 11,
-          "SEL003": 0
+          "SEL002": 15,
+          "SEL003": 0,
+          "GEN007": 1
         }
       },
       "oracle": {
@@ -165,5 +174,101 @@
       "allocatedBytes": 54982328,
       "wallMilliseconds": 153.4
     }
+  },
+  "garnet": {
+    "url": "https://github.com/microsoft/garnet",
+    "commit": "de481d1a459ca6cfeb54f35b362e614319ed1ce9",
+    "solution": "Garnet.slnx",
+    "properties": {},
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 52,
+          "no-tests": 29,
+          "one-with-deps": 12,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 0,
+          "GEN002": 0,
+          "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 0,
+          "SEL001": 0,
+          "SEL002": 4,
+          "SEL003": 0,
+          "GEN007": 0
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 52,
+        "noTests": 29,
+        "withDependencies": 11,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 0,
+        "excludedReferencesFromKept": 4,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 0,
+        "importReferences": 0,
+        "conditionedReferences": 0,
+        "wildcardReferences": 0,
+        "transformReferences": 0,
+        "undefinedPropertyReferences": 0,
+        "updateOrRemoveReferences": 0,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      },
+      "doctorExitCode": 0
+    },
+    "centralProject": "GarnetServer"
+  },
+  "iot": {
+    "url": "https://github.com/dotnet/iot",
+    "commit": "b9c9bb5ac2d32fe5626c08c8b9ec493fbd3296e5",
+    "solution": "iot-all.slnx",
+    "properties": {},
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 359,
+          "no-tests": 317,
+          "one-with-deps": 143,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 0,
+          "GEN002": 0,
+          "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 3,
+          "SEL001": 1,
+          "SEL002": 0,
+          "SEL003": 0,
+          "GEN007": 1
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 359,
+        "noTests": 317,
+        "withDependencies": 1,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 1,
+        "excludedReferencesFromKept": 0,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 1,
+        "importReferences": 4,
+        "conditionedReferences": 0,
+        "wildcardReferences": 1,
+        "transformReferences": 0,
+        "undefinedPropertyReferences": 3,
+        "updateOrRemoveReferences": 0,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      },
+      "doctorExitCode": 3
+    },
+    "centralProject": "Iot.Device.Bindings"
   }
 }
