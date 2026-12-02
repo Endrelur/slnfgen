@@ -373,6 +373,31 @@ test_msbuild_closure_json_refuses_a_link_as_its_target()
 
     capture python3 "$msbuild_tool" --repo "$SCRATCH/empty-repo" --projects X/X.csproj --json "$SCRATCH/link.json"
     assert_status 2
-    assert_contains "regular file" "$CAPTURED_OUT"
+    assert_contains "--json must name a regular file, not a link, a folder, a device or a pipe: $SCRATCH/link.json" "$CAPTURED_OUT"
     assert_eq "keep" "$(cat "$target")"
+}
+
+test_msbuild_closure_json_refuses_a_target_whose_folder_is_a_link_into_the_repository()
+{
+    local repo="$SCRATCH/linked-repo"
+    mkdir -p "$repo"
+    printf 'keep\n' > "$repo/Sol.slnx"
+    ln -s "$repo" "$SCRATCH/jlink"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects X/X.csproj --json "$SCRATCH/jlink/Sol.slnx"
+    assert_status 2
+    assert_contains "--json must not be inside the repository" "$CAPTURED_OUT"
+    assert_eq "keep" "$(cat "$repo/Sol.slnx")"
+}
+
+test_msbuild_closure_json_refuses_a_new_file_in_a_folder_linked_into_the_repository()
+{
+    local repo="$SCRATCH/linked-repo2"
+    mkdir -p "$repo/sub"
+    ln -s "$repo/sub" "$SCRATCH/jlink2"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects X/X.csproj --json "$SCRATCH/jlink2/new.json"
+    assert_status 2
+    assert_contains "--json must not be inside the repository" "$CAPTURED_OUT"
+    assert_no_file "$repo/sub/new.json"
 }

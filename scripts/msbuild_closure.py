@@ -716,15 +716,28 @@ def write_scratch_files(evaluation):
         handle.write(PROBE_TARGETS_TEXT)
 
 
+def check_json_target(path, repo):
+    """Refuses a --json target inside the repository, also when a link leads there, and a target that is not a regular file.
+
+    The parent folder and the target are compared after every link is followed, so a folder link into the repository cannot
+    make the tool overwrite a file of the repository.
+    """
+    absolute = os.path.abspath(path)
+    real_repo = os.path.realpath(repo)
+    real_parent = os.path.realpath(os.path.dirname(absolute))
+    if is_inside(absolute, repo) or is_inside(real_parent, real_repo) or is_inside(os.path.realpath(absolute), real_repo):
+        raise UsageError("--json must not be inside the repository, also through a link: %s" % path)
+    if os.path.lexists(absolute) and (os.path.islink(absolute) or not os.path.isfile(absolute)):
+        raise UsageError("--json must name a regular file, not a link, a folder, a device or a pipe: %s" % path)
+
+
 def run_closure(options, scratch):
     """Runs the whole computation in the scratch folder. Returns (exit code, JSON text)."""
     repo = os.path.abspath(options.repo)
     if not os.path.isdir(repo):
         raise UsageError("repository folder not found: %s" % options.repo)
-    if options.json and is_inside(os.path.abspath(options.json), repo):
-        raise UsageError("--json must not be inside the repository: %s" % options.json)
-    if options.json and os.path.lexists(options.json) and (os.path.islink(options.json) or not os.path.isfile(options.json)):
-        raise UsageError("--json must name a regular file, not a link, a folder, a device or a pipe: %s" % options.json)
+    if options.json:
+        check_json_target(options.json, repo)
     if is_inside(scratch, repo):
         raise EnvironmentProblem("the scratch folder is inside the repository; set TMPDIR to a folder outside it")
     universe = project_universe(repo, options)
@@ -768,7 +781,10 @@ def write_output(json_path, text):
         sys.stdout.write(text)
         return
     try:
-        with open(json_path, "w", encoding="utf-8", newline="\n") as handle:
+        # O_NOFOLLOW: a link put in place after the checks is not written through.
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+        file_descriptor = os.open(json_path, flags, 0o644)
+        with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
     except OSError as problem:
         raise UsageError("cannot write %s: %s" % (json_path, problem.strerror))
