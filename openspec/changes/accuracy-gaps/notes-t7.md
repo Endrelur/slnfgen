@@ -66,3 +66,33 @@ Decisions:
   follows it (with GEN006), an `Exclude` does not exclude it, so no reference is dropped on doubt.
 - A reader of a transform now says "a transform, a separator or other text around an item list is not evaluated" in
   place of "item lists are not evaluated", which is no longer true.
+
+## Measured (2026-12-03, merge head 6d5d3fe Release publish = "old", bdb3d0a Release publish = "new")
+
+Union oracle (`scripts/msbuild_closure.py --union Configuration=Debug,Release`), found/missed/extra pairs:
+
+| Repository | Starts | old | new |
+|---|---|---|---|
+| dotnet/extensions (RepoRoot, sandbox all-projects.slnx) | 10-start sample | 57/54/0 | 111/0/0 |
+| dotnet/extensions, all starts (scenario 94) | 155 | 971/120/0 | 1091/0/0 |
+| dotnet/aspire | 10-start sample | 45/22/3 | 45/22/3 |
+| dotnet/aspire | all 471 | 2189/1370/92 | 2189/1370/92 |
+| orleans, jellyfin, SkiaSharp, OrchardCore, PowerShell, nunit, Avalonia, azure-functions-host | 10-start samples | 166/0/0, 90/0/0, 31/0/12, 193/0/0, 32/0/8, 31/0/0, 188/0/0, 19/0/0 | the same |
+
+The aspire misses are not named lists: ProjectReference items in playground/Directory.Build.targets and eng/Testing.targets,
+a ConfigurationSchemaGenerator path property, and `@(_CandidateProjectReference->Exists())` (a transform, which stays not
+decided) in tests/Shared/RepoTesting/Aspire.RepoTesting.targets:61-62.
+
+Hand-made repositories (every project a start, union oracle): o8 6/0/0, o9 6/0/0, o13 3/0/0, s42 5/0/0, s90 2/0/0,
+s91 7/0/0, nested 6/0/0, order 5/0/0, relevance 6/0/0, selfref 5/0/0, wildremove 5/0/0 (old: 1 to 2 missed in each but
+s90); transform 4/1/0 with one GEN006 in both, as scenario 41 requires.
+
+Edges vs old, one filter per project and the sample configs: garnet, iot, sdk, roslyn identical; aspnetcore identical but
+Identity.FunctionalTests (83 -> 99 projects, nothing lost): its body has `<TestAssetProjectReference Include=
+"..\..\testassets\Identity.DefaultUI.WebSite\Identity.DefaultUI.WebSite.csproj" .../>` (line 18) and an unconditioned
+static `<ProjectReference Include="@(TestAssetProjectReference)" />` (line 21), so the website and its closure are project
+references of every evaluation. The oracle cannot judge it: every aspnetcore evaluation fails without a build
+(MSB4019, artifacts/bin/GenerateFiles/Directory.Build.props).
+
+aspnetcore single-worker guard, in-process Debug, medians of six alternating cells: 6d5d3fe 384.2 ms / 63.04 MB, bdb3d0a
+392.4 ms / 63.03 MB.
