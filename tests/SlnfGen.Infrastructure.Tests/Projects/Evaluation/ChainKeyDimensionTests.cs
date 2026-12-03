@@ -55,6 +55,40 @@ public sealed class ChainKeyDimensionTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ProjectsOfOneChain_OneEnumeratingConfigurationAndOneNot_GiveTheSameReferencesTogetherAndAlone(bool enumeratingFirst)
+    {
+        // Scenario 84 for the configuration: the chain is shared; one project reads Configuration and is evaluated per value, the
+        // other does not, and each gives the same references in a shared run, alone, and in parallel.
+        solution.WriteText("Directory.Build.props", PlainFile("""
+            <PropertyGroup><UseC>true</UseC></PropertyGroup>
+            <ItemGroup Condition="'$(UseC)' == 'true'"><ProjectReference Include="$(MSBuildThisFileDirectory)C\C.csproj" /></ItemGroup>
+            """));
+        solution.WriteText("P/Reads.csproj", SdkProject("""
+            <ItemGroup Condition="'$(Configuration)' == 'Debug'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            <ItemGroup Condition="'$(Configuration)' == 'Release'"><ProjectReference Include="..\D\D.csproj" /></ItemGroup>
+            """));
+        solution.WriteText("P/Plain.csproj", SdkProject("<ItemGroup><ProjectReference Include=\"..\\E\\E.csproj\" /></ItemGroup>"));
+        string[] order = enumeratingFirst ? ["P/Reads.csproj", "P/Plain.csproj"] : ["P/Plain.csproj", "P/Reads.csproj"];
+
+        var shared = new EvaluationRun();
+        Dictionary<string, List<string>> together = order.ToDictionary(path => path, path => Snapshot(ReadIn(shared, path)), StringComparer.Ordinal);
+        Dictionary<string, List<string>> alone = order.ToDictionary(path => path, path => Snapshot(ReadIn(new EvaluationRun(), path)), StringComparer.Ordinal);
+        var parallelRun = new EvaluationRun();
+        var parallel = new System.Collections.Concurrent.ConcurrentDictionary<string, List<string>>(StringComparer.Ordinal);
+        Parallel.ForEach(order, path => parallel[path] = Snapshot(ReadIn(parallelRun, path)));
+
+        Sorted(ReadIn(new EvaluationRun(), "P/Reads.csproj")).ShouldBeSamePathsAs(["B/B.csproj", "C/C.csproj", "D/D.csproj"]);
+        Sorted(ReadIn(new EvaluationRun(), "P/Plain.csproj")).ShouldBeSamePathsAs(["C/C.csproj", "E/E.csproj"]);
+        foreach (string path in order)
+        {
+            together[path].ShouldBe(alone[path], customMessage: path);
+            parallel[path].ShouldBe(alone[path], customMessage: path);
+        }
+    }
+
     private ProjectReferences ReadIn(EvaluationRun run, string path)
     {
         return Read(solution, run, path);

@@ -12,7 +12,7 @@ internal static class DimensionChains
     public static readonly string[] PropertyNames =
     [
         "TargetFramework", "TargetFrameworks", "TargetFrameworkIdentifier", "TargetFrameworkVersion", "LibFrameworks",
-        "NetCurrent", "SeenInProps", "UseC",
+        "NetCurrent", "SeenInProps", "UseC", "Configuration", "Configurations", "Platform", "Platforms", "Cfgs", "Plats",
     ];
 
     /// <summary>
@@ -64,6 +64,41 @@ internal static class DimensionChains
                     <PropertyGroup><TargetFrameworks>$(NetCurrent)-windows;net472</TargetFrameworks></PropertyGroup>
                     <ItemGroup Condition="'$(TargetFramework)' == '$(NetCurrent)-windows'"><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>
                     <ItemGroup Condition="'$(TargetFramework)' == 'net472'"><ProjectReference Include="..\Lib2\Lib2.csproj" /></ItemGroup>
+                    """)),
+            ],
+            ["15 configuration"] =
+            [
+                ("Directory.Build.props", Plain("<PropertyGroup Condition=\"'$(Configuration)' == 'Debug'\"><SeenInProps>true</SeenInProps></PropertyGroup>")),
+                (SliceChains.Project, Project("""
+                    <ItemGroup Condition="'$(Configuration)' == 'Debug'"><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>
+                    <ItemGroup Condition="'$(Configuration)' == 'Release'"><ProjectReference Include="..\Lib2\Lib2.csproj" /></ItemGroup>
+                    <ItemGroup Condition="'$(SeenInProps)' == 'true'"><ProjectReference Include="..\Lib3\Lib3.csproj" /></ItemGroup>
+                    """)),
+            ],
+            ["16 configurations list"] =
+            [
+                (SliceChains.Project, Project("""
+                    <PropertyGroup><Configurations>Debug;Release;Checked</Configurations></PropertyGroup>
+                    <ItemGroup Condition="'$(Configuration)' == 'Checked'"><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>
+                    """)),
+            ],
+            ["18 platforms"] =
+            [
+                (SliceChains.Project, Project("""
+                    <PropertyGroup><Platforms>x64;ARM64</Platforms></PropertyGroup>
+                    <ItemGroup Condition="'$(Platform)' == 'ARM64'"><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>
+                    <ItemGroup Condition="'$(Platform)' == 'x64'"><ProjectReference Include="..\Lib2\Lib2.csproj" /></ItemGroup>
+                    """)),
+            ],
+            ["81 configurations and platforms through a property"] =
+            [
+                ("eng/Versions.props", Plain("<PropertyGroup><Cfgs>Debug;Checked</Cfgs><Plats>x64;ARM64</Plats></PropertyGroup>")),
+                ("Directory.Build.props", Plain("""
+                    <Import Project="eng/Versions.props" />
+                    <PropertyGroup><Configurations>$(Cfgs)</Configurations><Platforms>$(Plats)</Platforms></PropertyGroup>
+                    """)),
+                (SliceChains.Project, Project("""
+                    <ItemGroup Condition="'$(Configuration)' == 'Checked' and '$(Platform)' == 'ARM64'"><ProjectReference Include="..\Lib1\Lib1.csproj" /></ItemGroup>
                     """)),
             ],
             ["86 imported condition"] =
