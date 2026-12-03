@@ -1,0 +1,743 @@
+#!/usr/bin/env python3
+"""Tests for scripts/collect-statistics.py. The collector runs against a fake slnfgen, a fake oracle and a fake dotnet, so
+these tests need neither dotnet nor the network. Each test group is a TestCase class; run one with its name as the
+argument, as scripts/tests/test-collect-statistics.sh does:
+
+    python3 scripts/tests/test_collect_statistics.py CollectorTests
+"""
+
+import ast
+import glob
+import importlib.util
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import unittest
+
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPTS_DIR = os.path.dirname(TESTS_DIR)
+REPO_ROOT = os.path.dirname(SCRIPTS_DIR)
+COLLECTOR = os.path.join(SCRIPTS_DIR, "collect-statistics.py")
+FIXTURES = os.path.join(TESTS_DIR, "fixtures")
+FAKE_DIR = os.path.join(FIXTURES, "fake")
+COLLECT_FIXTURES = os.path.join(FIXTURES, "collect")
+GOLDEN_REPO = os.path.join(COLLECT_FIXTURES, "golden-repo")
+TOOL_COMMIT = "4a8f10fdf1924b7aefa9c4e17e7ee85a810b5167"
+OTHER_COMMIT = "0123456789abcdef0123456789abcdef01234567"
+COLLECTED_ON = "2026-12-03"
+
+# The collector module has a hyphen in its name, so it is loaded by path for the unit tests of its functions.
+_spec = importlib.util.spec_from_file_location("collect_statistics", COLLECTOR)
+collect = importlib.util.module_from_spec(_spec) if os.path.exists(COLLECTOR) else None
+if collect is not None:
+    _spec.loader.exec_module(collect)
+
+
+def load_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def listing(root):
+    """Every file and folder below root with its size, as a sorted list, for the no-write checks."""
+    found = []
+    for directory, folders, files in os.walk(root):
+        for name in sorted(folders + files):
+            full = os.path.join(directory, name)
+            found.append((os.path.relpath(full, root), os.path.getsize(full) if os.path.isfile(full) else -1))
+    return sorted(found)
+
+
+class Workspace:
+    """A temporary folder with a fake tool directory, a git checkout of the golden repository, the pins, a data file and a
+    cache folder. The collector is run from here with every path pointed into the folder."""
+
+    def __init__(self, scenario=None, pins=None, name="golden", repo_source=GOLDEN_REPO, data=None):
+        self.root = tempfile.mkdtemp(prefix="collect-test-", dir=os.environ.get("TMPDIR"))
+        self.name = name
+        self.fake = os.path.join(self.root, "fake")
+        self.checkouts = os.path.join(self.root, "checkouts")
+        self.cache = os.path.join(self.root, "cache")
+        self.data = os.path.join(self.root, "data", "statistics.json")
+        self.fixtures = os.path.join(self.root, "fixtures.json")
+        os.makedirs(self.fake)
+        for file_name in ("fake-slnfgen.py", "fake-oracle.py", "fake-dotnet.py"):
+            shutil.copy(os.path.join(FAKE_DIR, file_name), self.fake)
+        self.set_scenario(scenario if scenario is not None else load_json(os.path.join(FAKE_DIR, "golden-scenario.json")))
+        self.commit = self._make_checkout(repo_source)
+        self.set_pins(pins)
+        if data is not None:
+            os.makedirs(os.path.dirname(self.data), exist_ok=True)
+            with open(self.data, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(data)
+
+    def close(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def set_scenario(self, scenario):
+        with open(os.path.join(self.fake, "scenario.json"), "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(scenario, handle, indent=2, sort_keys=True)
+
+    def scenario(self):
+        return load_json(os.path.join(self.fake, "scenario.json"))
+
+    def calls(self, prefix):
+        path = os.path.join(self.fake, "calls.log")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle if line.strip()]
+        return [row[1:] for row in rows if row[0] == prefix]
+
+    def _make_checkout(self, source):
+        target = os.path.join(self.checkouts, self.name)
+        shutil.copytree(source, target)
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "init", "-q", target], check=True)
+        subprocess.run(git + ["-C", target, "add", "-A"], check=True)
+        subprocess.run(git + ["-C", target, "commit", "-q", "-m", "golden"], check=True)
+        head = subprocess.run(["git", "-C", target, "rev-parse", "HEAD"], check=True, capture_output=True, text=True)
+        return head.stdout.strip()
+
+    def set_pins(self, pins=None):
+        if pins is None:
+            pins = {
+                self.name: {
+                    "url": "https://github.com/example/" + self.name,
+                    "commit": self.commit,
+                    "solution": "Golden.slnx",
+                    "properties": {},
+                    "purposes": ["corpus"],
+                    "note": "test",
+                }
+            }
+        with open(self.fixtures, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(pins, handle, indent=2)
+
+    def command(self, *extra, cli="fake-slnfgen.py", tool_commit=TOOL_COMMIT, tool_build="release-download", timing=False):
+        argv = [sys.executable, COLLECTOR,
+                "--cli", os.path.join(self.fake, cli),
+                "--fixtures", self.fixtures,
+                "--checkouts", self.checkouts,
+                "--data", self.data,
+                "--cache-dir", self.cache,
+                "--oracle", os.path.join(self.fake, "fake-oracle.py"),
+                "--make-solution", os.path.join(SCRIPTS_DIR, "make-solution.py"),
+                "--dotnet", os.path.join(self.fake, "fake-dotnet.py"),
+                "--collected-on", COLLECTED_ON]
+        if tool_commit is not None:
+            argv += ["--tool-commit", tool_commit]
+        if tool_build is not None:
+            argv += ["--tool-build", tool_build]
+        if timing:
+            argv.append("--timing")
+        return argv + list(extra)
+
+    def run(self, *extra, env=None, **options):
+        child_env = dict(os.environ)
+        if env:
+            child_env.update(env)
+        return subprocess.run(self.command(*extra, **options), capture_output=True, text=True, env=child_env)
+
+    def collect(self, *extra, **options):
+        return self.run(*extra, **options)
+
+    def data_json(self):
+        return load_json(self.data)
+
+    def run_result(self):
+        return self.data_json()["runs"][-1]
+
+
+def normalize_argument(value, workspace):
+    text = value
+    if text.startswith(workspace.checkouts):
+        text = "<checkout>" + text[len(workspace.checkouts) + len(os.sep) + len(workspace.name):]
+    if "collect-test-" in text and text.endswith(".json"):
+        text = "<json>"
+    return text
+
+
+class CollectorTests(unittest.TestCase):
+    """The collection itself: its refusals, the golden repository's numbers, its configuration, the oracle arguments and
+    the partial-run rule (scenarios 11 to 14, 35 to 37, 38, 45, 47 to 49)."""
+
+    def setUp(self):
+        self.ws = Workspace()
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_refuses_a_collection_without_tool_commit(self):
+        result = self.ws.run(tool_commit=None)
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_refuses_a_tool_build_that_is_not_a_known_name(self):
+        result = self.ws.run(tool_build="homemade")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_golden_repository_accuracy_matches_the_golden_json(self):
+        result = self.ws.collect()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        golden = load_json(os.path.join(COLLECT_FIXTURES, "golden-accuracy.json"))["accuracy"]
+        self.assertEqual(golden, self.ws.run_result()["results"][0]["accuracy"])
+
+    def test_the_oracle_receives_exactly_the_documented_arguments(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        golden = load_json(os.path.join(COLLECT_FIXTURES, "golden-oracle-arguments.json"))
+        actual = [[normalize_argument(value, self.ws) for value in call] for call in self.ws.calls("oracle")]
+        self.assertEqual(golden, actual)
+        for call in self.ws.calls("oracle"):
+            for forbidden in ("--start", "--stub-missing-imports", "--keep-scratch"):
+                self.assertNotIn(forbidden, call)
+
+    def test_the_slnfgen_configuration_matches_the_golden_file(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        config = load_json(os.path.join(self.ws.cache, "runs", self.ws.name, "slnfgen.json"))
+        self.assertTrue(config.pop("solution").endswith("checkouts/golden/Golden.slnx"))
+        self.assertEqual(load_json(os.path.join(COLLECT_FIXTURES, "golden-slnfgen-config.json")), {**config, "solution": "<solution>"})
+        self.assertNotIn("Configuration", json.dumps(config))
+
+    def test_the_run_records_the_tool_and_the_collector_facts_it_was_given(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        run = self.ws.run_result()
+        self.assertEqual("0.2.0", run["tool"]["version"])
+        self.assertEqual(TOOL_COMMIT, run["tool"]["commit"])
+        self.assertEqual("release-download", run["tool"]["buildConfiguration"])
+        self.assertEqual(64, len(run["tool"]["binarySha256"]))
+        self.assertEqual(COLLECTED_ON, run["collectedOn"])
+        self.assertEqual(["Debug", "Release"], run["oracle"]["configurations"])
+        self.assertEqual("9.0.100", run["results"][0]["dotnetSdk"])
+        self.assertEqual("absent", run["results"][0]["globalJson"])
+        self.assertEqual(6, self.ws.data_json()["repositories"][0]["projectCount"])
+
+    def test_a_partial_run_writes_nothing_and_exits_four(self):
+        original = json.dumps({"schemaVersion": 2, "generatedBy": "scripts/collect-statistics.py", "repositories": [], "runs": []})
+        self.setUp_data(original)
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["exit"] = 1
+        scenario["repos"]["Golden.slnx"]["findings"] = [{"id": "GEN001", "severity": "error", "message": "boom", "hint": ""}]
+        self.ws.set_scenario(scenario)
+        before = read_bytes(self.ws.data)
+        result = self.ws.collect()
+        self.assertEqual(4, result.returncode, result.stderr)
+        self.assertEqual(before, read_bytes(self.ws.data))
+
+    def setUp_data(self, text):
+        os.makedirs(os.path.dirname(self.ws.data), exist_ok=True)
+        with open(self.ws.data, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def test_exit_four_with_only_gen003_errors_is_accepted(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["exit"] = 4
+        scenario["repos"]["Golden.slnx"]["findings"].append({"id": "GEN003", "severity": "error", "message": "IIS Express", "hint": ""})
+        self.ws.set_scenario(scenario)
+        self.assertEqual(0, self.ws.collect().returncode)
+
+    def test_exit_four_with_a_gen001_error_fails_the_repository(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["exit"] = 4
+        scenario["repos"]["Golden.slnx"]["findings"].append({"id": "GEN001", "severity": "error", "message": "x", "hint": ""})
+        self.ws.set_scenario(scenario)
+        self.assertEqual(4, self.ws.collect().returncode)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_a_start_whose_pattern_matches_no_project_stops_the_run(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["findings"].append({"id": "SEL001", "severity": "warning", "message": "no match", "hint": ""})
+        self.ws.set_scenario(scenario)
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_a_checkout_at_another_commit_than_the_pin_is_refused(self):
+        self.ws.set_pins({self.ws.name: dict(load_json(self.ws.fixtures)[self.ws.name], commit=OTHER_COMMIT)})
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_an_untracked_file_in_a_checkout_is_refused(self):
+        with open(os.path.join(self.ws.checkouts, self.ws.name, "stray.txt"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_the_collection_writes_nothing_inside_a_checkout(self):
+        checkout = os.path.join(self.ws.checkouts, self.ws.name)
+        git_status = subprocess.run(["git", "-C", checkout, "status", "--porcelain"], capture_output=True, text=True).stdout
+        before = listing(checkout)
+        self.assertEqual(0, self.ws.collect().returncode)
+        self.assertEqual(before, listing(checkout))
+        self.assertEqual(git_status, subprocess.run(["git", "-C", checkout, "status", "--porcelain"], capture_output=True, text=True).stdout)
+
+    def test_child_processes_receive_only_the_allowlisted_variables(self):
+        secrets = {"GITHUB_TOKEN": "secret-one", "NUGET_API_KEY": "secret-two", "SSH_AUTH_SOCK": "/tmp/agent"}
+        self.assertEqual(0, self.ws.collect(env=secrets).returncode)
+        env_files = sorted(glob.glob(os.path.join(self.ws.fake, "env-*.json")))
+        self.assertTrue(env_files)
+        with open(env_files[0], encoding="utf-8") as handle:
+            seen = json.load(handle)
+        for name in secrets:
+            self.assertNotIn(name, seen)
+        for name in ("PATH", "HOME"):
+            self.assertIn(name, seen)
+        self.assertEqual("1", seen["DOTNET_CLI_TELEMETRY_OPTOUT"])
+        self.assertEqual("1", seen["DOTNET_NOLOGO"])
+        self.assertTrue(seen["TMPDIR"].startswith(self.ws.cache))
+
+    def test_a_pin_that_sets_configuration_is_refused(self):
+        pins = load_json(self.ws.fixtures)
+        pins[self.ws.name]["properties"] = {"Configuration": "Release"}
+        self.ws.set_pins(pins)
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual([], self.ws.calls("oracle"))
+
+    def test_a_tool_version_already_in_the_data_file_is_refused(self):
+        first = self.ws.collect()
+        self.assertEqual(0, first.returncode)
+        before = read_bytes(self.ws.data)
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertEqual(before, read_bytes(self.ws.data))
+
+    def test_a_cache_folder_inside_a_checkout_is_refused(self):
+        result = self.ws.run("--cache-dir", os.path.join(self.ws.checkouts, self.ws.name, "cache"))
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(self.ws.checkouts, self.ws.name, "cache")))
+
+    def test_a_missing_dotnet_is_an_environment_problem(self):
+        result = self.ws.run("--dotnet", os.path.join(self.ws.root, "no-such-dotnet"))
+        self.assertEqual(3, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_a_missing_cli_is_an_environment_problem(self):
+        result = self.ws.run(cli="no-such-slnfgen.py")
+        self.assertEqual(3, result.returncode, result.stderr)
+
+    def test_a_clean_fake_run_leaves_the_data_file_as_the_only_write(self):
+        before = listing(self.ws.root)
+        self.assertEqual(0, self.ws.collect().returncode)
+        after = listing(self.ws.root)
+        added = [item for item in after if item not in before]
+        self.assertTrue(any(path == os.path.join("data", "statistics.json") for path, _size in added), added)
+        self.assertTrue(all(path.startswith(("data", "cache", "fake")) for path, _size in added), added)
+
+    def test_the_collector_imports_only_the_standard_library(self):
+        with open(COLLECTOR, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        modules = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                modules.add(node.module.split(".")[0])
+        self.assertTrue(modules <= set(sys.stdlib_module_names), sorted(modules - set(sys.stdlib_module_names)))
+
+
+class CollectorTimingTests(unittest.TestCase):
+    """The timing runs: fresh processes, two warm-ups and seven recorded runs per mode (scenarios 11 and 50)."""
+
+    def setUp(self):
+        self.ws = Workspace()
+        pins = load_json(self.ws.fixtures)
+        pins[self.ws.name]["purposes"] = ["corpus", "timing"]
+        self.ws.set_pins(pins)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_timing_runs_three_modes_with_two_warm_ups_and_seven_recorded_runs(self):
+        result = self.ws.collect(timing=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        generates = [call for call in self.ws.calls("slnfgen") if call[:1] == ["generate"]]
+        self.assertEqual(1 + 3 * 9, len(generates))
+        self.assertEqual(3 * 9, len([call for call in generates if "/timing/" in call[1]]))
+        self.assertEqual(2 * 9, len([call for call in generates if "--parallel" in call]))
+        timing = self.ws.run_result()["results"][0]["timing"]
+        self.assertEqual(["single", "parallelAuto", "parallel4"], list(timing))
+        for mode in timing.values():
+            self.assertEqual(7, mode["runs"])
+            self.assertEqual(7, len(mode["runsMs"]))
+            self.assertLessEqual(mode["minMs"], mode["medianMs"])
+            self.assertLessEqual(mode["medianMs"], mode["maxMs"])
+            self.assertEqual(statistics.median(mode["runsMs"]), mode["medianMs"])
+        self.assertIn("<cache>/timing/golden/slnfgen.json", timing["single"]["command"])
+
+    def test_timing_configuration_matches_the_golden_file(self):
+        self.assertEqual(0, self.ws.collect(timing=True).returncode)
+        config = load_json(os.path.join(self.ws.cache, "timing", self.ws.name, "slnfgen.json"))
+        self.assertTrue(config.pop("solution").endswith("checkouts/golden/Golden.slnx"))
+        self.assertEqual(load_json(os.path.join(COLLECT_FIXTURES, "golden-timing-config.json")), {**config, "solution": "<solution>"})
+
+    def test_a_timed_repository_without_the_timing_option_is_refused(self):
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+
+class CacheTests(unittest.TestCase):
+    """The oracle cache: keyed by the inputs, never inside a checkout, refreshed on demand (scenario 39)."""
+
+    def setUp(self):
+        self.ws = Workspace()
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_a_second_run_with_the_same_key_does_not_run_the_oracle(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        first_calls = len(self.ws.calls("oracle"))
+        self.assertEqual(2, first_calls)
+        os.remove(self.ws.data)
+        self.assertEqual(0, self.ws.collect().returncode)
+        self.assertEqual(first_calls, len(self.ws.calls("oracle")))
+
+    def test_refresh_oracle_runs_the_oracle_again_and_overwrites_the_entries(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        os.remove(self.ws.data)
+        self.assertEqual(0, self.ws.collect("--refresh-oracle").returncode)
+        self.assertEqual(4, len(self.ws.calls("oracle")))
+
+    def test_the_cache_entry_holds_the_key_fields_and_the_oracle_output(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        entries = os.listdir(os.path.join(self.ws.cache, "oracle"))
+        self.assertEqual(2, len(entries))
+        entry = load_json(os.path.join(self.ws.cache, "oracle", entries[0]))
+        self.assertEqual({"configuration", "commit", "oracleSha256", "properties", "sdk", "universe"}, set(entry["key"]))
+        self.assertIn("closures", entry["oracle"])
+
+    def test_the_key_changes_with_each_input_and_not_otherwise(self):
+        base = dict(commit=TOOL_COMMIT, universe=["a.csproj", "b.csproj"], properties={}, configuration="Debug",
+                    oracle_sha256="ab" * 32, sdk="9.0.100")
+        key = collect.oracle_key(**base)
+        self.assertEqual(key, collect.oracle_key(**base))
+        changes = {
+            "commit": OTHER_COMMIT,
+            "universe": ["a.csproj"],
+            "properties": {"RepoRoot": "."},
+            "configuration": "Release",
+            "oracle_sha256": "cd" * 32,
+            "sdk": "8.0.100",
+        }
+        for field, value in changes.items():
+            self.assertNotEqual(key, collect.oracle_key(**{**base, field: value}), field)
+
+    def test_a_cache_folder_inside_the_repository_is_refused(self):
+        result = self.ws.run("--cache-dir", os.path.join(REPO_ROOT, "docs", "cache-probe"))
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertFalse(os.path.exists(os.path.join(REPO_ROOT, "docs", "cache-probe")))
+
+
+class TruthTests(unittest.TestCase):
+    """The truth is the union of the Debug and Release closures, and the sample rule picks the starts (scenario 40, and the
+    sample rule of the spec)."""
+
+    def test_a_project_in_only_one_configuration_is_in_the_truth(self):
+        debug = {"src/A.csproj", "src/B.csproj"}
+        release = {"src/A.csproj", "src/C.csproj"}
+        self.assertEqual({"src/A.csproj", "src/B.csproj", "src/C.csproj"}, collect.truth_of(debug, release))
+
+    def test_the_sample_rule_takes_every_project_below_ten(self):
+        projects = ["src/d.csproj", "src/A.csproj", "src/c.csproj", "src/B.csproj"]
+        self.assertEqual(["src/A.csproj", "src/B.csproj", "src/c.csproj", "src/d.csproj"], collect.sample_starts(projects))
+
+    def test_the_sample_rule_takes_ten_starts_at_floor_i_times_n_over_ten(self):
+        projects = ["p%02d.csproj" % index for index in range(25)]
+        picked = collect.sample_starts(projects)
+        self.assertEqual(10, len(picked))
+        expected_indexes = [(i * 25) // 10 for i in range(10)]
+        self.assertEqual([0, 2, 5, 7, 10, 12, 15, 17, 20, 22], expected_indexes)
+        self.assertEqual([projects[index] for index in expected_indexes], picked)
+
+    def test_the_sort_for_the_sample_ignores_case(self):
+        projects = ["zeta.csproj", "Alpha.csproj", "beta.csproj"] + ["x%d.csproj" % i for i in range(8)]
+        ordered = sorted(projects, key=lambda path: (path.lower(), path))
+        self.assertEqual(ordered[0], "Alpha.csproj")
+        self.assertEqual(ordered[:10][:3], ["Alpha.csproj", "beta.csproj", "x0.csproj"])
+        self.assertEqual(ordered[0], collect.sample_starts(projects)[0])
+
+    def test_a_repository_of_four_projects_has_four_samples(self):
+        projects = ["a/A.csproj", "b/B.csproj", "c/C.csproj", "d/D.csproj"]
+        self.assertEqual(4, len(collect.sample_starts(projects)))
+
+
+def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(), texts=None):
+    texts = texts or {}
+    return collect.RunContext(
+        universe=frozenset(universe),
+        edges=edges or {"Debug": {}, "Release": {}},
+        gen006_files=frozenset(gen006),
+        gen007_props=frozenset(gen007),
+        gen007_present=bool(gen007) if has_gen007 is None else has_gen007,
+        read_text=lambda path: texts.get(path, ""),
+    )
+
+
+class ClassifyTests(unittest.TestCase):
+    """Each category of the ground truth section, on small inputs (scenarios 41 and 46)."""
+
+    UNIVERSE = ["src/A.csproj", "src/B.csproj", "src/C.csproj"]
+
+    def test_an_incomplete_closure_makes_the_sample_invalid_with_null_counts(self):
+        sample = collect.classify_sample(
+            "src/A.csproj", {"src/A.csproj"}, {"src/A.csproj"}, False, True,
+            {"src/A.csproj"}, make_context(universe=self.UNIVERSE))
+        self.assertFalse(sample["valid"])
+        self.assertIsNone(sample["truth"])
+        self.assertIsNone(sample["complete"])
+
+    def test_a_complete_filter_with_a_scope_extra_is_still_complete(self):
+        sample = collect.classify_sample(
+            "src/A.csproj", {"src/A.csproj"}, {"src/A.csproj"}, True, True,
+            {"src/A.csproj", "ext/Ext.ilproj"}, make_context(universe=self.UNIVERSE))
+        self.assertTrue(sample["valid"])
+        self.assertEqual(1, sample["scopeExtra"])
+        self.assertEqual(0, sample["extra"])
+        self.assertTrue(sample["complete"])
+
+    def test_an_error_extra_makes_the_filter_incomplete(self):
+        sample = collect.classify_sample(
+            "src/A.csproj", {"src/A.csproj"}, {"src/A.csproj"}, True, True,
+            {"src/A.csproj", "src/B.csproj"}, make_context(universe=self.UNIVERSE))
+        self.assertEqual(1, sample["extra"])
+        self.assertFalse(sample["complete"])
+
+    def test_a_platform_extra_needs_an_os_construct_and_the_file_name_in_a_gen006_file(self):
+        text = "<Condition>$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(x))</Condition><Ref Include=\"B.csproj\" />"
+        with_construct = make_context(gen006=["src/A.csproj"], universe=self.UNIVERSE, texts={"src/A.csproj": text})
+        without = make_context(gen006=["src/A.csproj"], universe=self.UNIVERSE, texts={"src/A.csproj": text.replace("IsOSPlatform", "Other")})
+        self.assertTrue(collect.platform_extra("src/B.csproj", with_construct))
+        self.assertFalse(collect.platform_extra("src/B.csproj", without))
+
+    def test_the_file_name_match_ignores_case(self):
+        text = "IsWindows and <Ref Include=\"b.CSPROJ\" />"
+        context = make_context(gen006=["src/A.csproj"], universe=self.UNIVERSE, texts={"src/A.csproj": text})
+        self.assertTrue(collect.platform_extra("src/B.csproj", context))
+
+    def test_a_platform_extra_does_not_make_the_filter_incomplete(self):
+        text = "IsOSPlatform B.csproj"
+        context = make_context(gen006=["src/A.csproj"], universe=self.UNIVERSE, texts={"src/A.csproj": text})
+        sample = collect.classify_sample(
+            "src/A.csproj", {"src/A.csproj"}, {"src/A.csproj"}, True, True, {"src/A.csproj", "src/B.csproj"}, context)
+        self.assertEqual(1, sample["platformExtra"])
+        self.assertEqual(0, sample["extra"])
+        self.assertTrue(sample["complete"])
+
+    def test_a_miss_makes_the_filter_incomplete_and_counts_as_missed(self):
+        sample = collect.classify_sample(
+            "src/A.csproj", {"src/A.csproj", "src/B.csproj"}, {"src/A.csproj", "src/B.csproj"}, True, True,
+            {"src/A.csproj"}, make_context(universe=self.UNIVERSE))
+        self.assertEqual(2, sample["truth"])
+        self.assertEqual(1, sample["found"])
+        self.assertEqual(1, sample["missed"])
+        self.assertFalse(sample["complete"])
+
+
+class ExplainTests(unittest.TestCase):
+    """The four golden cases of the explanation rules (scenario 42)."""
+
+    def edges(self, *rows):
+        table = {}
+        for source, target, defined in rows:
+            table.setdefault(source, []).append((target, defined))
+        return {"Debug": table, "Release": {}}
+
+    def test_a_level_one_miss_is_named_by_a_gen006_finding(self):
+        context = make_context(gen006=["Directory.Build.targets"], universe=["src/A.csproj", "src/B.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "Directory.Build.targets")))
+        self.assertEqual(1, collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_a_level_two_miss_uses_a_gen007_property_that_the_defining_file_reads(self):
+        context = make_context(gen007=["TargetFramework"], universe=["src/A.csproj", "src/B.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/A.csproj")),
+                               texts={"src/A.csproj": "<Ref Include=\"$(TargetFramework)/x\" />"})
+        self.assertEqual(2, collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_a_run_level_only_miss_is_unexplained_and_counted_as_run_level(self):
+        context = make_context(gen007=["TargetFramework"], universe=["src/A.csproj", "src/B.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/A.csproj")),
+                               texts={"src/A.csproj": "<Ref Include=\"plain\" />"})
+        self.assertIsNone(collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+        sample = collect.classify_sample("src/A.csproj", {"src/A.csproj", "src/B.csproj"}, {"src/A.csproj", "src/B.csproj"},
+                                         True, True, {"src/A.csproj"}, context)
+        self.assertEqual(1, sample["unexplained"])
+
+    def test_a_miss_with_no_cause_is_unexplained(self):
+        context = make_context(universe=["src/A.csproj", "src/B.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/A.csproj")),
+                               texts={"src/A.csproj": "plain"})
+        self.assertIsNone(collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_every_defining_file_must_be_explained(self):
+        context = make_context(gen006=["src/A.csproj"], universe=["src/A.csproj", "src/B.csproj", "src/C.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/A.csproj"),
+                                                ("src/C.csproj", "src/B.csproj", "src/C.csproj")))
+        self.assertIsNone(collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj", "src/C.csproj"}, context))
+
+
+class ParseTests(unittest.TestCase):
+    """The two GEN006 forms and the two GEN007 forms are read; any other wording is refused (scenario 43)."""
+
+    def test_both_gen006_forms_name_their_file(self):
+        self.assertEqual(("GEN006", "src/Lib/Lib.csproj"),
+                         collect.parse_message("GEN006", "In 'src/Lib/Lib.csproj' line 5: the condition could not be decided."))
+        self.assertEqual(("GEN006", "packages/Avalonia/A.targets"),
+                         collect.parse_message("GEN006", "In 'packages/Avalonia/A.targets': 8 constructs could not be decided, the first at line 12: the condition."))
+
+    def test_both_gen007_forms_name_their_properties(self):
+        self.assertEqual(("GEN007", ["TargetFramework"]),
+                         collect.parse_message("GEN007", "Property 'TargetFramework' is not defined, so it counts as empty (first used in 'a/b.csproj' (line 57))."))
+        self.assertEqual(("GEN007", ["A", "B"]),
+                         collect.parse_message("GEN007", "2 properties are not defined, so they count as empty: A, B"))
+
+    def test_a_changed_gen006_wording_is_refused(self):
+        with self.assertRaises(collect.CollectorRefusal):
+            collect.parse_message("GEN006", "In 'src/Lib/Lib.csproj' at line 5: a new wording.")
+
+    def test_a_changed_gen007_wording_is_refused(self):
+        with self.assertRaises(collect.CollectorRefusal):
+            collect.parse_message("GEN007", "Property 'A' is missing, so it counts as zero.")
+
+    def test_a_gen006_message_with_no_quoted_file_is_refused(self):
+        with self.assertRaises(collect.CollectorRefusal):
+            collect.parse_message("GEN006", "the condition could not be decided at line 5")
+
+
+class PathTests(unittest.TestCase):
+    """Paths from .slnf files and finding messages become repository-relative, from the solution folder (scenario 44)."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="collect-paths-", dir=os.environ.get("TMPDIR"))
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_solution_in_a_subfolder_gives_repository_paths(self):
+        checkout = os.path.join(self.root, "repo")
+        solution_dir = os.path.join(checkout, "Rx.NET", "Source")
+        os.makedirs(solution_dir)
+        with open(os.path.join(solution_dir, "System.Reactive.slnx"), "w", encoding="utf-8") as handle:
+            handle.write('<Solution>\n  <Project Path="System.Reactive\\System.Reactive.csproj" />\n'
+                         '  <Project Path="..\\Other\\Other.csproj" />\n  <Project Path="Ext.ilproj" />\n</Solution>\n')
+        universe = collect.universe_of_solution(checkout, "Rx.NET/Source/System.Reactive.slnx")
+        self.assertEqual(["Rx.NET/Other/Other.csproj", "Rx.NET/Source/System.Reactive/System.Reactive.csproj"], universe)
+        self.assertEqual("Rx.NET/Source/System.Reactive/System.Reactive.csproj",
+                         collect.repo_path("System.Reactive\\System.Reactive.csproj", solution_dir, checkout))
+        self.assertEqual("Rx.NET/Source/Lib.csproj", collect.repo_path("Lib.csproj", solution_dir, checkout))
+
+    def test_a_generated_solution_outside_the_checkout_gives_the_same_repository_paths(self):
+        checkout = os.path.join(self.root, "repo")
+        for project in ("src/A/A.csproj", "tests/B/B.csproj"):
+            os.makedirs(os.path.dirname(os.path.join(checkout, project)))
+            with open(os.path.join(checkout, project), "w", encoding="utf-8") as handle:
+                handle.write("<Project />")
+        output_dir = os.path.join(self.root, "cache", "generated", "repo")
+        os.makedirs(output_dir)
+        text = collect.generated_solution_text(checkout, ["src/A/A.csproj", "tests/B/B.csproj"], output_dir)
+        output = os.path.join(output_dir, "all-projects.slnx")
+        with open(output, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+        projects = collect.universe_of_solution(checkout, output)
+        self.assertEqual(["src/A/A.csproj", "tests/B/B.csproj"], projects)
+        self.assertEqual(["../../../repo/src/A/A.csproj", "../../../repo/tests/B/B.csproj"],
+                         collect.solution_project_paths(output))
+        self.assertEqual("src/A/A.csproj", collect.repo_path(os.path.relpath(os.path.join(checkout, "src/A/A.csproj"), output_dir), output_dir, checkout))
+
+
+class VerifyTests(unittest.TestCase):
+    """--verify repeats the measurement and compares it (scenario 23)."""
+
+    def setUp(self):
+        self.ws = Workspace()
+        self.assertEqual(0, self.ws.collect().returncode)
+        self.stored = self.ws.data_json()
+        self.stored_bytes = read_bytes(self.ws.data)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_verify_passes_on_the_same_measurement_and_writes_nothing(self):
+        result = self.ws.run("--verify")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(self.stored_bytes, read_bytes(self.ws.data))
+
+    def test_verify_reports_a_changed_count_and_exits_one(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["filters"]["App"] = ["src/App/App.csproj", "src/Lib/Lib.csproj"]
+        self.ws.set_scenario(scenario)
+        result = self.ws.run("--verify")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("stored", result.stdout)
+        self.assertIn("missedProjects", result.stdout)
+        self.assertEqual(self.stored_bytes, read_bytes(self.ws.data))
+
+    def test_verify_refuses_a_different_tool_version_with_exit_three(self):
+        scenario = self.ws.scenario()
+        scenario["version"] = "0.2.1"
+        self.ws.set_scenario(scenario)
+        self.assertEqual(3, self.ws.run("--verify").returncode)
+
+    def test_verify_refuses_a_different_sdk_with_exit_three(self):
+        scenario = self.ws.scenario()
+        scenario["oracleSdk"] = "8.0.100"
+        self.ws.set_scenario(scenario)
+        self.assertEqual(3, self.ws.run("--verify").returncode)
+
+    def test_verify_of_one_repository_that_is_not_in_the_corpus_is_a_usage_error(self):
+        self.assertEqual(2, self.ws.run("--verify", "--repo", "nosuch").returncode)
+
+    def test_verify_by_repository_checks_the_named_repository(self):
+        result = self.ws.run("--verify", "--repo", self.ws.name)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+
+class VerifyTimingTests(unittest.TestCase):
+    """The 25 percent rule for timing in --verify (scenario 23). Each run spawns real processes, so the group is separate."""
+
+    def setUp(self):
+        self.ws = Workspace()
+        pins = load_json(self.ws.fixtures)
+        pins[self.ws.name]["purposes"] = ["corpus", "timing"]
+        self.ws.set_pins(pins)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_verify_timing_within_twenty_five_percent_passes_and_beyond_fails(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["delayMs"] = 200
+        self.ws.set_scenario(scenario)
+        self.assertEqual(0, self.ws.collect(timing=True).returncode)
+        self.assertEqual(0, self.ws.run("--verify").returncode)
+        scenario["repos"]["Golden.slnx"]["delayMs"] = 600
+        self.ws.set_scenario(scenario)
+        self.assertEqual(1, self.ws.run("--verify").returncode)
+
+
+class DocumentedOptionsTests(unittest.TestCase):
+    """--help lists every option of the spec (task check)."""
+
+    def test_help_lists_every_option(self):
+        result = subprocess.run([sys.executable, COLLECTOR, "--help"], capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        for option in ("--cli", "--tool-commit", "--tool-build", "--fixtures", "--checkouts", "--data", "--cache-dir",
+                       "--refresh-oracle", "--timing", "--verify", "--repo", "--help"):
+            self.assertIn(option, result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

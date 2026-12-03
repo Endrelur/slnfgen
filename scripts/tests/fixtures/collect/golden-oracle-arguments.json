@@ -1,0 +1,20 @@
+[
+  [
+    "--repo",
+    "<checkout>",
+    "--solution",
+    "Golden.slnx",
+    "--json",
+    "<json>"
+  ],
+  [
+    "--repo",
+    "<checkout>",
+    "--solution",
+    "Golden.slnx",
+    "--json",
+    "<json>",
+    "--property",
+    "Configuration=Release"
+  ]
+]

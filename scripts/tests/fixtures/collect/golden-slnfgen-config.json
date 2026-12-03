@@ -1,0 +1,77 @@
+{
+  "filters": [
+    {
+      "include": [
+        {
+          "project": "Old",
+          "withDependencies": true
+        }
+      ],
+      "name": "s000",
+      "output": {
+        "directory": "out"
+      }
+    },
+    {
+      "include": [
+        {
+          "project": "App",
+          "withDependencies": true
+        }
+      ],
+      "name": "s001",
+      "output": {
+        "directory": "out"
+      }
+    },
+    {
+      "include": [
+        {
+          "project": "Core",
+          "withDependencies": true
+        }
+      ],
+      "name": "s002",
+      "output": {
+        "directory": "out"
+      }
+    },
+    {
+      "include": [
+        {
+          "project": "Lib",
+          "withDependencies": true
+        }
+      ],
+      "name": "s003",
+      "output": {
+        "directory": "out"
+      }
+    },
+    {
+      "include": [
+        {
+          "project": "Other",
+          "withDependencies": true
+        }
+      ],
+      "name": "s004",
+      "output": {
+        "directory": "out"
+      }
+    },
+    {
+      "include": [
+        {
+          "project": "Util",
+          "withDependencies": true
+        }
+      ],
+      "name": "s005",
+      "output": {
+        "directory": "out"
+      }
+    }
+  ],
+  "solution": "<solution>"
+}

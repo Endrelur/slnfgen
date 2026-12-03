@@ -1,0 +1,1070 @@
+#!/usr/bin/env python3
+"""Collects the statistics of the benchmark corpus and writes them to docs/data/statistics.json (schema version 2).
+
+It runs a slnfgen executable on every pinned repository of fixtures.json, and it runs the MSBuild oracle
+(scripts/msbuild_closure.py) on the same repository in Debug and in Release. It compares the filters with the truth, explains
+the misses, and times the timed repositories. The oracle results are cached outside the repository, so a new slnfgen alone
+is cheap to measure. Nothing else writes numbers into the data file.
+
+Standard library only. The collector never writes inside a checkout, never fetches, restores or builds, and never edits a
+cache entry it did not create in this run. MSBuild evaluation runs the code that a repository supplies: run this only on
+pinned public repositories.
+
+Usage:
+    scripts/collect-statistics.py --cli PATH --tool-commit SHA --tool-build NAME [--timing] [--refresh-oracle]
+                                  [--fixtures FILE] [--checkouts DIR] [--data FILE] [--cache-dir DIR]
+    scripts/collect-statistics.py --verify [--repo NAME] --cli PATH [--fixtures FILE] [--checkouts DIR] [--data FILE]
+                                  [--cache-dir DIR]
+
+Exit status: 0 success; 1 a verify check failed; 2 a usage error or a refusal (nothing written); 3 an environment problem
+(no dotnet, the CLI cannot run, the SDK or the tool version differs during verify); 4 an incomplete run (nothing written).
+"""
+
+import argparse
+import collections
+import hashlib
+import json
+import os
+import posixpath
+import platform
+import re
+import shlex
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+EXIT_OK = 0
+EXIT_CHECK_FAILED = 1
+EXIT_USAGE = 2
+EXIT_ENVIRONMENT = 3
+EXIT_INCOMPLETE = 4
+
+SCHEMA_VERSION = 2
+GENERATOR_NAME = "scripts/collect-statistics.py"
+ORACLE_NAME = "msbuild_closure.py"
+PROJECT_EXTENSIONS = (".csproj", ".vbproj", ".fsproj", ".vcxproj", ".proj")
+CONFIGURATIONS = ("Debug", "Release")
+PURPOSES = ("integration", "corpus", "timing")
+GENERATE_PLACES = ("checkout", "cache")
+BUILD_CONFIGURATIONS = ("release-download", "published", "built")
+TIMING_MODES = (("single", []), ("parallelAuto", ["--parallel"]), ("parallel4", ["--parallel", "4"]))
+WARM_UP_RUNS = 2
+RECORDED_RUNS = 7
+TIMING_TOLERANCE = 0.25
+MINIMUM_EVALUATED_SHARE = 0.8
+SAMPLE_COUNT = 10
+OS_CONSTRUCTS = ("IsOSPlatform", "GetTargetPlatformIdentifier", "IsWindows", "IsLinux", "IsOSX", "$(OS)")
+CHILD_VARIABLES = ("PATH", "HOME", "LANG", "LC_ALL", "SystemRoot", "DOTNET_ROOT")
+
+COMMIT_PATTERN = re.compile(r"[0-9a-f]{40}")
+URL_PATTERN = re.compile(r"https://github\.com/[A-Za-z0-9._/-]+")
+SOLUTION_PATTERN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_./-]*")
+NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+VERSION_PATTERN = re.compile(r"\d+(\.\d+)+")
+DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+SLNX_PROJECT_PATTERN = re.compile(r'<Project\s+Path="([^"]+)"')
+SLN_PROJECT_PATTERN = re.compile(r'^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+)"', re.M)
+PATH_ATTRIBUTE_PATTERN = re.compile(r'(<Project\s+Path=")([^"]+)(")')
+GEN006_LINE = re.compile(r"^In '([^']+)' line \d+: .+$")
+GEN006_COUNT = re.compile(r"^In '([^']+)': \d+ constructs could not be decided, the first at line \d+: .+$")
+GEN007_ONE = re.compile(r"^Property '([^']+)' is not defined, so it counts as empty \(first used in '[^']+' \(line \d+\)\)\.?$")
+GEN007_LIST = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+?)\.?$")
+
+
+class CollectorRefusal(Exception):
+    """A usage error or a refusal: the collector writes nothing and exits with status 2."""
+
+
+class EnvironmentProblem(Exception):
+    """A problem of the machine (no dotnet, the CLI or the oracle cannot run): exit status 3."""
+
+
+class RepositoryFailure(Exception):
+    """A repository of the corpus did not complete: the run writes nothing and exits with status 4."""
+
+
+class RunContext:
+    """What the explanation and the platform rules need from one run: the universe, the oracle edges per configuration
+    (source -> list of (target, definedBy)), the files named by GEN006, the properties named by GEN007, whether a GEN007
+    finding exists, and a function that reads a repository file's text."""
+
+    def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text):
+        self.universe = frozenset(universe)
+        self.edges = edges
+        self.gen006_files = frozenset(gen006_files)
+        self.gen007_props = frozenset(gen007_props)
+        self.gen007_present = gen007_present
+        self.read_text = read_text
+
+
+# ---------------------------------------------------------------- pure rules
+
+def truth_of(debug_closure, release_closure):
+    """The truth of a start: the union of its Debug and Release closures."""
+    return set(debug_closure) | set(release_closure)
+
+
+def sample_starts(projects):
+    """The starts of a repository: every project when there are fewer than ten, else the projects at indexes
+    floor(i * n / 10), in the order of the lower-cased path."""
+    ordered = sorted(projects, key=lambda path: (path.lower(), path))
+    count = len(ordered)
+    if count < SAMPLE_COUNT:
+        return ordered
+    return [ordered[(index * count) // SAMPLE_COUNT] for index in range(SAMPLE_COUNT)]
+
+
+def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk):
+    """The cache key of one oracle run: the SHA-256 of the fields that decide its output."""
+    payload = {
+        "commit": commit,
+        "configuration": configuration,
+        "oracleSha256": oracle_sha256,
+        "properties": {name: properties[name] for name in sorted(properties)},
+        "sdk": sdk,
+        "universe": sorted(universe),
+    }
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def repo_path(raw, solution_dir, checkout):
+    """A path written in a .slnf file or a finding message, relative to the solution folder, as a repository path with
+    forward slashes."""
+    joined = os.path.normpath(os.path.join(solution_dir, raw.replace("\\", "/")))
+    return os.path.relpath(joined, checkout).replace(os.sep, "/")
+
+
+def uses_property(text, name):
+    return ("$(%s)" % name) in text or ("$(%s." % name) in text
+
+
+def platform_extra(extra, context):
+    """True when a GEN006 file holds an operating-system construct and names the extra project's file (case-insensitive)."""
+    file_name = posixpath.basename(extra).lower()
+    for name in sorted(context.gen006_files):
+        text = context.read_text(name)
+        if any(construct in text for construct in OS_CONSTRUCTS) and file_name in text.lower():
+            return True
+    return False
+
+
+def explain_miss(missed, truth, context):
+    """The explanation level of a miss: 1 when every defining file has a GEN006 finding, 2 when every defining file is
+    explained at level 1 or reads a GEN007 property, and None otherwise."""
+    defining = set()
+    for configuration in CONFIGURATIONS:
+        for source, rows in context.edges.get(configuration, {}).items():
+            if source in truth:
+                defining.update(defined for target, defined in rows if target == missed)
+    if not defining:
+        return None
+    if all(name in context.gen006_files for name in defining):
+        return 1
+    if context.gen007_props and all(
+            name in context.gen006_files or any(uses_property(context.read_text(name), prop) for prop in context.gen007_props)
+            for name in defining):
+        return 2
+    return None
+
+
+def classify_sample(start, closure_debug, closure_release, complete_debug, complete_release, filter_projects, context):
+    """One sample: the counts of the ground truth section. An incomplete closure makes the sample invalid, and every count
+    is then None."""
+    if not (complete_debug and complete_release):
+        return {key: None for key in SAMPLE_KEYS} | {"project": start, "valid": False}
+    truth = truth_of(closure_debug, closure_release)
+    filter_set = set(filter_projects)
+    missed = truth - filter_set
+    extras = filter_set - truth
+    scope = [name for name in extras if name not in context.universe]
+    in_universe = [name for name in extras if name in context.universe]
+    platform = [name for name in in_universe if platform_extra(name, context)]
+    error = [name for name in in_universe if name not in platform]
+    level_one = level_two = unexplained = 0
+    for name in missed:
+        level = explain_miss(name, truth, context)
+        if level == 1:
+            level_one += 1
+        elif level == 2:
+            level_two += 1
+        else:
+            unexplained += 1
+    return {
+        "project": start,
+        "valid": True,
+        "truth": len(truth),
+        "found": len(truth & filter_set),
+        "missed": len(missed),
+        "extra": len(error),
+        "platformExtra": len(platform),
+        "scopeExtra": len(scope),
+        "complete": not missed and not error,
+        "explainedLevel1": level_one,
+        "explainedLevel2": level_two,
+        "unexplained": unexplained,
+    }
+
+
+SAMPLE_KEYS = ("truth", "found", "missed", "extra", "platformExtra", "scopeExtra", "complete",
+               "explainedLevel1", "explainedLevel2", "unexplained")
+
+
+def aggregate(samples, run_has_gen007):
+    """The accuracy block of one repository, from its samples. Only valid samples count towards the totals."""
+    valid = [sample for sample in samples if sample["valid"]]
+
+    def total(field):
+        return sum(sample[field] for sample in valid)
+
+    unexplained = total("unexplained")
+    return collections.OrderedDict([
+        ("sampled", len(samples)),
+        ("validSamples", len(valid)),
+        ("incompleteSamples", len(samples) - len(valid)),
+        ("groundTruthProjects", total("truth")),
+        ("foundProjects", total("found")),
+        ("missedProjects", total("missed")),
+        ("extraProjects", total("extra")),
+        ("platformExtraProjects", total("platformExtra")),
+        ("scopeExtraProjects", total("scopeExtra")),
+        ("completeFilters", sum(1 for sample in valid if sample["complete"])),
+        ("explainedLevel1", total("explainedLevel1")),
+        ("explainedLevel2", total("explainedLevel2")),
+        ("unexplainedMisses", unexplained),
+        ("unexplainedRunLevelOnly", unexplained if run_has_gen007 else 0),
+        ("samples", [ordered_sample(sample) for sample in samples]),
+    ])
+
+
+def ordered_sample(sample):
+    order = ("project", "valid", "truth", "found", "missed", "extra", "platformExtra", "scopeExtra", "complete",
+             "explainedLevel1", "explainedLevel2", "unexplained")
+    return collections.OrderedDict((key, sample[key]) for key in order)
+
+
+def parse_message(finding_id, message):
+    """Reads a GEN006 or GEN007 message in one of the known wordings. GEN006 gives the quoted file as written. GEN007 gives
+    the list of property names. Any other wording is refused, so a miss is never classified on a guess."""
+    if finding_id == "GEN006":
+        for pattern in (GEN006_LINE, GEN006_COUNT):
+            match = pattern.match(message)
+            if match:
+                return "GEN006", match.group(1)
+        raise CollectorRefusal("unknown GEN006 wording, the collector does not classify it: %s" % message)
+    if finding_id == "GEN007":
+        match = GEN007_ONE.match(message)
+        if match:
+            return "GEN007", [match.group(1)]
+        match = GEN007_LIST.match(message)
+        if match and int(match.group(1)) == len(match.group(2).split(", ")):
+            return "GEN007", match.group(2).split(", ")
+        raise CollectorRefusal("unknown GEN007 wording, the collector does not classify it: %s" % message)
+    raise ValueError("parse_message reads GEN006 and GEN007 only")
+
+
+def solution_project_paths(solution_path):
+    """The Path values of a .sln or .slnx file as written, with forward slashes, filtered to the project extensions."""
+    with open(solution_path, encoding="utf-8-sig", errors="replace") as handle:
+        text = handle.read()
+    if solution_path.endswith(".slnx"):
+        paths = SLNX_PROJECT_PATTERN.findall(text)
+    else:
+        paths = SLN_PROJECT_PATTERN.findall(text)
+    return [path.replace("\\", "/") for path in paths if path.lower().endswith(PROJECT_EXTENSIONS)]
+
+
+def universe_of_solution(checkout, solution):
+    """The sorted repository paths of the projects that a solution lists. The solution is relative to the checkout or
+    absolute, and a project listed outside the checkout is refused, as the oracle refuses it."""
+    solution_path = os.path.abspath(os.path.join(checkout, solution))
+    if not os.path.isfile(solution_path):
+        raise CollectorRefusal("solution not found: %s" % solution)
+    solution_dir = os.path.dirname(solution_path)
+    projects = set()
+    for raw in solution_project_paths(solution_path):
+        joined = os.path.normpath(os.path.join(solution_dir, raw))
+        relative = os.path.relpath(joined, checkout).replace(os.sep, "/")
+        if relative == ".." or relative.startswith("../"):
+            raise CollectorRefusal("the solution lists a project outside the repository: %s" % raw)
+        projects.add(relative)
+    if not projects:
+        raise CollectorRefusal("the solution %s has no projects" % solution)
+    return sorted(projects)
+
+
+def repository_solution_text(projects):
+    """A .slnx text that lists repository paths, as make-solution.py writes them."""
+    lines = ["<Solution>"] + ['  <Project Path="%s" />' % project for project in projects] + ["</Solution>", ""]
+    return "\n".join(lines)
+
+
+def rewrite_generated_solution(text, output_dir, checkout):
+    """Rewrites every Project Path so that it is relative to the folder of the generated file, which lies outside the
+    checkout. The rewriting is the only change."""
+    def rewrite(match):
+        target = os.path.join(checkout, match.group(2).replace("/", os.sep))
+        relative = os.path.relpath(os.path.normpath(target), output_dir).replace(os.sep, "/")
+        return match.group(1) + relative + match.group(3)
+    return PATH_ATTRIBUTE_PATTERN.sub(rewrite, text)
+
+
+def generated_solution_text(checkout, projects, output_dir):
+    return rewrite_generated_solution(repository_solution_text(projects), output_dir, checkout)
+
+
+def slnfgen_config(solution_path, config_dir, properties, checkout, filters):
+    """The configuration file of slnfgen. Property values are paths relative to the checkout in the pin; the file states them
+    relative to its own folder, with a trailing slash."""
+    relative_solution = os.path.relpath(solution_path, config_dir).replace(os.sep, "/")
+    config = {"filters": filters, "solution": relative_solution}
+    if properties:
+        config["properties"] = {name: config_property_value(value, checkout, config_dir) for name, value in properties.items()}
+    return config
+
+
+def config_property_value(value, checkout, config_dir):
+    absolute = os.path.normpath(os.path.join(checkout, value))
+    relative = os.path.relpath(absolute, config_dir).replace(os.sep, "/")
+    return relative if relative.endswith("/") else relative + "/"
+
+
+def oracle_property_value(value, checkout):
+    absolute = os.path.normpath(os.path.join(checkout, value)).replace(os.sep, "/")
+    return absolute if absolute.endswith("/") else absolute + "/"
+
+
+# ---------------------------------------------------------------- processes and files
+
+def command_for(path):
+    """A .py tool runs with this interpreter, so that the collector works where a script is not executable."""
+    if path.lower().endswith(".py"):
+        return [sys.executable, path]
+    return [path]
+
+
+def child_environment(cache):
+    """The only variables that a child process receives: the allowlist, and the folders of the cache."""
+    environment = {name: os.environ[name] for name in CHILD_VARIABLES if name in os.environ}
+    environment.update({
+        "TMPDIR": os.path.join(cache, "tmp"),
+        "DOTNET_CLI_HOME": os.path.join(cache, "dotnet-home"),
+        "NUGET_PACKAGES": os.path.join(cache, "nuget"),
+        "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+        "DOTNET_NOLOGO": "1",
+    })
+    return environment
+
+
+def run_process(argv, cwd, environment, what):
+    try:
+        return subprocess.run(argv, cwd=cwd, env=environment, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", check=False)
+    except OSError as problem:
+        raise EnvironmentProblem("cannot run %s: %s" % (what, problem.strerror or problem))
+
+
+def git_output(checkout, *arguments):
+    result = subprocess.run(["git", "--no-optional-locks", "-C", checkout] + list(arguments), capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", check=False)
+    return result.returncode, result.stdout
+
+
+def read_text(path):
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def write_text(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def write_json(path, value):
+    write_text(path, json.dumps(value, indent=2, sort_keys=False, ensure_ascii=False) + "\n")
+
+
+def sha256_of_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def default_cache_dir():
+    if sys.platform == "darwin":
+        base = os.path.join(os.path.expanduser("~"), "Library", "Caches")
+    elif os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "slnfgen-statistics")
+
+
+def is_inside(path, folder):
+    relative = os.path.relpath(path, folder)
+    return relative == "." or not (relative == ".." or relative.startswith(".." + os.sep) or os.path.isabs(relative))
+
+
+# ---------------------------------------------------------------- pins, checkouts and cache
+
+def load_pins(path):
+    """Reads fixtures.json and checks every entry the collector uses. Returns the entries in file order."""
+    try:
+        pins = read_json(path)
+    except (OSError, ValueError) as problem:
+        raise CollectorRefusal("cannot read the pins file %s: %s" % (path, problem))
+    if not isinstance(pins, dict) or not pins:
+        raise CollectorRefusal("the pins file must hold a JSON object with at least one entry")
+    for name, entry in pins.items():
+        problems = pin_problems(name, entry)
+        if problems:
+            raise CollectorRefusal("; ".join(problems))
+    return pins
+
+
+def pin_problems(name, entry):
+    if not NAME_PATTERN.fullmatch(name):
+        return ["'%s' is not a valid name" % name]
+    if not isinstance(entry, dict):
+        return ["'%s' must be a JSON object" % name]
+    problems = []
+    if not isinstance(entry.get("url"), str) or not URL_PATTERN.fullmatch(entry["url"]):
+        problems.append("'%s' url must be an https GitHub URL" % name)
+    if not isinstance(entry.get("commit"), str) or not COMMIT_PATTERN.fullmatch(entry["commit"]):
+        problems.append("'%s' commit must be 40 lowercase hexadecimal characters" % name)
+    solution = entry.get("solution")
+    if not isinstance(solution, str) or not SOLUTION_PATTERN.fullmatch(solution) or ".." in solution.split("/"):
+        problems.append("'%s' solution must be a relative path without '..'" % name)
+    properties = entry.get("properties", {})
+    if not isinstance(properties, dict) or not all(isinstance(value, str) for value in properties.values()):
+        problems.append("'%s' properties must be an object of strings" % name)
+    elif any(key.lower() == "configuration" for key in properties):
+        problems.append("'%s' sets Configuration, which the collector never sets (the oracle is run in Debug and Release)" % name)
+    purposes = entry.get("purposes", [])
+    if not isinstance(purposes, list) or not all(purpose in PURPOSES for purpose in purposes):
+        problems.append("'%s' purposes must be a list of %s" % (name, ", ".join(PURPOSES)))
+    if entry.get("generate") not in (None,) + GENERATE_PLACES:
+        problems.append("'%s' generate must be checkout or cache" % name)
+    return problems
+
+
+def check_checkout(name, entry, checkouts):
+    """A checkout is used only when its HEAD is the pin and git status prints nothing. Nothing is fetched or re-pinned."""
+    folder = os.path.join(checkouts, name)
+    if not os.path.isdir(os.path.join(folder, ".git")) and not os.path.isfile(os.path.join(folder, ".git")):
+        raise CollectorRefusal("the checkout of '%s' is missing at %s (run scripts/fetch-fixtures.sh %s)" % (name, folder, name))
+    code, head = git_output(folder, "rev-parse", "HEAD")
+    if code != 0 or head.strip() != entry["commit"]:
+        raise CollectorRefusal("the checkout of '%s' is at %s, not at the pin %s" % (name, head.strip() or "no commit", entry["commit"]))
+    code, status = git_output(folder, "status", "--porcelain")
+    if code != 0 or status.strip():
+        raise CollectorRefusal("the checkout of '%s' has changes or untracked files; it must be clean" % name)
+    return os.path.abspath(folder)
+
+
+def check_cache_location(cache, repo_root, checkouts):
+    """A cache folder inside the repository or inside a checkout is refused."""
+    real_cache = os.path.realpath(cache)
+    protected = [repo_root, checkouts]
+    if os.path.isdir(checkouts):
+        protected += [os.path.join(checkouts, child) for child in os.listdir(checkouts)]
+    for folder in protected:
+        if is_inside(real_cache, os.path.realpath(folder)):
+            raise CollectorRefusal("the cache folder %s is inside %s; choose a folder outside the repository and its checkouts" % (cache, folder))
+    return os.path.abspath(cache)
+
+
+def prepare_cache(cache):
+    for sub in ("oracle", "runs", "timing", "generated", "tmp", "dotnet-home", "nuget"):
+        os.makedirs(os.path.join(cache, sub), exist_ok=True)
+
+
+def read_tool_version(cli, cache, args):
+    result = run_process(command_for(cli) + ["--version"], cache, child_environment(cache), "the CLI")
+    if result.returncode != 0:
+        raise EnvironmentProblem("the CLI exited with %d for --version: %s" % (result.returncode, result.stderr.strip()[-300:]))
+    tokens = result.stdout.strip().split()
+    version = tokens[-1] if tokens else ""
+    if not VERSION_PATTERN.fullmatch(version):
+        raise EnvironmentProblem("the CLI printed no dotted version for --version: %r" % result.stdout.strip())
+    return version
+
+
+def sdk_version(dotnet, checkout, cache):
+    """The SDK that dotnet --version reports in the folder, with the minimal environment."""
+    result = run_process(command_for(dotnet) + ["--version"], checkout, child_environment(cache), "dotnet")
+    if result.returncode != 0 or not result.stdout.strip():
+        raise EnvironmentProblem("dotnet --version failed in %s: %s" % (checkout, result.stderr.strip()[-300:]))
+    return result.stdout.strip().splitlines()[0].strip()
+
+
+class Settings:
+    """The options of one run, with the paths resolved."""
+
+    def __init__(self, args):
+        self.repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.cli = args.cli
+        self.fixtures = os.path.abspath(args.fixtures)
+        self.checkouts = os.path.abspath(args.checkouts)
+        self.data = os.path.abspath(args.data)
+        self.cache = check_cache_location(args.cache_dir or default_cache_dir(), self.repo_root, self.checkouts)
+        self.refresh = bool(args.refresh_oracle)
+        self.timing = bool(args.timing)
+        self.oracle = os.path.abspath(args.oracle)
+        self.make_solution = os.path.abspath(args.make_solution)
+        self.dotnet = args.dotnet
+        self.oracle_sha256 = sha256_of_file(self.oracle) if os.path.isfile(self.oracle) else None
+        self.argv = sys.argv[1:]
+
+
+def load_data(path):
+    """The data file, or None when it does not exist. A file of another schema is refused."""
+    if not os.path.exists(path):
+        return None
+    try:
+        data = read_json(path)
+    except ValueError as problem:
+        raise CollectorRefusal("the data file %s is not valid JSON: %s" % (path, problem))
+    if data.get("schemaVersion") != SCHEMA_VERSION:
+        raise CollectorRefusal("the data file %s has schemaVersion %r; the collector writes schema %d" % (path, data.get("schemaVersion"), SCHEMA_VERSION))
+    return data
+
+
+def version_key(version):
+    return tuple(int(part) for part in version.split("."))
+
+
+# ---------------------------------------------------------------- one repository
+
+def generate_outside(name, checkout, settings, cache):
+    """Generates the solution of an entry with generate cache: make-solution.py writes the repository paths, and the
+    collector rewrites them relative to its own folder, outside the checkout."""
+    folder = os.path.join(cache, "generated", name)
+    os.makedirs(folder, exist_ok=True)
+    repo_file = os.path.join(folder, "repo-relative.slnx")
+    result = run_process(command_for(settings.make_solution) + ["--repo", checkout, "--output", repo_file],
+                         cache, child_environment(cache), "make-solution.py")
+    if result.returncode != 0:
+        raise RepositoryFailure("make-solution.py failed for %s: %s" % (name, result.stderr.strip()[-300:]))
+    projects = re.findall(r'<Project\s+Path="([^"]+)"', read_text(repo_file))
+    text = generated_solution_text(checkout, [project.replace("\\", "/") for project in projects], folder)
+    all_projects = os.path.join(folder, "all-projects.slnx")
+    write_text(all_projects, text)
+    return all_projects
+
+
+def oracle_arguments(checkout, solution_argument, json_path, properties, configuration):
+    arguments = ["--repo", checkout] + solution_argument + ["--json", json_path]
+    for name in sorted(properties):
+        arguments += ["--property", "%s=%s" % (name, oracle_property_value(properties[name], checkout))]
+    if configuration == "Release":
+        arguments += ["--property", "Configuration=Release"]
+    return arguments
+
+
+def run_oracle(name, entry, checkout, universe, solution_argument, configuration, sdk, settings):
+    """One oracle run, from the cache when its key is there. Only exit status 0 and 1 are kept; other statuses stop."""
+    key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk)
+    entry_path = os.path.join(settings.cache, "oracle", key + ".json")
+    if os.path.exists(entry_path) and not settings.refresh:
+        cached = read_json(entry_path)
+        return cached["exitCode"], cached["oracle"]
+    scratch_json = os.path.join(settings.cache, "tmp", "oracle-%s-%s.json" % (name, key[:16]))
+    if os.path.exists(scratch_json):
+        os.remove(scratch_json)
+    arguments = oracle_arguments(checkout, solution_argument, scratch_json, entry.get("properties", {}), configuration)
+    result = run_process(command_for(settings.oracle) + arguments, os.path.join(settings.cache, "tmp"),
+                         child_environment(settings.cache), "the oracle")
+    if result.returncode not in (0, 1):
+        raise EnvironmentProblem("the oracle exited with %d for %s (%s): %s" % (
+            result.returncode, name, configuration, result.stderr.strip()[-400:]))
+    if not os.path.exists(scratch_json):
+        raise EnvironmentProblem("the oracle exited with %d for %s (%s) and wrote no JSON" % (result.returncode, name, configuration))
+    oracle_output = read_json(scratch_json)
+    os.remove(scratch_json)
+    write_json(entry_path, {"key": {
+        "commit": entry["commit"],
+        "configuration": configuration,
+        "oracleSha256": settings.oracle_sha256,
+        "properties": {k: entry.get("properties", {})[k] for k in sorted(entry.get("properties", {}))},
+        "sdk": sdk,
+        "universe": sorted(universe),
+    }, "exitCode": result.returncode, "oracle": oracle_output})
+    return result.returncode, oracle_output
+
+
+def closure_of(oracle_output, start):
+    record = oracle_output["closures"][start]
+    return set(record["closure"]), bool(record["complete"])
+
+
+def run_cli_generate(name, config_path, settings, run_folder):
+    """One slnfgen run for the configuration: returns the report, after the exit-status and SEL001 rules."""
+    result = run_process(command_for(settings.cli) + ["generate", config_path, "--format", "json"], run_folder,
+                         child_environment(settings.cache), "the CLI")
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        raise RepositoryFailure("the CLI printed no JSON report for %s (exit %d): %s" % (name, result.returncode, result.stderr.strip()[-300:]))
+    findings = report.get("findings", [])
+    if any(finding.get("id") == "SEL001" for finding in findings):
+        raise CollectorRefusal("%s: a start pattern matches no project or more than one (SEL001); this is a bug in the pattern choice" % name)
+    errors = [finding for finding in findings if finding.get("severity") == "error"]
+    written = all(os.path.isfile(filter_report.get("outputPath", "")) for filter_report in report.get("filters", []))
+    accepted = result.returncode == 0 or (result.returncode == 4 and all(finding.get("id") == "GEN003" for finding in errors))
+    if not accepted or not written:
+        raise RepositoryFailure("the CLI exited with %d for %s and the filters are %s" % (
+            result.returncode, name, "written" if written else "incomplete"))
+    return report
+
+
+def read_filter_projects(path, solution_dir, checkout):
+    document = read_json(path)
+    return {repo_path(project, solution_dir, checkout) for project in document["solution"]["projects"]}
+
+
+def measure_accuracy(name, entry, checkout, settings):
+    """Runs the oracle in Debug and Release, the CLI once with one filter per sample, and classifies every sample.
+    Returns the result block, without timing."""
+    cache = settings.cache
+    if entry.get("generate") == "cache":
+        solution_path = generate_outside(name, checkout, settings, cache)
+        universe = universe_of_solution(checkout, solution_path)
+        solution_argument = ["--projects"] + universe
+    else:
+        solution_path = os.path.join(checkout, entry["solution"])
+        universe = universe_of_solution(checkout, entry["solution"])
+        solution_argument = ["--solution", entry["solution"]]
+    solution_dir = os.path.dirname(solution_path)
+    sdk = sdk_version(settings.dotnet, checkout, cache)
+    _, debug = run_oracle(name, entry, checkout, universe, solution_argument, "Debug", sdk, settings)
+    _, release = run_oracle(name, entry, checkout, universe, solution_argument, "Release", sdk, settings)
+    for oracle_output in (debug, release):
+        if set(oracle_output["closures"]) != set(universe):
+            raise CollectorRefusal("the oracle's closures of %s do not cover the solution's projects" % name)
+
+    starts = sample_starts(universe)
+    run_folder = os.path.join(cache, "runs", name)
+    out_folder = os.path.join(run_folder, "out")
+    shutil.rmtree(out_folder, ignore_errors=True)
+    filters = []
+    for index, start in enumerate(starts):
+        pattern = pattern_of(start, universe, solution_dir, checkout)
+        filters.append({"include": [{"project": pattern, "withDependencies": True}], "name": "s%03d" % index,
+                        "output": {"directory": "out"}})
+    config = slnfgen_config(solution_path, run_folder, entry.get("properties", {}), checkout, filters)
+    config_path = os.path.join(run_folder, "slnfgen.json")
+    write_json(config_path, config)
+    report = run_cli_generate(name, config_path, settings, run_folder)
+
+    by_name = {filter_report["name"]: filter_report for filter_report in report.get("filters", [])}
+    filter_sets = {}
+    for index, start in enumerate(starts):
+        filter_report = by_name.get("s%03d" % index)
+        if filter_report is None:
+            raise RepositoryFailure("the CLI report has no filter for %s" % start)
+        filter_sets[start] = read_filter_projects(filter_report["outputPath"], solution_dir, checkout)
+        if start not in filter_sets[start]:
+            raise CollectorRefusal("the filter of %s does not contain the start itself; the pattern is wrong" % start)
+
+    findings = report.get("findings", [])
+    context = build_context(universe, debug, release, findings, solution_dir, checkout)
+    samples = []
+    for start in starts:
+        closure_debug, complete_debug = closure_of(debug, start)
+        closure_release, complete_release = closure_of(release, start)
+        samples.append(classify_sample(start, closure_debug, closure_release, complete_debug, complete_release,
+                                       filter_sets[start], context))
+    accuracy = aggregate(samples, context.gen007_present)
+    evaluated = evaluated_share(universe, debug)
+    if evaluated < MINIMUM_EVALUATED_SHARE:
+        raise CollectorRefusal("%s: only %.3f of the projects evaluate; a repository below %.1f is not in the corpus" % (
+            name, evaluated, MINIMUM_EVALUATED_SHARE))
+    counts = collections.Counter(finding.get("id", "") for finding in findings)
+    return {
+        "name": name,
+        "commit": entry["commit"],
+        "dotnetSdk": debug["tool"]["dotnet"],
+        "globalJson": debug["tool"]["globalJson"],
+        "evaluatedShare": round(evaluated, 3),
+        "findingCounts": {key: counts[key] for key in sorted(counts)},
+        "accuracy": accuracy,
+        "_universe": universe,
+        "_msbuild": debug["tool"].get("msbuild"),
+    }
+
+
+def pattern_of(start, universe, solution_dir, checkout):
+    """The name of a start without its extension when it is unique in the universe, else its path from the solution folder.
+
+    Known limit (slnfgen 0.2.0, checked on the released binary): a path pattern that climbs out of the solution folder with
+    '..' matches no project, so a generated solution outside the checkout cannot select a start whose name is shared with
+    another project. Such a collection stops with exit 2 (SEL001) and writes nothing."""
+    base = posixpath.basename(start)
+    stem = os.path.splitext(base)[0]
+    same = [other for other in universe if os.path.splitext(posixpath.basename(other))[0] == stem]
+    if len(same) == 1:
+        return stem
+    return os.path.relpath(os.path.join(checkout, start), solution_dir).replace(os.sep, "/")
+
+
+def build_context(universe, debug, release, findings, solution_dir, checkout):
+    edges = {}
+    for configuration, oracle_output in (("Debug", debug), ("Release", release)):
+        table = {}
+        for source, rows in oracle_output.get("edges", {}).items():
+            table[source] = [(row["to"], row["definedBy"]) for row in rows]
+        edges[configuration] = table
+    gen006, gen007 = set(), set()
+    for finding in findings:
+        if finding.get("id") in ("GEN006", "GEN007"):
+            kind, value = parse_message(finding["id"], finding.get("message", ""))
+            if kind == "GEN006":
+                gen006.add(repo_path(value, solution_dir, checkout))
+            else:
+                gen007.update(value)
+    cache = {}
+
+    def reader(relative):
+        if relative not in cache:
+            cache[relative] = read_text(os.path.join(checkout, relative))
+        return cache[relative]
+
+    return RunContext(universe, edges, gen006, gen007, any(f.get("id") == "GEN007" for f in findings), reader)
+
+
+def evaluated_share(universe, debug):
+    failed = {warning["project"] for warning in debug.get("warnings", []) if warning.get("kind") == "evaluation-failed"}
+    return (len(universe) - len(failed & set(universe))) / float(len(universe))
+
+
+def timing_solution(name, entry, checkout, settings):
+    """The solution that the timing configuration names: the checkout's, or the generated one outside the checkout."""
+    if entry.get("generate") == "cache":
+        return os.path.join(settings.cache, "generated", name, "all-projects.slnx")
+    return os.path.join(checkout, entry["solution"])
+
+
+def measure_timing(name, entry, checkout, solution_path, settings):
+    """Times the CLI on the timing configuration, in fresh processes: two warm-up runs and seven recorded runs per mode."""
+    folder = os.path.join(settings.cache, "timing", name)
+    os.makedirs(folder, exist_ok=True)
+    config = slnfgen_config(solution_path, folder, entry.get("properties", {}), checkout,
+                            [{"name": "all", "output": {"directory": "out"}}])
+    config_path = os.path.join(folder, "slnfgen.json")
+    write_json(config_path, config)
+    timing = collections.OrderedDict()
+    shown_cli = os.path.basename(settings.cli)
+    for mode, extra in TIMING_MODES:
+        runs = []
+        arguments = command_for(settings.cli) + ["generate", config_path, "--format", "json"] + extra
+        for index in range(WARM_UP_RUNS + RECORDED_RUNS):
+            started = time.perf_counter()
+            result = run_process(arguments, folder, child_environment(settings.cache), "the CLI")
+            elapsed = (time.perf_counter() - started) * 1000.0
+            if result.returncode != 0:
+                raise RepositoryFailure("timing run of %s failed with exit %d" % (name, result.returncode))
+            if index >= WARM_UP_RUNS:
+                runs.append(round(elapsed, 3))
+        timing[mode] = collections.OrderedDict([
+            ("medianMs", round(statistics.median(runs), 3)),
+            ("minMs", min(runs)),
+            ("maxMs", max(runs)),
+            ("runs", len(runs)),
+            ("runsMs", runs),
+            ("command", " ".join([shown_cli, "generate", "<cache>/timing/%s/slnfgen.json" % name, "--format", "json"] + extra)),
+        ])
+    return timing
+
+
+def tool_facts(settings, version):
+    return collections.OrderedDict([
+        ("version", version),
+        ("commit", settings.tool_commit),
+        ("buildConfiguration", settings.tool_build),
+        ("runtime", "%s-%s" % (platform.system().lower(), platform.machine().lower())),
+        ("binarySha256", sha256_of_file(settings.cli_file)),
+    ])
+
+
+def machine_facts(settings):
+    facts = collections.OrderedDict()
+    facts["os"] = platform.platform()
+    cpu, cores = read_cpu_facts()
+    if cpu:
+        facts["cpu"] = cpu
+    if cores:
+        facts["cores"] = cores
+    threads = os.cpu_count()
+    if threads:
+        facts["threads"] = threads
+    memory = read_memory_gib()
+    if memory is not None:
+        facts["memoryGiB"] = memory
+    result = run_process(command_for(settings.dotnet) + ["--version"], settings.cache, child_environment(settings.cache), "dotnet")
+    if result.returncode == 0 and result.stdout.strip():
+        facts["dotnetSdk"] = result.stdout.strip().splitlines()[0].strip()
+    return facts
+
+
+def read_cpu_facts():
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="replace") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return None, None
+    model = next((line.split(":", 1)[1].strip() for line in lines if line.startswith("model name")), None)
+    pairs = set()
+    physical = core = None
+    for line in lines + [""]:
+        if line.startswith("physical id"):
+            physical = line.split(":", 1)[1].strip()
+        elif line.startswith("core id"):
+            core = line.split(":", 1)[1].strip()
+        elif not line.strip() and core is not None:
+            pairs.add((physical, core))
+            physical = core = None
+    return model, len(pairs) or None
+
+
+def read_memory_gib():
+    try:
+        with open("/proc/meminfo", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                if line.startswith("MemTotal:"):
+                    return round(int(line.split()[1]) / 1048576.0, 1)
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+# ---------------------------------------------------------------- commands
+
+def collect_command(settings, args):
+    if not args.tool_commit or not COMMIT_PATTERN.fullmatch(args.tool_commit):
+        raise CollectorRefusal("--tool-commit is required: 40 lowercase hexadecimal characters of the tool's commit")
+    if args.tool_build not in BUILD_CONFIGURATIONS:
+        raise CollectorRefusal("--tool-build is required: one of %s" % ", ".join(BUILD_CONFIGURATIONS))
+    if args.collected_on and not DATE_PATTERN.fullmatch(args.collected_on):
+        raise CollectorRefusal("--collected-on must be YYYY-MM-DD")
+    pins = load_pins(settings.fixtures)
+    if any("timing" in entry.get("purposes", []) for entry in pins.values()) and not settings.timing:
+        raise CollectorRefusal("a repository has the timing purpose: the collection needs --timing")
+    prepare_cache(settings.cache)
+    data = load_data(settings.data)
+    version = read_tool_version(settings.cli, settings.cache, args)
+    if data is not None and any(run["tool"]["version"] == version for run in data.get("runs", [])):
+        raise CollectorRefusal("the data file already holds a run for tool version %s; a run is never replaced" % version)
+    checkouts = {name: check_checkout(name, entry, settings.checkouts) for name, entry in pins.items()}
+    try:
+        collector_commit = git_output(settings.repo_root, "rev-parse", "HEAD")[1].strip()
+    except OSError as problem:
+        raise EnvironmentProblem("cannot run git: %s" % problem)
+    if not COMMIT_PATTERN.fullmatch(collector_commit):
+        raise CollectorRefusal("the collector's commit cannot be read; it is recorded in every run")
+    settings.tool_commit = args.tool_commit
+    settings.tool_build = args.tool_build
+    settings.cli_file = settings.cli
+    dotnet_facts = machine_facts(settings)
+
+    repositories, results = [], []
+    shared = {}
+    for name, entry in pins.items():
+        measured = measure_accuracy(name, entry, checkouts[name], settings)
+        universe = measured.pop("_universe")
+        msbuild = measured.pop("_msbuild")
+        shared.setdefault("msbuild", msbuild)
+        if "timing" in entry.get("purposes", []) and settings.timing:
+            measured_timing = measure_timing(name, entry, checkouts[name], timing_solution(name, entry, checkouts[name], settings),
+                                             settings)
+            ordered = collections.OrderedDict()
+            for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts"):
+                ordered[key] = measured[key]
+            ordered["timing"] = measured_timing
+            ordered["accuracy"] = measured["accuracy"]
+            results.append(ordered)
+        else:
+            results.append(measured)
+        repositories.append(repository_record(name, entry, len(universe)))
+
+    if data is None:
+        data = {"schemaVersion": SCHEMA_VERSION, "generatedBy": GENERATOR_NAME}
+    data["repositories"] = repositories
+    run = collections.OrderedDict([
+        ("collectedOn", args.collected_on or time.strftime("%Y-%m-%d")),
+        ("tool", tool_facts(settings, version)),
+        ("collector", collections.OrderedDict([("script", GENERATOR_NAME), ("commit", collector_commit)])),
+        ("machine", dotnet_facts),
+        ("oracle", collections.OrderedDict([
+            ("script", ORACLE_NAME),
+            ("sha256", settings.oracle_sha256),
+            ("msbuild", shared.get("msbuild")),
+            ("configurations", list(CONFIGURATIONS)),
+        ])),
+        ("provenance", collections.OrderedDict([
+            ("warmUpRuns", WARM_UP_RUNS if settings.timing else 0),
+            ("recordedRuns", RECORDED_RUNS if settings.timing else 0),
+            ("howToRepeat", "python3 %s %s" % (GENERATOR_NAME, " ".join(shlex.quote(item) for item in settings.argv))),
+        ])),
+        ("results", results),
+    ])
+    runs = [existing for existing in data.get("runs", [])] + [run]
+    data["runs"] = sorted(runs, key=lambda item: version_key(item["tool"]["version"]))
+    write_json(settings.data, data)
+    return EXIT_OK
+
+
+def repository_record(name, entry, project_count):
+    solution = "generated (make-solution.py)" if entry.get("generate") == "cache" else entry["solution"]
+    return collections.OrderedDict([
+        ("name", name),
+        ("url", entry["url"]),
+        ("commit", entry["commit"]),
+        ("solution", solution),
+        ("properties", entry.get("properties", {})),
+        ("purposes", entry.get("purposes", [])),
+        ("projectCount", project_count),
+        ("note", entry.get("note", "")),
+    ])
+
+
+def verify_command(settings, args):
+    data = load_data(settings.data)
+    if data is None or not data.get("runs"):
+        raise CollectorRefusal("nothing to verify: %s holds no run" % settings.data)
+    prepare_cache(settings.cache)
+    settings.refresh = True  # --verify runs the oracle again, as the spec requires
+    latest = data["runs"][-1]
+    version = read_tool_version(settings.cli, settings.cache, args)
+    if version != latest["tool"]["version"]:
+        raise EnvironmentProblem("the CLI reports %s but the latest run is %s" % (version, latest["tool"]["version"]))
+    pins = load_pins(settings.fixtures)
+    stored_results = {result["name"]: result for result in latest["results"]}
+    names = [args.repo] if args.repo else list(stored_results)
+    for name in names:
+        if name not in pins or name not in stored_results:
+            raise CollectorRefusal("%s is not a repository of the latest run" % name)
+    settings.tool_commit = latest["tool"]["commit"]
+    settings.tool_build = latest["tool"]["buildConfiguration"]
+    settings.cli_file = settings.cli
+    failures = 0
+    for name in names:
+        entry = pins[name]
+        stored = stored_results[name]
+        checkout = check_checkout(name, entry, settings.checkouts)
+        measured = measure_accuracy(name, entry, checkout, settings)
+        measured.pop("_universe")
+        measured.pop("_msbuild")
+        if measured["dotnetSdk"] != stored["dotnetSdk"]:
+            raise EnvironmentProblem("%s: the oracle reports SDK %s; the run stored %s" % (name, measured["dotnetSdk"], stored["dotnetSdk"]))
+        failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
+        if "timing" in stored:
+            fresh = measure_timing(name, entry, checkout, timing_solution(name, entry, checkout, settings), settings)
+            for mode, value in stored["timing"].items():
+                difference = (fresh[mode]["medianMs"] - value["medianMs"]) / value["medianMs"]
+                ok = abs(difference) <= TIMING_TOLERANCE
+                failures += 0 if ok else 1
+                print("%s timing.%s.medianMs: stored %s, new %s, difference %+.1f%% %s" % (
+                    name, mode, value["medianMs"], fresh[mode]["medianMs"], difference * 100, "ok" if ok else "FAILED"))
+    print("verify: %d check(s) failed" % failures if failures else "verify: every check passed")
+    return EXIT_CHECK_FAILED if failures else EXIT_OK
+
+
+def compare_accuracy(name, stored, measured):
+    """Prints the stored value, the new value and the difference of every count; returns the number of mismatches."""
+    failures = 0
+    for key in stored:
+        if key == "samples":
+            continue
+        if stored[key] != measured[key]:
+            failures += 1
+            print("%s accuracy.%s: stored %s, new %s, difference %s" % (name, key, stored[key], measured[key], _difference(stored[key], measured[key])))
+    for old, new in zip(stored["samples"], measured["samples"]):
+        for key in old:
+            if old[key] != new[key]:
+                failures += 1
+                print("%s sample %s %s: stored %s, new %s" % (name, old["project"], key, old[key], new[key]))
+    if not failures:
+        print("%s: every accuracy count matches (%d samples)" % (name, len(stored["samples"])))
+    return failures
+
+
+def _difference(stored, new):
+    if isinstance(stored, (int, float)) and isinstance(new, (int, float)):
+        return new - stored
+    return "not comparable"
+
+
+# ---------------------------------------------------------------- arguments
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="collect-statistics.py",
+        description="Collects the benchmark statistics and writes docs/data/statistics.json (schema version 2).",
+        epilog="Exit status: 0 success; 1 a verify check failed; 2 usage error or refusal; 3 environment problem; "
+               "4 incomplete run. Running MSBuild evaluation runs the code of the repository: use pinned public repositories.")
+    parser.add_argument("--cli", metavar="PATH", help="the slnfgen executable (required for a collection and for --verify)")
+    parser.add_argument("--tool-commit", metavar="SHA", help="the commit of the tool that --cli was built from (required for a collection)")
+    parser.add_argument("--tool-build", metavar="NAME", choices=BUILD_CONFIGURATIONS,
+                        help="how the CLI was obtained: release-download, published or built (required for a collection)")
+    parser.add_argument("--fixtures", metavar="FILE", default="fixtures.json", help="the pins file (default: fixtures.json)")
+    parser.add_argument("--checkouts", metavar="DIR", default=".fixtures", help="the folder of the checkouts (default: .fixtures)")
+    parser.add_argument("--data", metavar="FILE", default="docs/data/statistics.json",
+                        help="the data file (default: docs/data/statistics.json)")
+    parser.add_argument("--cache-dir", metavar="DIR", help="the oracle and run cache, outside the repository "
+                                                          "(default: $XDG_CACHE_HOME/slnfgen-statistics or ~/.cache/slnfgen-statistics)")
+    parser.add_argument("--refresh-oracle", action="store_true", help="run the oracle again and overwrite its cache entries")
+    parser.add_argument("--timing", action="store_true", help="time the repositories with the timing purpose")
+    parser.add_argument("--verify", action="store_true", help="repeat the measurement of the latest run and compare it; writes nothing")
+    parser.add_argument("--repo", metavar="NAME", help="with --verify: check one repository only")
+    parser.add_argument("--oracle", metavar="PATH", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), ORACLE_NAME),
+                        help=argparse.SUPPRESS)
+    parser.add_argument("--make-solution", metavar="PATH",
+                        default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "make-solution.py"), help=argparse.SUPPRESS)
+    parser.add_argument("--dotnet", metavar="PATH", default="dotnet", help=argparse.SUPPRESS)
+    parser.add_argument("--collected-on", metavar="YYYY-MM-DD", help="the date recorded in the run (default: today)")
+    return parser
+
+
+def main(argv):
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.verify:
+            if not args.cli:
+                raise CollectorRefusal("--verify needs --cli")
+            settings = Settings(args)
+            return verify_command(settings, args)
+        if args.repo:
+            raise CollectorRefusal("--repo is for --verify only; a collection covers the whole corpus")
+        if not args.cli:
+            raise CollectorRefusal("--cli is required for a collection")
+        settings = Settings(args)
+        return collect_command(settings, args)
+    except CollectorRefusal as problem:
+        print("collect-statistics: refused: %s" % problem, file=sys.stderr)
+        return EXIT_USAGE
+    except EnvironmentProblem as problem:
+        print("collect-statistics: environment problem: %s" % problem, file=sys.stderr)
+        return EXIT_ENVIRONMENT
+    except RepositoryFailure as problem:
+        print("collect-statistics: the run is incomplete and nothing was written: %s" % problem, file=sys.stderr)
+        return EXIT_INCOMPLETE
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
