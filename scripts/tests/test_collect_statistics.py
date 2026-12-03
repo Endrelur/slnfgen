@@ -210,6 +210,16 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(1, result["unreadableImportFindings"])
         self.assertEqual(load_json(os.path.join(COLLECT_FIXTURES, "golden-accuracy.json"))["accuracy"], result["accuracy"])
 
+    def test_the_progress_lines_give_the_seconds_of_every_oracle_run_and_cache_hit(self):
+        result = self.ws.collect()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertRegex(result.stderr, r"golden oracle Debug: [0-9]+\.[0-9] s \(run\)")
+        self.assertRegex(result.stderr, r"golden oracle Release: [0-9]+\.[0-9] s \(run\)")
+        os.remove(self.ws.data)
+        again = self.ws.collect()
+        self.assertEqual(0, again.returncode, again.stderr)
+        self.assertRegex(again.stderr, r"golden oracle Debug: [0-9]+\.[0-9] s \(cache\)")
+
     def test_the_oracle_receives_exactly_the_documented_arguments(self):
         self.assertEqual(0, self.ws.collect().returncode)
         golden = load_json(os.path.join(COLLECT_FIXTURES, "golden-oracle-arguments.json"))

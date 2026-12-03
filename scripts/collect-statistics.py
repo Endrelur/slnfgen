@@ -619,19 +619,27 @@ def oracle_arguments(checkout, solution_argument, json_path, properties, configu
     return arguments
 
 
+def progress(line):
+    """A line of the progress log on standard error: the oracle seconds of each run, for the T3 report. It is not data."""
+    print(line, file=sys.stderr, flush=True)
+
+
 def run_oracle(name, entry, checkout, universe, solution_argument, configuration, sdk, settings):
     """One oracle run, from the cache when its key is there. Only exit status 0 and 1 are kept; other statuses stop."""
     key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk)
     entry_path = os.path.join(settings.cache, "oracle", key + ".json")
     if os.path.exists(entry_path) and not settings.refresh:
         cached = read_json(entry_path)
+        progress("%s oracle %s: 0.0 s (cache)" % (name, configuration))
         return cached["exitCode"], cached["oracle"]
     scratch_json = os.path.join(settings.cache, "tmp", "oracle-%s-%s.json" % (name, key[:16]))
     if os.path.exists(scratch_json):
         os.remove(scratch_json)
     arguments = oracle_arguments(checkout, solution_argument, scratch_json, entry.get("properties", {}), configuration)
+    started = time.perf_counter()
     result = run_process(command_for(settings.oracle) + arguments, os.path.join(settings.cache, "tmp"),
                          child_environment(settings.cache), "the oracle")
+    progress("%s oracle %s: %.1f s (run)" % (name, configuration, time.perf_counter() - started))
     if result.returncode not in (0, 1):
         raise EnvironmentProblem("the oracle exited with %d for %s (%s): %s" % (
             result.returncode, name, configuration, result.stderr.strip()[-400:]))
