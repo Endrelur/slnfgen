@@ -8,8 +8,8 @@ namespace SlnfGen.Cli.Composition;
 /// <summary>
 /// The last-resort handler for exceptions that escape the command framework. A command line the parser or the validation
 /// rejects is shown with its message and exits with the invalid-argument code. Any other exception is an internal error: it
-/// prints one line that names the problem, adds the exception details only when the user asked for verbose output, and
-/// returns the internal code.
+/// prints one line that names the problem, or one JSON error document when the run asked for JSON output, adds the exception
+/// details only when the user asked for verbose text output, and returns the internal code.
 /// </summary>
 internal static class AppExceptionHandler
 {
@@ -39,6 +39,11 @@ internal static class AppExceptionHandler
             return ExitCodes.ConfigError;
         }
 
+        if (RuntimeFrom(resolver)?.TryRenderJsonFailure($"Unexpected internal error: {exception.Message}") == true)
+        {
+            return ExitCodes.InternalError;
+        }
+
         console.MarkupLine($"[red]Unexpected internal error:[/] {TextFormatting.Escape(exception.Message)}");
         if (IsVerbose(resolver))
         {
@@ -55,6 +60,11 @@ internal static class AppExceptionHandler
 
     private static bool IsVerbose(ITypeResolver? resolver)
     {
-        return resolver?.Resolve(typeof(ICommandRuntime)) is ICommandRuntime runtime && runtime.IsVerbose;
+        return RuntimeFrom(resolver)?.IsVerbose == true;
+    }
+
+    private static ICommandRuntime? RuntimeFrom(ITypeResolver? resolver)
+    {
+        return resolver?.Resolve(typeof(ICommandRuntime)) as ICommandRuntime;
     }
 }

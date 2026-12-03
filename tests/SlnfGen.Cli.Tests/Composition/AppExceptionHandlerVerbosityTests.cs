@@ -24,6 +24,24 @@ public sealed class AppExceptionHandlerVerbosityTests
     }
 
     [Fact]
+    public void Generate_UnexpectedExceptionWithJson_WritesOneJsonErrorDocument()
+    {
+        // Security review F12: with --format json, an internal error printed a text line, so a CI step that parses the output
+        // failed to parse instead of reading the code.
+        var host = CliTestHost.WithSubstitutes();
+        host.UseCases.Generate.Throws(new InvalidOperationException("the disk vanished"));
+
+        CliRunResult result = host.Run("generate", "--format", "json");
+
+        result.ExitCode.ShouldBe(ExitCodes.InternalError);
+        result.Output.ShouldNotContain("Unexpected internal error");
+        using var document = System.Text.Json.JsonDocument.Parse(host.RawOutput.Text);
+        System.Text.Json.JsonElement error = document.RootElement.GetProperty("error");
+        error.GetProperty("code").GetString().ShouldBe("unexpected");
+        error.GetProperty("message").GetString()!.ShouldContain("the disk vanished");
+    }
+
+    [Fact]
     public void Generate_UnexpectedExceptionWithoutVerbose_HidesTheExceptionType()
     {
         var host = CliTestHost.WithSubstitutes();

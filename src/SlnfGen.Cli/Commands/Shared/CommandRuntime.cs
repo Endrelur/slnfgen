@@ -14,6 +14,8 @@ internal sealed class CommandRuntime(
     IProgressSession progressSession,
     IEnumerable<IFailureRenderer> failureRenderers) : ICommandRuntime
 {
+    private OutputFormat recordedFormat = OutputFormat.Text;
+
     /// <summary>
     /// Gets a value that is true when the user passed --verbose.
     /// </summary>
@@ -30,6 +32,32 @@ internal sealed class CommandRuntime(
     public void RecordVerbosity(bool verbose)
     {
         IsVerbose = verbose;
+    }
+
+    /// <summary>
+    /// Records the output format of the run, for the last-resort error handler.
+    /// </summary>
+    /// <param name="format">The format the user asked for.</param>
+    public void RecordFormat(OutputFormat format)
+    {
+        recordedFormat = format;
+    }
+
+    /// <summary>
+    /// Writes an internal error as a JSON error document when the run asked for JSON output.
+    /// </summary>
+    /// <param name="message">The message of the error.</param>
+    /// <returns>True when the error was written; false for text output, which the caller writes.</returns>
+    public bool TryRenderJsonFailure(string message)
+    {
+        IFailureRenderer? renderer = failureRenderers.FirstOrDefault(candidate => candidate.Format == OutputFormat.Json);
+        if (recordedFormat != OutputFormat.Json || renderer is null)
+        {
+            return false;
+        }
+
+        renderer.Render(new Error(ErrorCode.Unexpected, message));
+        return true;
     }
 
     /// <summary>
