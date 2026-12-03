@@ -358,4 +358,44 @@ public sealed class NamedItemListTests : IDisposable
     {
         return DimensionReads.Sorted(references);
     }
+
+    [Fact]
+    public void ListWildcard_WithMoreRemovalsThanTheExcludeCap_KeepsTheRestFollowedAndIsReported()
+    {
+        // Hostile: the removals that come before L2's fill the excludes of the wildcard entry to the cap, so the removal of L2 is not
+        // applied: L2 stays followed, and the finding names the cap. Without the cap, L2 would be excluded.
+        string filler = string.Concat(Enumerable.Range(1, NamedItemLists.MaxExcludesPerEntry)
+            .Select(index => $"<Libs Remove=\"../other{index}/x.csproj\" />\n"));
+        WriteItems($"""
+            <Libs Include="../libs/**/*.csproj" />
+            {filler}<Libs Remove="../libs/L2/L2.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
+            .ShouldContain(finding => finding.Reason.Contains(NamedItemLists.MaxExcludesPerEntry.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ListRemovals_SpendingTheComparisonBudget_LeaveTheRestUndoneAndTheListFollowed()
+    {
+        // Hostile: 1,000 removals of a 1,000-entry list spend the whole budget of 1,000,000 comparisons; the next removal, of L1, is
+        // not applied, so every entry stays followed (uncertain) and the finding names the budget. Without the budget, L1 would go.
+        string entries = string.Concat(Enumerable.Range(1, 1000).Select(index => $"<Libs Include=\"../libs/Many{index}/Many{index}.csproj\" />\n"));
+        string removals = string.Concat(Enumerable.Range(1, 1000).Select(index => $"<Libs Remove=\"../nothing{index}/x.csproj\" />\n"));
+        WriteItems($"""
+            {entries}{removals}<Libs Remove="../libs/Many1/Many1.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        string[] expected = [.. Enumerable.Range(1, 1000).Select(index => $"libs/Many{index}/Many{index}.csproj").Order(StringComparer.Ordinal)];
+        Sorted(references).ShouldBe(expected);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
+            .ShouldContain(finding => finding.Reason.Contains(NamedItemLists.MaxComparisons.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
 }
