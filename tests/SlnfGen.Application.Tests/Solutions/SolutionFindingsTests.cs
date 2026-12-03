@@ -121,7 +121,7 @@ public sealed class SolutionFindingsTests
             Reason: "exists only under linux, osx",
             Kind: UnresolvedReferenceKind.OperatingSystemEdge);
 
-        Finding finding = SolutionFindings.OperatingSystemEdgeIn(Project, reference);
+        Finding finding = SolutionFindings.OperatingSystemEdgeIn(Project, reference, ["linux", "osx"]);
 
         finding.Id.ShouldBe("GEN010");
         finding.Severity.ShouldBe(Severity.Info);

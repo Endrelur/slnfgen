@@ -111,6 +111,7 @@ internal sealed class ItemPass(ProjectState state)
                 group.Line,
                 "the condition on the item group could not be decided: {0}; its items are kept",
                 condition.Reason);
+            state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: group.Line, names: ConditionNames.Of(group.ConditionText));
         }
 
         WalkAll(group.Body, file, condition);
@@ -200,12 +201,13 @@ internal sealed class ItemPass(ProjectState state)
                 "the condition on the reference could not be decided: {0}; {1}",
                 condition.Reason,
                 effect);
+            state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: item.Line, names: ConditionNames.Of(item.ConditionText));
         }
 
         switch (item.Action)
         {
             case ItemAction.Include:
-                ApplyInclude(item, file, condition);
+                ApplyIncludeWithEdges(item, file, condition);
                 break;
             case ItemAction.Remove:
                 ApplyRemove(item, file, condition);
@@ -216,6 +218,27 @@ internal sealed class ItemPass(ProjectState state)
             default:
                 ReportMissingInclude(item, file);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Applies an Include. When its condition is not decided, each edge that the Include keeps is recorded as a fact of that
+    /// condition, so that the evidence can name the edge.
+    /// </summary>
+    private void ApplyIncludeWithEdges(ItemStatement item, SourceFile file, Verdict condition)
+    {
+        if (!condition.IsUnknown)
+        {
+            ApplyInclude(item, file, condition);
+            return;
+        }
+
+        int before = state.References.Targets.Count();
+        ApplyInclude(item, file, condition);
+        foreach (ProjectPath target in state.References.Targets.Skip(before))
+        {
+            string relative = state.Run.RelativePaths.Of(state.SolutionDirectory, target).Value;
+            state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: item.Line, names: [], target: relative);
         }
     }
 

@@ -12,13 +12,17 @@ internal sealed class SdkFindingAggregator
     private readonly Dictionary<(string Sdk, string Reason), SortedSet<string>> namesBySdk = [];
     private readonly List<UnresolvedReference> order = [];
     private readonly List<(string Sdk, string Reason)> current = [];
+    private readonly Dictionary<(string Sdk, string Reason), SortedSet<string>> projectsBySdk = [];
+    private ProjectPath? currentProject;
 
     /// <summary>
     /// Starts the findings of the next project.
     /// </summary>
-    public void BeginProject()
+    /// <param name="project">The project whose findings follow.</param>
+    public void BeginProject(ProjectPath project)
     {
         current.Clear();
+        currentProject = project;
     }
 
     /// <summary>
@@ -53,8 +57,8 @@ internal sealed class SdkFindingAggregator
     {
         foreach (UnresolvedReference sdk in order)
         {
-            SortedSet<string> names = namesBySdk[(sdk.Include, sdk.Reason)];
-            findings.Add(SolutionFindings.SdkNotRead(sdk, [.. names]));
+            (string Sdk, string Reason) key = (sdk.Include, sdk.Reason);
+            findings.Add(SolutionFindings.SdkNotRead(sdk, [.. namesBySdk[key]], [.. projectsBySdk[key]]));
         }
     }
 
@@ -70,6 +74,17 @@ internal sealed class SdkFindingAggregator
         if (!current.Contains(key))
         {
             current.Add(key);
+        }
+
+        if (!projectsBySdk.TryGetValue(key, out SortedSet<string>? projects))
+        {
+            projects = new SortedSet<string>(StringComparer.Ordinal);
+            projectsBySdk.Add(key, projects);
+        }
+
+        if (currentProject is { } project)
+        {
+            projects.Add(project.Value);
         }
     }
 }

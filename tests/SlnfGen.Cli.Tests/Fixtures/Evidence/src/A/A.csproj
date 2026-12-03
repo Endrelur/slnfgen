@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="$(RepoRoot)/src/B/B.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::Unsupported('x'))">
+    <ProjectReference Include="../C/C.csproj" />
+  </ItemGroup>
+</Project>

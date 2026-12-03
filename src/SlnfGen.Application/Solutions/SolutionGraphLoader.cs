@@ -136,7 +136,8 @@ internal sealed class SolutionGraphLoader(
         List<Finding> findings,
         CancellationToken cancellationToken)
     {
-        findings.AddRange(solution.WebSites.Select(SolutionFindings.WebSiteEntry));
+        string solutionFile = Path.GetFileName(solution.FullPath);
+        findings.AddRange(solution.WebSites.Select(site => SolutionFindings.WebSiteEntry(site, solutionFile)));
         Result<IReadOnlyList<Result<ProjectReferences>>> reads =
             readRunner.ReadAll(solution, properties, parallelism, cancellationToken);
         return reads.Bind(readResults => new SolutionGraphAssembler(solution.Projects, readResults, findings).Build());

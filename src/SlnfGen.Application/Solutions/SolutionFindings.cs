@@ -1,3 +1,4 @@
+using SlnfGen.Application.Findings;
 using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
@@ -11,12 +12,18 @@ namespace SlnfGen.Application.Solutions;
 internal static class SolutionFindings
 {
     /// <summary>
+    /// The file that pins the SDKs of a solution, which the evidence of GEN009 names.
+    /// </summary>
+    private const string GlobalJsonFile = "global.json";
+
+    /// <summary>
     /// Creates the information for a solution entry that is a web site. The entry is not a project file, so it is not read
     /// and no filter lists it; the solution still loads, and the exit code does not change.
     /// </summary>
     /// <param name="site">The web site entry, with its name when the solution gives one.</param>
+    /// <param name="solutionFile">The file name of the solution, which the evidence names.</param>
     /// <returns>The finding GEN008.</returns>
-    public static Finding WebSiteEntry(SolutionWebSite site)
+    public static Finding WebSiteEntry(SolutionWebSite site, string solutionFile)
     {
         string subject = string.IsNullOrEmpty(site.Name)
             ? $"Solution entry '{site.Address}' is a web site"
@@ -26,7 +33,17 @@ internal static class SolutionFindings
             Severity: Severity.Info,
             Message: $"{subject}, not a project file; it is not read and no filter lists it.",
             Hint: "Filters list project files only. If a filter needs the project that builds this web site, "
-                + "add that project to the solution.");
+                + "add that project to the solution.",
+            Evidence: [EvidenceBuilder.Build(
+                kind: EvidenceKind.SolutionEntry,
+                file: solutionFile,
+                line: 0,
+                properties: [],
+                function: null,
+                dimension: null,
+                sites: [],
+                projects: [],
+                edges: [])]);
     }
 
     /// <summary>
@@ -61,7 +78,17 @@ internal static class SolutionFindings
             Id: "GEN002",
             Severity: SeverityOf(reference.Kind),
             Message: MessageOf(subject, reference),
-            Hint: HintOf(reference.Kind));
+            Hint: HintOf(reference.Kind),
+            Evidence: [EvidenceBuilder.Build(
+                kind: KindOfReference(reference.Kind),
+                file: project.Value,
+                line: reference.Line,
+                properties: [],
+                function: null,
+                dimension: null,
+                sites: [],
+                projects: [project.Value],
+                edges: [])]);
     }
 
     /// <summary>
@@ -71,14 +98,27 @@ internal static class SolutionFindings
     /// <param name="project">The project that holds the reference.</param>
     /// <param name="reference">The edge, with the systems that add it as its reason.</param>
     /// <returns>The finding.</returns>
-    public static Finding OperatingSystemEdgeIn(ProjectPath project, UnresolvedReference reference)
+    /// <param name="systems">The operating systems that add the edge, sorted.</param>
+    /// <returns>The finding GEN010.</returns>
+    public static Finding OperatingSystemEdgeIn(ProjectPath project, UnresolvedReference reference, IReadOnlyList<string> systems)
     {
+        string target = reference.Include;
         return new Finding(
             Id: "GEN010",
             Severity: Severity.Info,
             Message: $"Reference '{ReferenceText.Shorten(reference.Include)}' in '{ReferenceText.Shorten(project.Value)}' is kept: "
                 + $"it {reference.Reason}, and the other operating systems do not add it.",
-            Hint: "Set 'operatingSystems' in the configuration to evaluate only the operating system that the build runs on.");
+            Hint: "Set 'operatingSystems' in the configuration to evaluate only the operating system that the build runs on.",
+            Evidence: [EvidenceBuilder.Build(
+                kind: EvidenceKind.OperatingSystemEdge,
+                file: project.Value,
+                line: 0,
+                properties: [],
+                function: null,
+                dimension: new EvidenceDimension("os", [.. systems]),
+                sites: [],
+                projects: [project.Value],
+                edges: [new EvidenceEdge(From: project.Value, To: target)])]);
     }
 
     /// <summary>
@@ -87,8 +127,9 @@ internal static class SolutionFindings
     /// </summary>
     /// <param name="reference">The SDK, with its name as the text and its version and reason as the reason.</param>
     /// <param name="names">The undefined properties read after the SDK's import, sorted.</param>
+    /// <param name="projects">The projects that import the SDK, sorted.</param>
     /// <returns>The finding.</returns>
-    public static Finding SdkNotRead(UnresolvedReference reference, IReadOnlyList<string> names)
+    public static Finding SdkNotRead(UnresolvedReference reference, IReadOnlyList<string> names, IReadOnlyList<string> projects)
     {
         string subject = $"SDK '{reference.Include}' {reference.Reason}";
         string message = names.Count == 0
@@ -100,7 +141,27 @@ internal static class SolutionFindings
             Message: message,
             Hint: "The SDK is resolved from NuGet when the repository builds. To read its Sdk.props and Sdk.targets, restore once and set "
                 + "\"msbuildSdks\": { \"read\": true } in the configuration; or set the properties it defines in 'properties'.",
-            Details: [.. names]);
+            Details: [.. names],
+            Evidence: [EvidenceBuilder.Build(
+                kind: EvidenceKind.SdkNotRead,
+                file: GlobalJsonFile,
+                line: 0,
+                properties: names,
+                function: null,
+                dimension: null,
+                sites: [],
+                projects: projects,
+                edges: [])]);
+    }
+
+    private static EvidenceKind KindOfReference(UnresolvedReferenceKind kind)
+    {
+        return kind switch
+        {
+            UnresolvedReferenceKind.Condition => EvidenceKind.UndecidedCondition,
+            UnresolvedReferenceKind.Import => EvidenceKind.UnreadImport,
+            _ => EvidenceKind.UnsupportedConstruct,
+        };
     }
 
     private static string NamesText(IReadOnlyList<string> names)
@@ -256,6 +317,16 @@ internal static class SolutionFindings
             Id: "GEN003",
             Severity: Severity.Error,
             Message: $"Project '{ReferenceText.Shorten(project.Value)}' could not be read: {error.Message}",
-            Hint: "Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.");
+            Hint: "Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.",
+            Evidence: [EvidenceBuilder.Build(
+                kind: EvidenceKind.UnreadableProject,
+                file: project.Value,
+                line: 0,
+                properties: [],
+                function: null,
+                dimension: null,
+                sites: [],
+                projects: [project.Value],
+                edges: [])]);
     }
 }

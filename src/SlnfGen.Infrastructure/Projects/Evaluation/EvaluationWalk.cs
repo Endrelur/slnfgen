@@ -325,6 +325,14 @@ internal sealed class EvaluationWalk(
                 target,
                 $"exists only under {string.Join(", ", named)}",
                 UnresolvedReferenceKind.OperatingSystemEdge));
+            union.AddFact(new ReferenceFact(
+                Construct: UnresolvedReferenceKind.OperatingSystemEdge,
+                File: string.Empty,
+                Line: 0,
+                Names: [],
+                Target: target,
+                DimensionName: "os",
+                DimensionValues: named));
         }
     }
 

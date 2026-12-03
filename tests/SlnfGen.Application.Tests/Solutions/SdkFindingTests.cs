@@ -21,7 +21,7 @@ public sealed class SdkFindingTests
     {
         UnresolvedReference reference = new(Include: Arcade, Reason: OffReason, Kind: UnresolvedReferenceKind.SdkNotRead);
 
-        Finding finding = SolutionFindings.SdkNotRead(reference, ["NetCurrent", "NetMinimum"]);
+        Finding finding = SolutionFindings.SdkNotRead(reference, ["NetCurrent", "NetMinimum"], []);
 
         finding.Id.ShouldBe("GEN009");
         finding.Severity.ShouldBe(Severity.Warning);
@@ -36,7 +36,7 @@ public sealed class SdkFindingTests
     {
         UnresolvedReference reference = new(Include: Arcade, Reason: OffReason, Kind: UnresolvedReferenceKind.SdkNotRead);
 
-        Finding finding = SolutionFindings.SdkNotRead(reference, []);
+        Finding finding = SolutionFindings.SdkNotRead(reference, [], []);
 
         finding.Message.ShouldBe($"SDK '{Arcade}' {OffReason}.");
     }
@@ -48,15 +48,15 @@ public sealed class SdkFindingTests
         // Sdk.targets) and reads NetMinimum after it. Project 3 reads NetPrevious but does not import the SDK.
         UnresolvedReference sdk = new(Include: Arcade, Reason: OffReason, Kind: UnresolvedReferenceKind.SdkNotRead);
         SdkFindingAggregator aggregator = new();
-        aggregator.BeginProject();
+        aggregator.BeginProject(ProjectPath.From("src/A/A.csproj"));
         aggregator.Add(Undefined("Before"));
         aggregator.Add(sdk);
         aggregator.Add(Undefined("NetCurrent"));
-        aggregator.BeginProject();
+        aggregator.BeginProject(ProjectPath.From("src/A/A.csproj"));
         aggregator.Add(sdk);
         aggregator.Add(Undefined("NetMinimum"));
         aggregator.Add(new UnresolvedReference(Include: Arcade, Reason: OffReason, Kind: UnresolvedReferenceKind.SdkNotRead));
-        aggregator.BeginProject();
+        aggregator.BeginProject(ProjectPath.From("src/A/A.csproj"));
         aggregator.Add(Undefined("NetPrevious"));
         List<Finding> findings = [];
 
@@ -70,7 +70,7 @@ public sealed class SdkFindingTests
     public void Aggregator_TwoVersionsOrReasons_AreTwoFindings()
     {
         SdkFindingAggregator aggregator = new();
-        aggregator.BeginProject();
+        aggregator.BeginProject(ProjectPath.From("src/A/A.csproj"));
         aggregator.Add(new UnresolvedReference(Include: Arcade, Reason: OffReason, Kind: UnresolvedReferenceKind.SdkNotRead));
         aggregator.Add(new UnresolvedReference(Include: "Microsoft.Build.Traversal", Reason: "3.4.0 is not read: x", Kind: UnresolvedReferenceKind.SdkNotRead));
         List<Finding> findings = [];

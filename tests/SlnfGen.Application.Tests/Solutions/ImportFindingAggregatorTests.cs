@@ -12,15 +12,17 @@ namespace SlnfGen.Application.Tests.Solutions;
 /// </summary>
 public sealed class ImportFindingAggregatorTests
 {
+    private static readonly ProjectPath Source = ProjectPath.From("src/A/A.csproj");
+
     private const int NamesShown = 10;
 
     [Fact]
     public void UndefinedProperty_ShowsTheReasonOfItsFirstUse()
     {
         var aggregator = new ImportFindingAggregator();
-        aggregator.Add(Undefined("Flag", "first use at line 3"));
-        aggregator.Add(Undefined("Flag", "second use at line 9"));
-        aggregator.Add(Undefined("Other", "only use"));
+        aggregator.Add(Undefined("Flag", "first use at line 3"), Source);
+        aggregator.Add(Undefined("Flag", "second use at line 9"), Source);
+        aggregator.Add(Undefined("Other", "only use"), Source);
 
         List<Finding> findings = Findings(aggregator);
 
@@ -35,7 +37,7 @@ public sealed class ImportFindingAggregatorTests
         var aggregator = new ImportFindingAggregator();
         for (int index = 1; index <= NamesShown; index++)
         {
-            aggregator.Add(Undefined($"P{index:D2}", "used"));
+            aggregator.Add(Undefined($"P{index:D2}", "used"), Source);
         }
 
         Findings(aggregator).Single().Message.ShouldBe(
@@ -48,7 +50,7 @@ public sealed class ImportFindingAggregatorTests
         var aggregator = new ImportFindingAggregator();
         for (int index = 1; index <= NamesShown + 1; index++)
         {
-            aggregator.Add(Undefined($"P{index:D2}", "used"));
+            aggregator.Add(Undefined($"P{index:D2}", "used"), Source);
         }
 
         Findings(aggregator).Single().Message.ShouldEndWith(", and 1 more.");
@@ -59,8 +61,8 @@ public sealed class ImportFindingAggregatorTests
     {
         var aggregator = new ImportFindingAggregator();
         UnresolvedReference construct = Undecided("App/A.csproj", line: 4, "the condition could not be decided");
-        aggregator.Add(construct);
-        aggregator.Add(construct);
+        aggregator.Add(construct, Source);
+        aggregator.Add(construct, Source);
 
         List<Finding> findings = Findings(aggregator);
 
@@ -72,8 +74,8 @@ public sealed class ImportFindingAggregatorTests
     public void UndecidedConstructs_OfOneFile_AreCountedAndOrderedByLine()
     {
         var aggregator = new ImportFindingAggregator();
-        aggregator.Add(Undecided("App/A.csproj", line: 9, "second"));
-        aggregator.Add(Undecided("App/A.csproj", line: 4, "first"));
+        aggregator.Add(Undecided("App/A.csproj", line: 9, "second"), Source);
+        aggregator.Add(Undecided("App/A.csproj", line: 4, "first"), Source);
 
         Findings(aggregator).Single().Message.ShouldContain("2 constructs could not be decided, the first at line 4");
     }

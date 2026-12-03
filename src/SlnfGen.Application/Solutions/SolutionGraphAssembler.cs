@@ -79,10 +79,11 @@ internal sealed class SolutionGraphAssembler(
             return Result.Success();
         }
 
-        sdkFindings.BeginProject();
+        sdkFindings.BeginProject(source);
+        Dictionary<string, IReadOnlyList<string>> systemsByTarget = AddFacts(source, references.Facts ?? []);
         foreach (UnresolvedReference unresolved in references.Unresolved)
         {
-            AddUnresolvedFinding(source, unresolved);
+            AddUnresolvedFinding(source, unresolved, systemsByTarget);
         }
 
         foreach (ProjectPath target in references.Resolved)
@@ -98,12 +99,36 @@ internal sealed class SolutionGraphAssembler(
     }
 
     /// <summary>
+    /// Gives the facts of a project to the evidence of their findings, and returns the systems of each operating-system edge.
+    /// </summary>
+    /// <param name="source">The project whose facts these are.</param>
+    /// <param name="facts">The facts of the project.</param>
+    /// <returns>The systems of each operating-system edge, by the edge's target.</returns>
+    private Dictionary<string, IReadOnlyList<string>> AddFacts(ProjectPath source, IReadOnlyList<ReferenceFact> facts)
+    {
+        Dictionary<string, IReadOnlyList<string>> systemsByTarget = new(StringComparer.Ordinal);
+        foreach (ReferenceFact fact in facts)
+        {
+            if (fact.Construct == UnresolvedReferenceKind.OperatingSystemEdge && fact.Target is not null)
+            {
+                systemsByTarget[fact.Target] = fact.DimensionValues ?? [];
+                continue;
+            }
+
+            importFindings.AddFact(source, fact);
+        }
+
+        return systemsByTarget;
+    }
+
+    /// <summary>
     /// Records the finding for one unresolved reference. An imported file is shared by many projects, so its warning is
     /// recorded once per solution, not once per project that imports it.
     /// </summary>
     /// <param name="source">The project that holds the reference.</param>
     /// <param name="unresolved">The reference, as the reader reports it.</param>
-    private void AddUnresolvedFinding(ProjectPath source, UnresolvedReference unresolved)
+    /// <param name="systemsByTarget">The systems of each operating-system edge of the project, by the edge's target.</param>
+    private void AddUnresolvedFinding(ProjectPath source, UnresolvedReference unresolved, IReadOnlyDictionary<string, IReadOnlyList<string>> systemsByTarget)
     {
         sdkFindings.Add(unresolved);
         if (unresolved.Kind == UnresolvedReferenceKind.SdkNotRead)
@@ -113,7 +138,8 @@ internal sealed class SolutionGraphAssembler(
 
         if (unresolved.Kind == UnresolvedReferenceKind.OperatingSystemEdge)
         {
-            findings.Add(SolutionFindings.OperatingSystemEdgeIn(source, unresolved));
+            IReadOnlyList<string> systems = systemsByTarget.GetValueOrDefault(unresolved.Include) ?? [];
+            findings.Add(SolutionFindings.OperatingSystemEdgeIn(source, unresolved, systems));
             return;
         }
 
@@ -133,7 +159,7 @@ internal sealed class SolutionGraphAssembler(
             return;
         }
 
-        importFindings.Add(unresolved);
+        importFindings.Add(unresolved, source);
     }
 
     private Result ConnectReference(int sourceId, ProjectPath source, ProjectPath target)

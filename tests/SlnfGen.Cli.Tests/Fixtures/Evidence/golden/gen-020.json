@@ -1,0 +1,58 @@
+{
+  "filters": [
+    {
+      "name": "all",
+      "outputPath": "{WORKDIR}/filters/all.slnf",
+      "projectCount": 2,
+      "change": "new",
+      "written": "written",
+      "added": [
+        "src/A/A.csproj",
+        "src/C/C.csproj"
+      ],
+      "removed": [],
+      "solutionPathChanged": false
+    }
+  ],
+  "findings": [
+    {
+      "id": "GEN001",
+      "severity": "warning",
+      "message": "Project \u0027src/A/A.csproj\u0027 references \u0027../../../../../../../../../../src/B/B.csproj\u0027, which is not in the solution.",
+      "hint": "A filter can only list projects of its solution. Add the referenced project to the solution."
+    },
+    {
+      "id": "GEN003",
+      "severity": "error",
+      "message": "Project \u0027src/D/D.csproj\u0027 could not be read: Project file \u0027{WORKDIR}/src/D/D.csproj\u0027 is not valid XML: The \u0027ProjectReference\u0027 start tag on line 3 position 6 does not match the end tag of \u0027Project\u0027. Line 4, position 3.",
+      "hint": "Its references are unknown, so filters that depend on it may be incomplete. Fix the project file."
+    },
+    {
+      "id": "GEN006",
+      "severity": "warning",
+      "message": "In \u0027src/A/A.csproj\u0027: 2 constructs could not be decided, the first at line 5: the condition on the item group could not be decided: the function \u0027MSBuild::Unsupported\u0027 is not supported; its items are kept.",
+      "hint": "Set the property under \u0027properties\u0027 in the configuration if the condition depends on it, or add the ProjectReference to the project file.",
+      "details": [
+        "line 5: the condition on the item group could not be decided: the function \u0027MSBuild::Unsupported\u0027 is not supported; its items are kept",
+        "line 6: the condition on the reference could not be decided: the function \u0027MSBuild::Unsupported\u0027 is not supported; the reference is kept"
+      ]
+    },
+    {
+      "id": "GEN006",
+      "severity": "warning",
+      "message": "Imported file \u0027src/C/missing/Common.props\u0027 could not be accessed: No such file or directory. The references in that file are unknown, so a filter may lack a dependency.",
+      "hint": "Fix the import, or add the ProjectReference to the project file. Imports with a Condition or an SDK are not read."
+    },
+    {
+      "id": "GEN007",
+      "severity": "warning",
+      "message": "2 properties are not defined, so they count as empty: Flavour, RepoRoot.",
+      "hint": "Set the property under \u0027properties\u0027 in the configuration if a reference depends on its value, as the build does with a global property. Environment variables are not read: a name such as TF_BUILD counts as empty here, so set it under \u0027properties\u0027 to get the CI behaviour.",
+      "details": [
+        "Flavour: first used in \u0027src/C/C.csproj\u0027 (line 4)",
+        "RepoRoot: first used in \u0027src/A/A.csproj\u0027 (line 3)"
+      ]
+    }
+  ],
+  "hasDrift": true
+}

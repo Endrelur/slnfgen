@@ -1,0 +1,125 @@
+using SlnfGen.Domain.Findings;
+
+namespace SlnfGen.Application.Findings;
+
+/// <summary>
+/// Builds the evidence of a finding. It sorts the lists and cuts them at their caps, and it orders and caps the facts of a
+/// finding, so that the JSON output is deterministic and bounded whatever the size of the solution.
+/// </summary>
+internal static class EvidenceBuilder
+{
+    /// <summary>
+    /// The most sites of one property that an element lists.
+    /// </summary>
+    public const int MaxSites = 50;
+
+    /// <summary>
+    /// The most projects that an element lists.
+    /// </summary>
+    public const int MaxProjects = 20;
+
+    /// <summary>
+    /// The most edges that an element lists.
+    /// </summary>
+    public const int MaxEdges = 50;
+
+    /// <summary>
+    /// The most elements that a finding lists.
+    /// </summary>
+    public const int MaxElements = 200;
+
+    private static readonly Comparer<EvidenceSite> SiteOrder = Comparer<EvidenceSite>.Create(CompareSites);
+    private static readonly Comparer<EvidenceEdge> EdgeOrder = Comparer<EvidenceEdge>.Create(CompareEdges);
+    private static readonly Comparer<FindingEvidence> ElementOrder = Comparer<FindingEvidence>.Create(CompareElements);
+
+    /// <summary>
+    /// Builds one element: the lists are sorted without repeats, cut at their caps, and counted before the cut.
+    /// </summary>
+    /// <param name="kind">The kind of the construct.</param>
+    /// <param name="file">The file of the construct.</param>
+    /// <param name="line">The line of the construct, or 0.</param>
+    /// <param name="properties">The property names that the construct reads.</param>
+    /// <param name="function">The function that is not supported, or null.</param>
+    /// <param name="dimension">The dimension the construct depends on, or null.</param>
+    /// <param name="sites">The sites that read a property.</param>
+    /// <param name="projects">The projects whose evaluation reached the construct.</param>
+    /// <param name="edges">The edges that the construct keeps or adds.</param>
+    /// <returns>The element.</returns>
+    public static FindingEvidence Build(
+        EvidenceKind kind,
+        string file,
+        int line,
+        IEnumerable<string> properties,
+        string? function,
+        EvidenceDimension? dimension,
+        IEnumerable<EvidenceSite> sites,
+        IEnumerable<string> projects,
+        IEnumerable<EvidenceEdge> edges)
+    {
+        List<string> names = [.. properties.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        List<EvidenceSite> siteList = [.. sites.Distinct().Order(SiteOrder)];
+        List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
+        bool truncated = siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
+        return new FindingEvidence(
+            Kind: kind,
+            File: file,
+            Line: line,
+            Properties: names,
+            Function: function,
+            Dimension: dimension,
+            Under: [],
+            Sites: [.. siteList.Take(MaxSites)],
+            Projects: [.. projectList.Take(MaxProjects)],
+            ProjectCount: projectList.Count,
+            Edges: [.. edgeList.Take(MaxEdges)],
+            EdgeCount: edgeList.Count,
+            Truncated: truncated);
+    }
+
+    /// <summary>
+    /// Orders the elements of a finding by file, line and kind, and keeps at most the element cap. When elements are cut, the last
+    /// kept element is marked truncated.
+    /// </summary>
+    /// <param name="elements">The elements, in any order.</param>
+    /// <returns>The elements of the finding.</returns>
+    public static IReadOnlyList<FindingEvidence> Finish(IEnumerable<FindingEvidence> elements)
+    {
+        List<FindingEvidence> sorted = [.. elements.Distinct().Order(ElementOrder)];
+        if (sorted.Count <= MaxElements)
+        {
+            return sorted;
+        }
+
+        List<FindingEvidence> kept = [.. sorted.Take(MaxElements)];
+        kept[^1] = kept[^1] with
+        {
+            Truncated = true,
+        };
+        return kept;
+    }
+
+    private static int CompareSites(EvidenceSite left, EvidenceSite right)
+    {
+        int file = string.CompareOrdinal(left.File, right.File);
+        return file != 0 ? file : left.Line.CompareTo(right.Line);
+    }
+
+    private static int CompareEdges(EvidenceEdge left, EvidenceEdge right)
+    {
+        int from = string.CompareOrdinal(left.From, right.From);
+        return from != 0 ? from : string.CompareOrdinal(left.To, right.To);
+    }
+
+    private static int CompareElements(FindingEvidence left, FindingEvidence right)
+    {
+        int file = string.CompareOrdinal(left.File, right.File);
+        if (file != 0)
+        {
+            return file;
+        }
+
+        int line = left.Line.CompareTo(right.Line);
+        return line != 0 ? line : string.CompareOrdinal(left.Kind.ToString(), right.Kind.ToString());
+    }
+}

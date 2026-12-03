@@ -46,6 +46,15 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
     }
 
     /// <summary>
+    /// Adds a fact about the project that an evaluation of an operating system meets.
+    /// </summary>
+    /// <param name="fact">The fact.</param>
+    public void AddFact(ReferenceFact fact)
+    {
+        collector.AddFact(fact);
+    }
+
+    /// <summary>
     /// Adds a finding about the project as a whole, such as the evaluation limit.
     /// </summary>
     /// <param name="finding">The finding.</param>

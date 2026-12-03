@@ -12,6 +12,7 @@ internal sealed class ReferenceCollector
     private readonly List<ProjectPath> resolved = [];
     private readonly HashSet<ProjectPath> resolvedSet = [];
     private readonly List<UnresolvedReference> unresolved = [];
+    private readonly List<ReferenceFact> facts = [];
 
     /// <summary>
     /// Records a resolved target unless it was already recorded.
@@ -31,6 +32,12 @@ internal sealed class ReferenceCollector
     /// <param name="reference">The reference, with its kind and the reason it was skipped. Its text is shortened to the echo limit.</param>
     public void AddUnresolved(UnresolvedReference reference)
     {
+        if (reference.Kind == UnresolvedReferenceKind.Fact && reference.Fact is { } fact)
+        {
+            AddFact(fact);
+            return;
+        }
+
         // The text is shortened here, so that a project with many long references keeps only what a message can show.
         string shortened = ReferenceText.Shorten(reference.Include);
         if (ReferenceEquals(shortened, reference.Include))
@@ -46,12 +53,21 @@ internal sealed class ReferenceCollector
     }
 
     /// <summary>
+    /// Records a fact about a construct of the project, for the evidence of its finding.
+    /// </summary>
+    /// <param name="fact">The fact.</param>
+    public void AddFact(ReferenceFact fact)
+    {
+        facts.Add(fact);
+    }
+
+    /// <summary>
     /// Produces the references of the project from everything recorded so far.
     /// </summary>
     /// <param name="project">The project the references belong to.</param>
     /// <returns>The references of the project.</returns>
     public ProjectReferences Build(ProjectPath project)
     {
-        return new ProjectReferences(Project: project, Resolved: resolved, Unresolved: unresolved);
+        return new ProjectReferences(Project: project, Resolved: resolved, Unresolved: unresolved, Facts: facts);
     }
 }

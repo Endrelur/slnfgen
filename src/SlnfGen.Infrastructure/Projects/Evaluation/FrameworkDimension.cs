@@ -71,7 +71,8 @@ internal static class FrameworkDimension
     /// <returns>True for the undefined-property finding of TargetFramework.</returns>
     public static bool IsUndefinedFramework(UnresolvedReference finding)
     {
-        return finding.Kind == UnresolvedReferenceKind.UndefinedPropertyEmpty
-            && string.Equals(finding.Include, FrameworkProperty, StringComparison.OrdinalIgnoreCase);
+        bool undefined = finding.Kind == UnresolvedReferenceKind.UndefinedPropertyEmpty
+            || (finding.Kind == UnresolvedReferenceKind.Fact && finding.Fact?.Construct == UnresolvedReferenceKind.UndefinedPropertyEmpty);
+        return undefined && string.Equals(finding.Include, FrameworkProperty, StringComparison.OrdinalIgnoreCase);
     }
 }

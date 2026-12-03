@@ -51,6 +51,15 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
             findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
         }
 
+        // Every read is a site of the evidence, not only the first read, so the site is recorded at each read.
+        findings.Add(cache.Fact(
+            solutionDirectory: solutionDirectory,
+            construct: UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            fullPath: file.FullPath,
+            line: line,
+            names: [name],
+            function: null,
+            target: null));
         if (followers is not null && !Muted)
         {
             foreach (EvaluationDiagnostics follower in followers)
@@ -61,8 +70,18 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     }
 
     /// <summary>
-    /// Starts a statement that another operating system evaluates on its own, before the first system evaluates it.
+    /// Records a fact about a construct of a file: the names it reads, or the edge it keeps when its condition is not decided.
     /// </summary>
+    /// <param name="kind">The kind of the construct, which is the kind of its finding.</param>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <param name="line">The line of the construct.</param>
+    /// <param name="names">The property names that the construct reads.</param>
+    /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
+    public void Fact(UnresolvedReferenceKind kind, string fullPath, int line, IReadOnlyList<string> names, string? target = null)
+    {
+        Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: names, function: null, target: target));
+    }
+
     public void BeginStatement()
     {
         if (!separate)
@@ -139,6 +158,18 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         string second = "")
     {
         Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
+        if (kind is UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct)
+        {
+            string? function = UnsupportedFunctionName.Of(first) ?? UnsupportedFunctionName.Of(second);
+            if (function is not null)
+            {
+                Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [], function: function, target: null));
+            }
+        }
+        else if (kind == UnresolvedReferenceKind.WildcardLimit)
+        {
+            Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [second], function: null, target: null));
+        }
     }
 
     /// <summary>

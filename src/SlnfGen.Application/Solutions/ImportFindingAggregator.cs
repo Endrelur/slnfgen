@@ -1,3 +1,4 @@
+using SlnfGen.Application.Findings;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 
@@ -5,34 +6,42 @@ namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Collects the evaluation references of one solution and writes them as summary findings: one GEN006 per file that has
-/// undecidable constructs, and one GEN007 for all undefined properties. A single item keeps its own message.
+/// undecidable constructs, and one GEN007 for all undefined properties. A single item keeps its own message. It also keeps the
+/// facts of each construct, so that the evidence of each finding names the sites, the projects and the edges.
 /// </summary>
 internal sealed class ImportFindingAggregator
 {
     private const int NamesInMessage = 10;
 
     private readonly Dictionary<string, UnresolvedReference> undefinedProperties = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PropertySites> sitesByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<UnresolvedReference>> undecidedByFile = new(StringComparer.Ordinal);
     private readonly List<string> undecidedFiles = [];
-    private readonly HashSet<UnresolvedReference> seenUndecided = [];
+    private readonly Dictionary<UnresolvedReference, SortedSet<string>> projectsByItem = [];
+    private readonly Dictionary<ConstructKey, ConstructFacts> factsByConstruct = [];
 
     /// <summary>
-    /// Adds one reference. The first use of a property is kept, and each distinct construct of a file is counted once.
+    /// Adds one reference of a project. The first use of a property is kept, and each distinct construct of a file is counted once,
+    /// with every project that reaches it.
     /// </summary>
     /// <param name="reference">The reference, as the reader reports it.</param>
-    public void Add(UnresolvedReference reference)
+    /// <param name="source">The project whose evaluation reported it.</param>
+    public void Add(UnresolvedReference reference, ProjectPath source)
     {
         if (reference.Kind == UnresolvedReferenceKind.UndefinedPropertyEmpty)
         {
             undefinedProperties.TryAdd(reference.Include, reference);
+            SitesOf(reference.Include).Projects.Add(source.Value);
             return;
         }
 
-        if (!seenUndecided.Add(reference))
+        if (projectsByItem.TryGetValue(reference, out SortedSet<string>? projects))
         {
+            projects.Add(source.Value);
             return;
         }
 
+        projectsByItem.Add(reference, new SortedSet<string>(StringComparer.Ordinal) { source.Value });
         if (!undecidedByFile.TryGetValue(reference.Include, out List<UnresolvedReference>? items))
         {
             items = [];
@@ -41,6 +50,35 @@ internal sealed class ImportFindingAggregator
         }
 
         items.Add(reference);
+    }
+
+    /// <summary>
+    /// Adds one fact of a project: a site that reads an undefined property, or a construct's function or edge.
+    /// </summary>
+    /// <param name="source">The project whose evaluation reported the fact.</param>
+    /// <param name="fact">The fact.</param>
+    public void AddFact(ProjectPath source, ReferenceFact fact)
+    {
+        if (fact.Construct == UnresolvedReferenceKind.UndefinedPropertyEmpty)
+        {
+            foreach (string name in fact.Names)
+            {
+                PropertySites sites = SitesOf(name);
+                sites.Sites.Add(new EvidenceSite(fact.File, fact.Line));
+                sites.Projects.Add(source.Value);
+            }
+
+            return;
+        }
+
+        var key = new ConstructKey(fact.Construct, fact.File, fact.Line);
+        if (!factsByConstruct.TryGetValue(key, out ConstructFacts? facts))
+        {
+            facts = new ConstructFacts();
+            factsByConstruct.Add(key, facts);
+        }
+
+        facts.Absorb(fact, source.Value);
     }
 
     /// <summary>
@@ -60,14 +98,19 @@ internal sealed class ImportFindingAggregator
         }
     }
 
-    private static Finding UndecidedFileFinding(List<UnresolvedReference> items)
+    private Finding UndecidedFileFinding(List<UnresolvedReference> items)
     {
+        List<UnresolvedReference> sorted = [.. items.OrderBy(item => item.Line).ThenBy(item => item.Reason, StringComparer.Ordinal)];
+        IReadOnlyList<FindingEvidence> evidence = EvidenceBuilder.Finish(sorted.Select(ElementOf));
         if (items.Count == 1)
         {
-            return SolutionFindings.ImportWarning(items[0]);
+            Finding single = SolutionFindings.ImportWarning(items[0]);
+            return single with
+            {
+                Evidence = evidence,
+            };
         }
 
-        List<UnresolvedReference> sorted = [.. items.OrderBy(item => item.Line).ThenBy(item => item.Reason, StringComparer.Ordinal)];
         UnresolvedReference first = sorted[0];
         string firstLine = first.Line > 0 ? $"the first at line {first.Line}: " : "the first: ";
         Finding template = SolutionFindings.ImportWarning(first);
@@ -78,15 +121,21 @@ internal sealed class ImportFindingAggregator
             Details = [.. sorted.Select(item => item.Line > 0
                 ? $"line {item.Line}: {TrimPeriod(item.Reason)}"
                 : TrimPeriod(item.Reason))],
+            Evidence = evidence,
         };
     }
 
     private Finding UndefinedPropertiesFinding()
     {
         List<string> names = [.. undefinedProperties.Keys.OrderBy(name => name, StringComparer.Ordinal)];
+        IReadOnlyList<FindingEvidence> evidence = EvidenceBuilder.Finish(names.Select(PropertyElement));
         if (names.Count == 1)
         {
-            return SolutionFindings.ImportWarning(undefinedProperties[names[0]]);
+            Finding single = SolutionFindings.ImportWarning(undefinedProperties[names[0]]);
+            return single with
+            {
+                Evidence = evidence,
+            };
         }
 
         string shown = string.Join(", ", names.Take(NamesInMessage));
@@ -96,11 +145,122 @@ internal sealed class ImportFindingAggregator
         {
             Message = $"{names.Count} properties are not defined, so they count as empty: {shown}{more}.",
             Details = [.. names.Select(name => $"{name}: {undefinedProperties[name].Reason}")],
+            Evidence = evidence,
         };
+    }
+
+    private FindingEvidence ElementOf(UnresolvedReference item)
+    {
+        var key = new ConstructKey(item.Kind, item.Include, item.Line);
+        ConstructFacts? facts = factsByConstruct.GetValueOrDefault(key);
+        return EvidenceBuilder.Build(
+            kind: KindOf(item.Kind, facts?.Function is not null),
+            file: item.Include,
+            line: item.Line,
+            properties: facts?.Names ?? Enumerable.Empty<string>(),
+            function: facts?.Function,
+            dimension: null,
+            sites: [],
+            projects: projectsByItem[item],
+            edges: facts?.Edges ?? Enumerable.Empty<EvidenceEdge>());
+    }
+
+    private FindingEvidence PropertyElement(string name)
+    {
+        PropertySites sites = sitesByName[name];
+        EvidenceSite first = sites.Sites.Order(SiteComparer).FirstOrDefault() ?? new EvidenceSite(string.Empty, 0);
+        return EvidenceBuilder.Build(
+            kind: EvidenceKind.UndefinedProperty,
+            file: first.File,
+            line: first.Line,
+            properties: [name],
+            function: null,
+            dimension: null,
+            sites: sites.Sites,
+            projects: sites.Projects,
+            edges: []);
+    }
+
+    private static EvidenceKind KindOf(UnresolvedReferenceKind kind, bool isFunction)
+    {
+        if (isFunction)
+        {
+            return EvidenceKind.UnsupportedFunction;
+        }
+
+        return kind switch
+        {
+            UnresolvedReferenceKind.UnknownCondition => EvidenceKind.UndecidedCondition,
+            UnresolvedReferenceKind.ImportUnreadable or UnresolvedReferenceKind.ImportCycle => EvidenceKind.UnreadImport,
+            UnresolvedReferenceKind.ImportLimit => EvidenceKind.ImportLimit,
+            UnresolvedReferenceKind.WildcardLimit => EvidenceKind.WildcardLimit,
+            UnresolvedReferenceKind.DimensionLimit => EvidenceKind.DimensionLimit,
+            _ => EvidenceKind.UnsupportedConstruct,
+        };
+    }
+
+    private PropertySites SitesOf(string name)
+    {
+        if (!sitesByName.TryGetValue(name, out PropertySites? sites))
+        {
+            sites = new PropertySites();
+            sitesByName.Add(name, sites);
+        }
+
+        return sites;
     }
 
     private static string TrimPeriod(string text)
     {
         return text.TrimEnd('.');
     }
+
+    private static readonly Comparer<EvidenceSite> SiteComparer = Comparer<EvidenceSite>.Create((left, right) =>
+    {
+        int file = string.CompareOrdinal(left.File, right.File);
+        return file != 0 ? file : left.Line.CompareTo(right.Line);
+    });
+
+    /// <summary>
+    /// The sites that read one property, and the projects whose evaluation reached a site.
+    /// </summary>
+    private sealed class PropertySites
+    {
+        public HashSet<EvidenceSite> Sites { get; } = [];
+
+        public SortedSet<string> Projects { get; } = new(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// The function and the edges that a construct keeps, and the names it reads, gathered from its facts.
+    /// </summary>
+    private sealed class ConstructFacts
+    {
+        public SortedSet<string> Names { get; } = new(StringComparer.Ordinal);
+
+        private string? function;
+
+        public string? Function => function;
+
+        public HashSet<EvidenceEdge> Edges { get; } = [];
+
+        public void Absorb(ReferenceFact fact, string project)
+        {
+            foreach (string name in fact.Names)
+            {
+                Names.Add(name);
+            }
+
+            function ??= fact.Function;
+            if (fact.Target is not null)
+            {
+                Edges.Add(new EvidenceEdge(From: project, To: fact.Target));
+            }
+        }
+    }
+
+    /// <summary>
+    /// What identifies a construct across the projects that reach it: its kind, its file and its line.
+    /// </summary>
+    private readonly record struct ConstructKey(UnresolvedReferenceKind Kind, string File, int Line);
 }
