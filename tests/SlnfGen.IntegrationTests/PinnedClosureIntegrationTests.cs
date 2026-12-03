@@ -21,17 +21,48 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
     private static readonly string[] OracleExtensions = [".csproj", ".vbproj", ".fsproj", ".vcxproj", ".proj"];
 
     /// <summary>
-    /// Gets the pinned fixtures that the check covers.
+    /// The in-scope starts that the oracle cannot give a closure for, by fixture. The check names them so that a start that
+    /// newly fails is an error, and never a silent pass.
     /// </summary>
-    /// <returns>The names of the fixtures.</returns>
-    public static TheoryData<string> PinnedFixtures()
+    private static readonly Dictionary<string, string[]> KnownUnevaluated = new(StringComparer.Ordinal)
     {
-        return ["sdk", "roslyn", "aspnetcore", "garnet", "iot"];
+        // The C++ projects of the Windows toolchain: MSBuild on Linux does not evaluate .vcxproj files, so the oracle gives no closure.
+        ["aspnetcore"] =
+        [
+            "src/Installers/Windows/AspNetCoreModule-Setup/CustomAction/aspnetcoreCA.vcxproj",
+            "src/Installers/Windows/AspNetCoreModule-Setup/IIS-Setup/IIS-Common/lib/IISSetup.CommonLib.vcxproj",
+            "src/Installers/Windows/AspNetCoreModule-Setup/IIS-Setup/iisca/lib/iisca.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/AspNetCore/AspNetCore.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/CommonLib/CommonLib.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/CommonLibTests/CommonLibTests.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/IISLib/IISLib.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/InProcessRequestHandler/InProcessRequestHandler.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/OutOfProcessRequestHandler/OutOfProcessRequestHandler.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/RequestHandlerLib/RequestHandlerLib.vcxproj",
+            "src/Servers/IIS/AspNetCoreModuleV2/gtest/gtest.vcxproj",
+        ],
+    };
+
+    /// <summary>
+    /// Gets the pinned fixtures that the check covers, with whether the oracle stubs the imports that the clone does not have.
+    /// aspnetcore imports files that only its build generates (artifacts/bin/GenerateFiles); the accuracy tests stub them the same way.
+    /// </summary>
+    /// <returns>The name of each fixture and its stub flag.</returns>
+    public static TheoryData<string, bool> PinnedFixtures()
+    {
+        return new TheoryData<string, bool>
+        {
+            { "sdk", false },
+            { "roslyn", false },
+            { "aspnetcore", true },
+            { "garnet", false },
+            { "iot", false },
+        };
     }
 
     [Theory]
     [MemberData(nameof(PinnedFixtures))]
-    public void Fixture_LosesNoReferenceMember_AndGainsOnlyReferenceMembers(string name)
+    public void Fixture_LosesNoReferenceMember_AndGainsOnlyReferenceMembers(string name, bool stubMissingImports)
     {
         FixturePin pin = FixtureCatalog.Get(name);
         string solution = FixtureLocator.RequireSolution(name, pin);
@@ -49,15 +80,21 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
             Path.GetFileName(solution),
             oracleStarts,
             properties,
-            stubMissingImports: false,
+            stubMissingImports,
             workspace.FullPath,
             [UnionSpec],
             allowIncomplete: true);
 
         ClosureComparison comparison = Compare(golden, current, reference);
-        output.WriteLine($"{name}: {golden.Projects.Count} starts ({comparison.WithoutReference} without a reference), "
-            + $"0.2.0 members {comparison.GoldenMembers}, now {comparison.CurrentMembers}, gained {comparison.Gained}, "
-            + $"gained and not in the reference {comparison.Unexplained.Count}, lost and in the reference {comparison.Lost.Count}");
+        output.WriteLine($"{name}: {golden.Projects.Count} starts ({comparison.OutOfScope} out of the oracle's scope, "
+            + $"{comparison.NotEvaluatedStarts.Count} in scope without a reference: {string.Join(", ", comparison.NotEvaluatedStarts)}), "
+            + $"0.2.0 members {comparison.GoldenMembers}, "
+            + $"now {comparison.CurrentMembers}, gained {comparison.Gained}, gained and not in the reference {comparison.Unexplained.Count}, "
+            + $"lost and in the reference {comparison.Lost.Count}");
+        IReadOnlyList<string> expectedUnevaluated = KnownUnevaluated.TryGetValue(name, out string[]? known) ? known : [];
+        comparison.NotEvaluatedStarts.Order(StringComparer.Ordinal).ToList().ShouldBe(
+            expectedUnevaluated.Order(StringComparer.Ordinal).ToList(),
+            "the in-scope starts without a reference must be the ones named in KnownUnevaluated, or the check says nothing about them");
         comparison.Lost.Take(ReportedExamples).ShouldBeEmpty(string.Join(Environment.NewLine, comparison.Lost.Take(ReportedExamples)));
         comparison.Unexplained.Take(ReportedExamples).ShouldBeEmpty(string.Join(Environment.NewLine, comparison.Unexplained.Take(ReportedExamples)));
     }
@@ -74,10 +111,15 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
         foreach (int index in golden.Closures.Keys.Order())
         {
             string start = golden.Projects[index];
+            if (!IsOracleProject(start))
+            {
+                comparison.OutOfScope++;
+                continue;
+            }
+
             if (!reference.TryGetValue(start, out IReadOnlyList<string>? members))
             {
-                // Outside the oracle's scope, or not evaluated by MSBuild (its SDK is not in the package folder): no ground truth.
-                comparison.WithoutReference++;
+                comparison.NotEvaluatedStarts.Add(start);
                 continue;
             }
 
@@ -127,10 +169,12 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
 
         public List<string> Unexplained { get; } = [];
 
-        public int WithoutReference
+        public int OutOfScope
         {
             get; set;
         }
+
+        public List<string> NotEvaluatedStarts { get; } = [];
 
         public int GoldenMembers
         {
