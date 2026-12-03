@@ -97,9 +97,11 @@ internal sealed class PropertyPass(ProjectState state)
         switch (import.Kind)
         {
             case ImportKind.CommonProps:
+                FollowSdk(import, file, ambient, level);
                 TriggerDirectoryBuild(DirectoryBuildKind.Props, ambient, level);
                 break;
             case ImportKind.CommonTargets:
+                FollowSdk(import, file, ambient, level);
                 TriggerDirectoryBuild(DirectoryBuildKind.Targets, ambient, level);
                 break;
             case ImportKind.External:
@@ -113,6 +115,33 @@ internal sealed class PropertyPass(ProjectState state)
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Follows the Sdk.props or Sdk.targets of an SDK that global.json or the import pins to a version, when the msbuildSdks option
+    /// reads it from the package folder; otherwise reports the SDK as not read (GEN009). An SDK without a version, such as
+    /// Microsoft.NET.Sdk, keeps its meaning: the place of the Directory.Build import only.
+    /// </summary>
+    private void FollowSdk(ImportStatement import, SourceFile file, Verdict ambient, int level)
+    {
+        string? path = state.SdkFileOf(import);
+        if (path is null || IsBeyondElementBudget(file, import.Line))
+        {
+            return;
+        }
+
+        var condition = Verdict.And(ambient, state.ConditionOf(import.ConditionText, file, file.Directory, import.Line));
+        if (condition.IsFalse)
+        {
+            return;
+        }
+
+        if (condition.IsUnknown)
+        {
+            NoteUnknownCondition(file, import.Line, "the condition of the import could not be decided: {1}", string.Empty, condition.Reason);
+        }
+
+        LoadAndWalk(path, condition, level + 1, file.FullPath, import.Line);
     }
 
     private void FollowFile(ImportStatement import, SourceFile file, Verdict ambient, int level)

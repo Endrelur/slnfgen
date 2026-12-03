@@ -100,6 +100,15 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     }
 
     /// <summary>
+    /// Records a finding that the run made once, such as GEN009 for an SDK, so that every project that reaches it shares the instance.
+    /// </summary>
+    /// <param name="finding">The finding.</param>
+    public void Record(UnresolvedReference finding)
+    {
+        Add(finding);
+    }
+
+    /// <summary>
     /// Records a reference in the project file that cannot become a project path, with the kind that the user sees.
     /// </summary>
     /// <param name="kind">The kind of the reference.</param>

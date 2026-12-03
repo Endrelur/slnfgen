@@ -1,5 +1,6 @@
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.Projects.Sdks;
 using System.Collections.Concurrent;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -17,6 +18,8 @@ internal sealed class EvaluationRun
     private int systemViewEvaluations;
     private int treeGatherings;
     private string? solutionDirectory;
+    private SdkCatalog? sdks;
+    private const string GlobalJsonFile = "global.json";
 
     /// <summary>
     /// Gets the answers about the disk.
@@ -73,6 +76,22 @@ internal sealed class EvaluationRun
         get;
         init;
     } = true;
+
+    /// <summary>
+    /// Gets the probe of the NuGet package folder, which the msbuildSdks option reads. A test replaces it to see every path that the
+    /// run looks at.
+    /// </summary>
+    internal IPackageFolderProbe PackageProbe
+    {
+        get;
+        init;
+    } = new PackageFolderProbe();
+
+    /// <summary>
+    /// Gets the SDKs that the run's imports name, each decided once: the pins of the global.json that applies to the solution, and
+    /// the files of a pinned SDK in the package folder when the msbuildSdks option reads them.
+    /// </summary>
+    public SdkCatalog Sdks => LazyInitializer.EnsureInitialized(ref sdks, () => new SdkCatalog(PackageProbe, GlobalJsonPath));
 
     /// <summary>
     /// Gets the remembered evaluations of the run.
@@ -153,6 +172,13 @@ internal sealed class EvaluationRun
         }
 
         return sources.GetOrAdd(fullPath, path => SourceFile.Of(ProjectPath.From(path)));
+    }
+
+    private string? GlobalJsonPath()
+    {
+        // The NuGet SDK resolver reads the global.json of the solution's folder or the nearest folder above it.
+        string? folder = SolutionFolder();
+        return folder is null ? null : Probes.FileAbove(GlobalJsonFile, ProjectPath.From(folder).Value);
     }
 
     private string? SolutionFolder()

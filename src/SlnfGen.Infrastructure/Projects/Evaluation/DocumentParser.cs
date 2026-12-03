@@ -21,6 +21,9 @@ internal sealed class DocumentParser
     private const string UpdateAttribute = "Update";
     private const string RemoveAttribute = "Remove";
     private const string ExcludeAttribute = "Exclude";
+    private const string SdkElement = "Sdk";
+    private const string NameAttribute = "Name";
+    private const string VersionAttribute = "Version";
     private const char PathSeparatorForward = '/';
     private const char PathSeparatorBack = '\\';
     private const string CommonPropsFile = "Microsoft.Common.props";
@@ -40,6 +43,7 @@ internal sealed class DocumentParser
 
     private int importsSeen;
     private int importsIgnored;
+    private List<SdkReference>? sdkElements;
 
     /// <summary>
     /// Reads a project file or an imported file.
@@ -70,20 +74,62 @@ internal sealed class DocumentParser
     {
         // The count of the statements of the file, so that the imports beyond the bound are skipped while the file is read.
         List<Statement> body = [];
-        bool sdkRoot = false;
+        string? sdkText = null;
         if (reader.MoveToContent() == XmlNodeType.Element)
         {
-            sdkRoot = reader.GetAttribute(SdkAttribute) is not null;
+            sdkText = reader.GetAttribute(SdkAttribute);
             ReadChildren(reader, body, ReadStatement);
         }
 
-        if (isProject && sdkRoot)
+        if (isProject && (sdkText is not null || sdkElements is not null))
         {
-            body.Insert(0, new ImportStatement(Kind: ImportKind.CommonProps, ProjectText: string.Empty, ConditionText: null, Line: 0));
-            body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, ProjectText: string.Empty, ConditionText: null, Line: 0));
+            AddSdkImports(body, SdksOf(sdkText));
         }
 
         return new ProjectDocument(fullPath, body, importsIgnored);
+    }
+
+    /// <summary>
+    /// Adds the imports that a project's SDKs imply: the Sdk.props of each SDK before the body and the Sdk.targets of each after it,
+    /// in the order the SDKs are named. A project with one SDK gets one import of each kind, as before SDKs were read.
+    /// </summary>
+    private static void AddSdkImports(List<Statement> body, List<SdkReference> sdks)
+    {
+        if (sdks.Count == 0)
+        {
+            body.Insert(0, new ImportStatement(Kind: ImportKind.CommonProps, ProjectText: string.Empty, ConditionText: null, Line: 0));
+            body.Add(new ImportStatement(Kind: ImportKind.CommonTargets, ProjectText: string.Empty, ConditionText: null, Line: 0));
+            return;
+        }
+
+        for (int index = 0; index < sdks.Count; index++)
+        {
+            body.Insert(index, new ImportStatement(ImportKind.CommonProps, string.Empty, ConditionText: null, Line: 0, Sdk: sdks[index]));
+        }
+
+        foreach (SdkReference sdk in sdks)
+        {
+            body.Add(new ImportStatement(ImportKind.CommonTargets, string.Empty, ConditionText: null, Line: 0, Sdk: sdk));
+        }
+    }
+
+    private List<SdkReference> SdksOf(string? sdkText)
+    {
+        List<SdkReference> sdks = [];
+        if (sdkText is not null)
+        {
+            foreach (string part in sdkText.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                sdks.Add(SdkReference.Parse(part, versionAttribute: null));
+            }
+        }
+
+        if (sdkElements is not null)
+        {
+            sdks.AddRange(sdkElements);
+        }
+
+        return sdks;
     }
 
     /// <summary>
@@ -149,6 +195,13 @@ internal sealed class DocumentParser
         }
         else
         {
+            if (reader.Depth == 1 && string.Equals(name, SdkElement, StringComparison.Ordinal)
+                && reader.GetAttribute(NameAttribute) is { } sdkName)
+            {
+                // An Sdk element of the Project element adds the SDK's imports, as an SDK in the Sdk attribute does.
+                (sdkElements ??= []).Add(SdkReference.Parse(sdkName, reader.GetAttribute(VersionAttribute)));
+            }
+
             reader.Skip();
         }
     }
@@ -252,8 +305,12 @@ internal sealed class DocumentParser
         string project = reader.GetAttribute(ProjectAttribute) ?? string.Empty;
         string? sdk = reader.GetAttribute(SdkAttribute);
         string? condition = ConditionOf(reader);
+        ImportKind kind = KindOf(project, sdk);
+        SdkReference? reference = sdk is not null && kind is ImportKind.CommonProps or ImportKind.CommonTargets
+            ? SdkReference.Parse(sdk, reader.GetAttribute(VersionAttribute))
+            : null;
         reader.Skip();
-        return new ImportStatement(KindOf(project, sdk), project.Trim(), condition, line);
+        return new ImportStatement(kind, project.Trim(), condition, line, reference);
     }
 
     private ChooseStatement ReadChoose(XmlReader reader)

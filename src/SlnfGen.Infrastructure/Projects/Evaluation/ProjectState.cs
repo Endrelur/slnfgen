@@ -1,3 +1,4 @@
+using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Projects;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -78,6 +79,25 @@ internal sealed class ProjectState(
     /// Gets what the evaluation could not decide.
     /// </summary>
     public EvaluationDiagnostics Diagnostics => Expander.Diagnostics;
+
+    /// <summary>
+    /// Gets the package folder of the msbuildSdks option, or null when the option does not read SDKs.
+    /// </summary>
+    /// <returns>The folder as the configuration resolves it.</returns>
+    public string? SdkPackageFolder()
+    {
+        return configuredProperties.TryGetValue(SlnfGenConfig.MSBuildSdksFolderProperty, out string? folder) ? folder : null;
+    }
+
+    /// <summary>
+    /// Gets the Sdk.props or Sdk.targets of the package folder that an SDK import reads, and reports a pinned SDK that is not read.
+    /// </summary>
+    /// <param name="import">The import, of kind CommonProps or CommonTargets.</param>
+    /// <returns>The full path of the file, or null when the import reads no file of the package folder.</returns>
+    public string? SdkFileOf(ImportStatement import)
+    {
+        return SdkImportFile.Of(import, this);
+    }
 
     /// <summary>
     /// Gets the references of the project.
