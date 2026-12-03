@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Renders the benchmark and accuracy statistics: SVG charts, marked table blocks and --check. Standard library only.
+"""Renders the benchmark and accuracy statistics: four SVG charts, the marked table blocks of the documents, and --check.
+Standard library only.
 
-The single source of the numbers is docs/data/statistics.json. This script checks that file against the schema below,
-writes docs/img/timing.svg and docs/img/accuracy.svg, and replaces the text between statistics marker pairs in the
-documents. It never changes anything outside a marker pair. The spec is
+The single source of the numbers is docs/data/statistics.json (schema version 2, written by scripts/collect-statistics.py).
+This script checks that file against the schema below, writes docs/img/timing.svg, docs/img/accuracy-recall.svg,
+docs/img/accuracy-unexplained.svg and docs/img/accuracy-complete.svg, and replaces the text between statistics marker
+pairs in the documents. It never changes anything outside a marker pair. The spec is
 openspec/changes/benchmark-statistics/specs/statistics.md.
 
 Usage:
@@ -11,25 +13,29 @@ Usage:
 
   --check            write nothing; print each generated file that differs, exit 1 if any differs
   --data FILE        the data file (default docs/data/statistics.json)
-  --fixtures FILE    the pins (default fixtures.json); each repository commit must equal its pin
+  --fixtures FILE    the pins in fixtures.json; each repository commit must equal its pin
   --images DIR       where the SVG charts go (default docs/img)
-  --document FILE    a document with marker pairs (default README.md and docs/benchmarks.md; may be repeated)
+  --document FILE    a document with marker pairs (default README.md and docs/benchmarks.md; may be repeated).
+                     A file named README.md may hold only the readme-* blocks.
 
 Exit status: 0 done (or --check found nothing to change), 1 --check found a difference, 2 refused (the data file or a
 document is invalid, or the data file does not exist yet).
 
-Schema, schemaVersion 1. Every object allows only the fields listed here; a field that is not listed is refused.
-  top:          schemaVersion (1), collectedOn (YYYY-MM-DD), generatedBy, tool, machine, provenance, repositories,
-                and an optional readme (text)
-  tool:         version, commit (40 lowercase hex), buildConfiguration, runtime
-  machine:      cpu, cores, threads, memoryGiB, os, dotnetSdk
-  provenance:   collector {script, commit}, warmUpRuns, recordedRuns, howToRepeat
-  repositories: a non-empty list of {name, url, commit, solution, projectCount, timing, accuracy}
-  timing:       single, parallelAuto and parallel4, each {medianMs, minMs, maxMs, runs, runsMs, command}
-                with 0 <= minMs <= medianMs <= maxMs, runsMs holding one value per run, and the three summary values
-                equal to the median, minimum and maximum of runsMs (to 0.005 ms)
-  accuracy:     {samples, method, sampledProjects, projectsWithMiss, groundTruthProjects, missedProjects,
-                controlProjectsWithMiss}; samples is a list of {path, role} with role affected or control
+Schema, schemaVersion 2. Every object allows only the fields listed here; a field that is not listed is refused.
+  top:          schemaVersion (2), generatedBy, repositories, runs, and an optional readme (text)
+  repositories: a non-empty list of {name, url, commit, solution, properties, purposes, projectCount, note}; each commit
+                equals the pin in fixtures.json
+  runs:         a non-empty list sorted by tool.version ascending, with no version twice; the latest run holds every
+                repository of the pins
+  run:          collectedOn (a real date), tool {version, commit, buildConfiguration, runtime, binarySha256}, collector
+                {script, commit}, machine (any of os, cpu, cores, threads, memoryGiB, dotnetSdk), oracle {script, sha256,
+                msbuild, configurations}, provenance {warmUpRuns, recordedRuns, howToRepeat}, results
+  result:       {name, commit, dotnetSdk, globalJson, evaluatedShare (0.8 or more), findingCounts, timing (only for a
+                repository with the timing purpose, in the latest run), accuracy}
+  timing:       single, parallelAuto and parallel4, each {medianMs, minMs, maxMs, runs (7 or more), runsMs, command} with
+                0 <= minMs <= medianMs <= maxMs and the summary values equal to the median, minimum and maximum of runsMs
+  accuracy:     the counts of the run and the samples; the counts of a valid sample are whole numbers, those of an invalid
+                sample are null; the totals are the sums over the valid samples
 """
 import argparse
 import datetime
@@ -42,7 +48,6 @@ import sys
 from pathlib import Path
 from xml.sax.saxutils import escape as xml_escape
 
-SCHEMA_VERSION = 1
 EXIT_OK = 0
 EXIT_DIFFERS = 1
 EXIT_REFUSED = 2
@@ -53,672 +58,769 @@ DEFAULT_FIXTURES = REPO_ROOT / "fixtures.json"
 DEFAULT_IMAGES = REPO_ROOT / "docs" / "img"
 DEFAULT_DOCUMENTS = [REPO_ROOT / "README.md", REPO_ROOT / "docs" / "benchmarks.md"]
 DATA_LABEL = "docs/data/statistics.json"
+SCHEMA_VERSION = 2
 
+CHART_FILES = ("timing.svg", "accuracy-recall.svg", "accuracy-unexplained.svg", "accuracy-complete.svg")
 MODES = ("single", "parallelAuto", "parallel4")
-METHODS = ("msbuild-evaluated", "static-upper-bound")
-ROLES = ("affected", "control")
+CHARTED_MODES = ("single", "parallelAuto")
+PURPOSES = ("integration", "corpus", "timing")
+BUILDS = ("release-download", "published", "built")
+GLOBAL_JSON_STATES = ("as written", "absent", "reduced to msbuild-sdks")
+MIN_EVALUATED_SHARE = 0.8
+MIN_RECORDED_RUNS = 7
 MEDIAN_TOLERANCE_MS = 0.005
-
 SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
-NAME_PATTERN = re.compile(r"[a-z0-9][a-z0-9-]*")
-DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+VERSION_PATTERN = re.compile(r"\d+(\.\d+)+")
+DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+URL_PATTERN = re.compile(r"https://github\.com/[A-Za-z0-9._/-]+")
 
-TOP_REQUIRED = ("schemaVersion", "collectedOn", "generatedBy", "tool", "machine", "provenance", "repositories")
-TOP_OPTIONAL = ("readme",)
-TOOL_KEYS = ("version", "commit", "buildConfiguration", "runtime")
-MACHINE_KEYS = ("cpu", "cores", "threads", "memoryGiB", "os", "dotnetSdk")
-PROVENANCE_KEYS = ("collector", "warmUpRuns", "recordedRuns", "howToRepeat")
-COLLECTOR_KEYS = ("script", "commit")
-REPOSITORY_KEYS = ("name", "url", "commit", "solution", "projectCount", "timing", "accuracy")
-MODE_KEYS = ("medianMs", "minMs", "maxMs", "runs", "runsMs", "command")
-ACCURACY_KEYS = (
-    "samples", "method", "sampledProjects", "projectsWithMiss", "groundTruthProjects", "missedProjects",
-    "controlProjectsWithMiss",
-)
-SAMPLE_KEYS = ("path", "role")
+COUNT_FIELDS = ("sampled", "validSamples", "incompleteSamples", "groundTruthProjects", "foundProjects", "missedProjects",
+                "extraProjects", "platformExtraProjects", "scopeExtraProjects", "completeFilters", "explainedLevel1",
+                "explainedLevel2", "unexplainedMisses", "unexplainedRunLevelOnly")
+SAMPLE_COUNT_FIELDS = ("truth", "found", "missed", "extra", "platformExtra", "scopeExtra",
+                       "explainedLevel1", "explainedLevel2", "unexplained")
+SAMPLE_FIELDS = ("project", "valid") + SAMPLE_COUNT_FIELDS + ("complete",)
+# the sample count field -> the accuracy total that is the sum of it over the valid samples
+TOTAL_OF = {"truth": "groundTruthProjects", "found": "foundProjects", "missed": "missedProjects", "extra": "extraProjects",
+            "platformExtra": "platformExtraProjects", "scopeExtra": "scopeExtraProjects",
+            "explainedLevel1": "explainedLevel1", "explainedLevel2": "explainedLevel2", "unexplained": "unexplainedMisses"}
 
-# Marks a field that is absent. check_object reports absent required fields once; the other checks skip them.
-MISSING = object()
-
-
-def field(obj, key):
-    """Returns the value of a field, or MISSING when the object has no such field."""
-    return obj.get(key, MISSING)
-
-
-def child_path(parent, key):
-    """Returns the JSON path of an object field."""
-    return f"{parent}.{key}"
-
-
-def item_path(parent, index):
-    """Returns the JSON path of a list item."""
-    return f"{parent}[{index}]"
-
-
-def is_number(value):
-    """Tells whether a value is a finite JSON number, and not a boolean."""
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
-
-
-def is_whole(value):
-    """Tells whether a value is a JSON whole number, and not a boolean."""
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def add_problem(problems, json_path, message):
-    """Records one problem with the JSON path where it was found."""
-    problems.append(f"{json_path}: {message}")
-
-
-def check_object(problems, value, json_path, required, optional=()):
-    """Checks that a value is an object with the required fields and no field outside the schema."""
-    if not isinstance(value, dict):
-        add_problem(problems, json_path, "must be an object")
-        return False
-    for key in required:
-        if key not in value:
-            add_problem(problems, child_path(json_path, key), "is required")
-    allowed = set(required) | set(optional)
-    for key in value:
-        if key not in allowed:
-            add_problem(problems, child_path(json_path, key), "is not a known field")
-    return True
-
-
-def check_text(problems, value, json_path):
-    """Checks that a field is a text that is not empty."""
-    if value is MISSING:
-        return
-    if not isinstance(value, str) or value.strip() == "":
-        add_problem(problems, json_path, f"must be a non-empty text, found {value!r}")
-
-
-def check_https_url(problems, value, json_path):
-    """Checks that a field is an https address."""
-    if value is MISSING:
-        return
-    if not isinstance(value, str) or not value.startswith("https://"):
-        add_problem(problems, json_path, f"must be an https address, found {value!r}")
-
-
-def check_integer(problems, value, json_path, minimum):
-    """Checks that a field is a whole number at or above the minimum."""
-    if value is MISSING:
-        return
-    if not is_whole(value):
-        add_problem(problems, json_path, f"must be a whole number, found {value!r}")
-    elif value < minimum:
-        add_problem(problems, json_path, f"must be at least {minimum}, found {value}")
-
-
-def check_number(problems, value, json_path, minimum):
-    """Checks that a field is a finite number at or above the minimum."""
-    if value is MISSING:
-        return
-    if not is_number(value):
-        add_problem(problems, json_path, f"must be a finite number, found {value!r}")
-    elif value < minimum:
-        add_problem(problems, json_path, f"must be at least {minimum}, found {value}")
-
-
-def check_sha(problems, value, json_path):
-    """Checks that a field is a full commit SHA: 40 lowercase hexadecimal characters. Returns whether it is one."""
-    if value is MISSING:
-        return False
-    if not isinstance(value, str) or SHA_PATTERN.fullmatch(value) is None:
-        add_problem(problems, json_path, f"must be 40 lowercase hexadecimal characters, found {value!r}")
-        return False
-    return True
-
-
-def check_choice(problems, value, json_path, choices):
-    """Checks that a field is one of the allowed choices."""
-    if value is MISSING:
-        return
-    if value not in choices:
-        add_problem(problems, json_path, f"must be one of {', '.join(choices)}, found {value!r}")
-
-
-def check_schema_version(problems, value):
-    """Checks that the file declares the one schema version this renderer reads."""
-    if value is MISSING:
-        return
-    if not is_whole(value) or value != SCHEMA_VERSION:
-        add_problem(problems, "$.schemaVersion",
-                    f"must be {SCHEMA_VERSION}, the only version this renderer reads; found {value!r}")
-
-
-def check_collected_on(problems, value):
-    """Checks that the collection date is a real calendar date written YYYY-MM-DD."""
-    if value is MISSING:
-        return
-    try:
-        if not isinstance(value, str) or DATE_PATTERN.fullmatch(value) is None:
-            raise ValueError(value)
-        datetime.date.fromisoformat(value)
-    except ValueError:
-        add_problem(problems, "$.collectedOn", f"must be a date written YYYY-MM-DD, found {value!r}")
-
-
-def check_tool(problems, tool):
-    """Checks the tool block: the version and commit of the CLI that was measured."""
-    if check_object(problems, tool, "$.tool", TOOL_KEYS):
-        check_text(problems, field(tool, "version"), "$.tool.version")
-        check_sha(problems, field(tool, "commit"), "$.tool.commit")
-        check_text(problems, field(tool, "buildConfiguration"), "$.tool.buildConfiguration")
-        check_text(problems, field(tool, "runtime"), "$.tool.runtime")
-
-
-def check_machine(problems, machine):
-    """Checks the machine block: the facts a reader needs to compare numbers."""
-    if check_object(problems, machine, "$.machine", MACHINE_KEYS):
-        check_text(problems, field(machine, "cpu"), "$.machine.cpu")
-        check_integer(problems, field(machine, "cores"), "$.machine.cores", 1)
-        check_integer(problems, field(machine, "threads"), "$.machine.threads", 1)
-        check_number(problems, field(machine, "memoryGiB"), "$.machine.memoryGiB", 0)
-        check_text(problems, field(machine, "os"), "$.machine.os")
-        check_text(problems, field(machine, "dotnetSdk"), "$.machine.dotnetSdk")
-
-
-def check_provenance(problems, provenance):
-    """Checks the provenance block: which collector ran, and how many runs it took."""
-    if check_object(problems, provenance, "$.provenance", PROVENANCE_KEYS):
-        collector = field(provenance, "collector")
-        collector_path = "$.provenance.collector"
-        if check_object(problems, collector, collector_path, COLLECTOR_KEYS):
-            check_text(problems, field(collector, "script"), "$.provenance.collector.script")
-            check_sha(problems, field(collector, "commit"), "$.provenance.collector.commit")
-        check_integer(problems, field(provenance, "warmUpRuns"), "$.provenance.warmUpRuns", 0)
-        check_integer(problems, field(provenance, "recordedRuns"), "$.provenance.recordedRuns", 1)
-        check_text(problems, field(provenance, "howToRepeat"), "$.provenance.howToRepeat")
-
-
-def check_mode_summary(problems, mode, json_path):
-    """Checks the three summary times of one mode: each is a time, and min <= median <= max."""
-    check_number(problems, field(mode, "medianMs"), child_path(json_path, "medianMs"), 0)
-    check_number(problems, field(mode, "minMs"), child_path(json_path, "minMs"), 0)
-    check_number(problems, field(mode, "maxMs"), child_path(json_path, "maxMs"), 0)
-    median, minimum, maximum = (field(mode, key) for key in ("medianMs", "minMs", "maxMs"))
-    if not (is_number(median) and is_number(minimum) and is_number(maximum)):
-        return
-    if minimum > median:
-        add_problem(problems, child_path(json_path, "minMs"), f"must not be greater than medianMs ({median})")
-    if maximum < median:
-        add_problem(problems, child_path(json_path, "maxMs"), f"must not be less than medianMs ({median})")
-
-
-def check_mode_runs(problems, mode, json_path):
-    """Checks the recorded runs of one mode, and that the summary times are the statistics of those runs."""
-    runs = field(mode, "runs")
-    runs_ms = field(mode, "runsMs")
-    runs_path = child_path(json_path, "runsMs")
-    check_integer(problems, runs, child_path(json_path, "runs"), 1)
-    if runs_ms is MISSING:
-        return
-    if not isinstance(runs_ms, list):
-        add_problem(problems, runs_path, f"must be a list of times in milliseconds, found {runs_ms!r}")
-        return
-    for index, value in enumerate(runs_ms):
-        check_number(problems, value, item_path(runs_path, index), 0)
-    if is_whole(runs) and len(runs_ms) != runs:
-        add_problem(problems, runs_path, f"must have one value per run ({runs}), found {len(runs_ms)}")
-    if not runs_ms or not all(is_number(value) for value in runs_ms):
-        return
-    recomputed = {"medianMs": statistics.median(runs_ms), "minMs": min(runs_ms), "maxMs": max(runs_ms)}
-    for key, expected in recomputed.items():
-        stored = field(mode, key)
-        if is_number(stored) and abs(stored - expected) > MEDIAN_TOLERANCE_MS:
-            add_problem(problems, child_path(json_path, key),
-                        f"must be the {key[:-2]} of runsMs ({expected}), found {stored}")
-
-
-def check_mode(problems, mode, json_path):
-    """Checks one timing mode: its summary, its recorded runs and the command that was timed."""
-    if not check_object(problems, mode, json_path, MODE_KEYS):
-        return
-    check_mode_summary(problems, mode, json_path)
-    check_mode_runs(problems, mode, json_path)
-    check_text(problems, field(mode, "command"), child_path(json_path, "command"))
-
-
-def check_timing(problems, timing, json_path):
-    """Checks the timing block: one object for each of the three modes."""
-    if check_object(problems, timing, json_path, MODES):
-        for mode in MODES:
-            check_mode(problems, timing[mode], child_path(json_path, mode))
-
-
-def check_sample(problems, sample, json_path):
-    """Checks one sampled project: its path and whether it is an affected project or a control."""
-    if check_object(problems, sample, json_path, SAMPLE_KEYS):
-        check_text(problems, field(sample, "path"), child_path(json_path, "path"))
-        check_choice(problems, field(sample, "role"), child_path(json_path, "role"), ROLES)
-
-
-def check_accuracy_counts(problems, accuracy, json_path):
-    """Checks the counts of the accuracy block against each other, so that a miss cannot exceed its ground truth."""
-    samples = accuracy["samples"]
-    sampled = field(accuracy, "sampledProjects")
-    with_miss = field(accuracy, "projectsWithMiss")
-    ground_truth = field(accuracy, "groundTruthProjects")
-    missed = field(accuracy, "missedProjects")
-    control_miss = field(accuracy, "controlProjectsWithMiss")
-    control_count = sum(1 for sample in samples if isinstance(sample, dict) and sample.get("role") == "control")
-    if is_whole(sampled) and sampled != len(samples):
-        add_problem(problems, child_path(json_path, "sampledProjects"),
-                    f"must equal the number of samples ({len(samples)}), found {sampled}")
-    if is_whole(sampled) and is_whole(with_miss) and with_miss > sampled:
-        add_problem(problems, child_path(json_path, "projectsWithMiss"),
-                    f"must not be greater than sampledProjects ({sampled}), found {with_miss}")
-    if is_whole(ground_truth) and is_whole(missed) and missed > ground_truth:
-        add_problem(problems, child_path(json_path, "missedProjects"),
-                    f"must not be greater than groundTruthProjects ({ground_truth}), found {missed}")
-    if is_whole(control_miss) and control_miss > control_count:
-        add_problem(problems, child_path(json_path, "controlProjectsWithMiss"),
-                    f"must not be greater than the number of control samples ({control_count}), found {control_miss}")
-
-
-def check_accuracy(problems, accuracy, json_path):
-    """Checks the accuracy block: the sample, the method, and the counts of projects found and missed."""
-    if not check_object(problems, accuracy, json_path, ACCURACY_KEYS):
-        return
-    samples = field(accuracy, "samples")
-    samples_path = child_path(json_path, "samples")
-    if not isinstance(samples, list) or not samples:
-        add_problem(problems, samples_path, "must be a non-empty list")
-    else:
-        for index, sample in enumerate(samples):
-            check_sample(problems, sample, item_path(samples_path, index))
-    check_choice(problems, field(accuracy, "method"), child_path(json_path, "method"), METHODS)
-    check_integer(problems, field(accuracy, "sampledProjects"), child_path(json_path, "sampledProjects"), 1)
-    check_integer(problems, field(accuracy, "projectsWithMiss"), child_path(json_path, "projectsWithMiss"), 0)
-    check_integer(problems, field(accuracy, "groundTruthProjects"), child_path(json_path, "groundTruthProjects"), 1)
-    check_integer(problems, field(accuracy, "missedProjects"), child_path(json_path, "missedProjects"), 0)
-    check_integer(problems, field(accuracy, "controlProjectsWithMiss"),
-                  child_path(json_path, "controlProjectsWithMiss"), 0)
-    if isinstance(samples, list):
-        check_accuracy_counts(problems, accuracy, json_path)
-
-
-def check_pin(problems, name, commit, json_path, pins):
-    """Checks that a repository is pinned in fixtures.json, and that its commit is the pinned commit."""
-    if name not in pins:
-        add_problem(problems, child_path(json_path, "name"), f"{name!r} is not pinned in fixtures.json")
-        return
-    pinned = pins[name].get("commit")
-    if commit != pinned:
-        add_problem(problems, child_path(json_path, "commit"),
-                    f"must equal the pin in fixtures.json ({pinned}), found {commit}")
-
-
-def check_repository(problems, repository, json_path, pins):
-    """Checks one repository entry: its identity, its pin, its project count, its timing and its accuracy."""
-    if not check_object(problems, repository, json_path, REPOSITORY_KEYS):
-        return
-    name = field(repository, "name")
-    name_ok = isinstance(name, str) and NAME_PATTERN.fullmatch(name) is not None
-    if not name_ok:
-        add_problem(problems, child_path(json_path, "name"),
-                    f"must be lowercase letters, digits and hyphens, found {name!r}")
-    commit = field(repository, "commit")
-    commit_ok = check_sha(problems, commit, child_path(json_path, "commit"))
-    if name_ok and commit_ok:
-        check_pin(problems, name, commit, json_path, pins)
-    check_https_url(problems, field(repository, "url"), child_path(json_path, "url"))
-    check_text(problems, field(repository, "solution"), child_path(json_path, "solution"))
-    check_integer(problems, field(repository, "projectCount"), child_path(json_path, "projectCount"), 0)
-    if "timing" in repository:
-        check_timing(problems, repository["timing"], child_path(json_path, "timing"))
-    if "accuracy" in repository:
-        check_accuracy(problems, repository["accuracy"], child_path(json_path, "accuracy"))
-
-
-def check_repositories(problems, repositories, pins):
-    """Checks the list of repositories: non-empty, and each name at most once."""
-    if not isinstance(repositories, list) or not repositories:
-        add_problem(problems, "$.repositories", "must be a non-empty list")
-        return
-    seen_names = set()
-    for index, repository in enumerate(repositories):
-        repository_path = item_path("$.repositories", index)
-        check_repository(problems, repository, repository_path, pins)
-        name = field(repository, "name") if isinstance(repository, dict) else MISSING
-        if isinstance(name, str):
-            if name in seen_names:
-                add_problem(problems, child_path(repository_path, "name"), f"{name!r} appears more than once")
-            seen_names.add(name)
-
-
-def validate_statistics(data, pins):
-    """Returns every problem in the data file as 'JSON path: message'. An empty list means the file is valid."""
-    problems = []
-    if not check_object(problems, data, "$", TOP_REQUIRED, TOP_OPTIONAL):
-        return problems
-    check_schema_version(problems, field(data, "schemaVersion"))
-    check_collected_on(problems, field(data, "collectedOn"))
-    check_text(problems, field(data, "generatedBy"), "$.generatedBy")
-    check_text(problems, field(data, "readme"), "$.readme")
-    if "tool" in data:
-        check_tool(problems, data["tool"])
-    if "machine" in data:
-        check_machine(problems, data["machine"])
-    if "provenance" in data:
-        check_provenance(problems, data["provenance"])
-    if "repositories" in data:
-        check_repositories(problems, data["repositories"], pins)
-    return problems
-
-
-# ---------------------------------------------------------------------------------------------------------------------
-# SVG charts. Every chart has an opaque white background, so it reads the same on a light and a dark GitHub theme.
-# ---------------------------------------------------------------------------------------------------------------------
+BLOCKS_IN_BENCHMARKS = ("timing-chart", "timing-table", "accuracy-recall-chart", "accuracy-unexplained-chart",
+                        "accuracy-complete-chart", "accuracy-table", "headline-table", "corpus-table")
+BLOCKS_IN_README = ("readme-chart", "readme-table")
+BLOCK_NAMES = BLOCKS_IN_BENCHMARKS + BLOCKS_IN_README
+MARKER_PATTERN = re.compile(r"<!-- statistics:(begin|end) ([a-z0-9-]+) -->")
 
 CHART_WIDTH = 800
-CHART_HEIGHT = 480
-PLOT_LEFT = 90
-PLOT_RIGHT = 770
-PLOT_TOP = 130
-PLOT_BOTTOM = 370
+TIMING_HEIGHT = 480
+ACCURACY_TOP = 104
+ACCURACY_ROW = 44
+LABEL_X = 10
+BAR_X = 250
+BAR_WIDTH_PX = 380
+BAR_HEIGHT = 16
 BACKGROUND = "#ffffff"
 INK = "#1f2328"
 MUTED = "#57606a"
 GRID = "#d0d7de"
-SINGLE_COLOR = "#0550ae"
-PARALLEL_COLOR = "#1a7f37"
-ACCURACY_COLOR = "#8250df"
 FONT = "Helvetica, Arial, sans-serif"
-TIMING_MODES = (
-    ("single", "single (default run)", SINGLE_COLOR),
-    ("parallelAuto", "parallelAuto (--parallel)", PARALLEL_COLOR),
-)
-METHOD_LABELS = {"msbuild-evaluated": "MSBuild-evaluated", "static-upper-bound": "static upper bound"}
+LATEST_COLORS = {"single": "#0550ae", "parallelAuto": "#1a7f37"}
+PREVIOUS_COLORS = {"single": "#9ec5f0", "parallelAuto": "#a8dcb5"}
+ACCURACY_COLORS = {
+    "recall": ("#0550ae", "#9ec5f0"),
+    "unexplained": ("#cf222e", "#ffaba8"),
+    "complete": ("#1a7f37", "#a8dcb5"),
+}
+ACCURACY_TITLES = {
+    "recall": ("Recall per repository (%)", "Recall in percent of the ground-truth projects"),
+    "unexplained": ("Unexplained misses per repository", "Unexplained misses (count)"),
+    "complete": ("Share of complete filters per repository (%)", "Share of complete filters, percent of the valid samples"),
+}
+ACCURACY_CHART_FILES = {"recall": "accuracy-recall.svg", "unexplained": "accuracy-unexplained.svg",
+                        "complete": "accuracy-complete.svg"}
+
+
+# ---------------------------------------------------------------- validation
+
+def add_problem(problems, json_path, message):
+    problems.append(f"{json_path or '(top level)'}: {message}")
+
+
+def join_key(path, key):
+    return f"{path}.{key}" if path else key
+
+
+def is_whole(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def check_object(problems, value, json_path, required, optional=()):
+    """Checks that value is an object with the required keys and no other keys. Returns True only when it is an object
+    that holds every required key, so that a caller may read the required keys after it."""
+    if not isinstance(value, dict):
+        add_problem(problems, json_path, "must be an object")
+        return False
+    complete = True
+    for key in required:
+        if key not in value:
+            add_problem(problems, join_key(json_path, key), "missing required field")
+            complete = False
+    for key in value:
+        if key not in required and key not in optional:
+            add_problem(problems, join_key(json_path, key), "unknown field; the schema does not allow it")
+    return complete
+
+
+def check_text(problems, value, json_path):
+    if not isinstance(value, str) or not value.strip():
+        add_problem(problems, json_path, "must be non-empty text")
+
+
+def check_sha(problems, value, json_path, pattern=SHA_PATTERN, length=40):
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        add_problem(problems, json_path, f"must be {length} lowercase hexadecimal characters")
+
+
+def check_count(problems, value, json_path):
+    if not is_whole(value) or value < 0:
+        add_problem(problems, json_path, "must be a whole number of 0 or more")
+        return False
+    return True
+
+
+def check_number(problems, value, json_path, minimum=None, maximum=None):
+    if not is_number(value):
+        add_problem(problems, json_path, "must be a finite number")
+        return False
+    if minimum is not None and value < minimum:
+        add_problem(problems, json_path, f"must be {minimum} or more")
+        return False
+    if maximum is not None and value > maximum:
+        add_problem(problems, json_path, f"must be {maximum} or less")
+        return False
+    return True
+
+
+def validate_statistics(data, pins):
+    """Returns the list of problems, each 'json.path: message'. An empty list means the data is valid."""
+    problems = []
+    if not check_object(problems, data, "", ("schemaVersion", "generatedBy", "repositories", "runs"), ("readme",)):
+        return problems
+    version = data["schemaVersion"]
+    if version == 1:
+        add_problem(problems, "schemaVersion", "schema 1 is refused: the collector writes schema 2; "
+                                               "regenerate the data with scripts/collect-statistics.py")
+        return problems
+    if version != SCHEMA_VERSION:
+        add_problem(problems, "schemaVersion", f"must be {SCHEMA_VERSION}")
+        return problems
+    check_text(problems, data["generatedBy"], "generatedBy")
+    names = check_repositories(problems, data["repositories"], pins)
+    runs = data["runs"]
+    if not isinstance(runs, list) or not runs:
+        add_problem(problems, "runs", "must be a non-empty list of runs")
+        return problems
+    versions = [check_run(problems, run, f"runs[{index}]", names) for index, run in enumerate(runs)]
+    usable = [version for version in versions if version is not None]
+    if usable != sorted(usable) or len({tuple(v) for v in usable}) != len(usable):
+        add_problem(problems, "runs", "must be sorted by tool.version ascending, with no version twice")
+    check_latest(problems, runs[-1], f"runs[{len(runs) - 1}]", data["repositories"])
+    return problems
+
+
+def check_repositories(problems, repositories, pins):
+    """Checks the repositories against the pins. Returns the list of names, or None when the list is not usable."""
+    if not isinstance(repositories, list) or not repositories:
+        add_problem(problems, "repositories", "must be a non-empty list")
+        return None
+    names = []
+    for index, repository in enumerate(repositories):
+        path = f"repositories[{index}]"
+        if not check_object(problems, repository, path,
+                            ("name", "url", "commit", "solution", "properties", "purposes", "projectCount", "note")):
+            continue
+        name = repository["name"]
+        names.append(name)
+        if not isinstance(name, str) or not NAME_PATTERN.fullmatch(name):
+            add_problem(problems, join_key(path, "name"), "must be a repository name")
+        if not isinstance(repository["url"], str) or not URL_PATTERN.fullmatch(repository["url"]):
+            add_problem(problems, join_key(path, "url"), "must be an https GitHub URL")
+        check_sha(problems, repository["commit"], join_key(path, "commit"))
+        check_text(problems, repository["solution"], join_key(path, "solution"))
+        if not isinstance(repository["properties"], dict):
+            add_problem(problems, join_key(path, "properties"), "must be an object")
+        if not isinstance(repository["purposes"], list) or not all(p in PURPOSES for p in repository["purposes"]):
+            add_problem(problems, join_key(path, "purposes"), f"must be a list of {', '.join(PURPOSES)}")
+        check_count(problems, repository["projectCount"], join_key(path, "projectCount"))
+        check_text(problems, repository["note"], join_key(path, "note"))
+        pin = pins.get(name) if isinstance(name, str) else None
+        if pin is None:
+            add_problem(problems, join_key(path, "name"), f"{name!r} is not a fixture in fixtures.json")
+        elif pin.get("commit") != repository["commit"]:
+            add_problem(problems, join_key(path, "commit"), "does not equal the pin in fixtures.json")
+    if len(set(names)) != len(names):
+        add_problem(problems, "repositories", "repository names must be unique")
+    return names
+
+
+def check_run(problems, run, path, names):
+    """Checks one run. Returns its version as a list of ints, or None when the version is not usable."""
+    if not check_object(problems, run, path, ("collectedOn", "tool", "collector", "machine", "oracle", "provenance", "results")):
+        return None
+    collected = run["collectedOn"]
+    if not isinstance(collected, str) or not DATE_PATTERN.fullmatch(collected):
+        add_problem(problems, join_key(path, "collectedOn"), "must be a date, YYYY-MM-DD")
+    else:
+        try:
+            datetime.date.fromisoformat(collected)
+        except ValueError:
+            add_problem(problems, join_key(path, "collectedOn"), "is not a real date")
+    version = check_tool(problems, run["tool"], join_key(path, "tool"))
+    if check_object(problems, run["collector"], join_key(path, "collector"), ("script", "commit")):
+        check_text(problems, run["collector"]["script"], join_key(path, "collector.script"))
+        check_sha(problems, run["collector"]["commit"], join_key(path, "collector.commit"))
+    check_machine(problems, run["machine"], join_key(path, "machine"))
+    check_oracle(problems, run["oracle"], join_key(path, "oracle"))
+    if check_object(problems, run["provenance"], join_key(path, "provenance"), ("warmUpRuns", "recordedRuns", "howToRepeat")):
+        check_count(problems, run["provenance"]["warmUpRuns"], join_key(path, "provenance.warmUpRuns"))
+        check_count(problems, run["provenance"]["recordedRuns"], join_key(path, "provenance.recordedRuns"))
+        check_text(problems, run["provenance"]["howToRepeat"], join_key(path, "provenance.howToRepeat"))
+    results = run["results"]
+    if not isinstance(results, list):
+        add_problem(problems, join_key(path, "results"), "must be a list")
+        return version
+    seen = []
+    for index, result in enumerate(results):
+        seen.append(check_result(problems, result, f"{path}.results[{index}]", names))
+    if len(set(seen)) != len(seen):
+        add_problem(problems, join_key(path, "results"), "repository names must be unique in a run")
+    return version
+
+
+def check_tool(problems, tool, path):
+    if not check_object(problems, tool, path, ("version", "commit", "buildConfiguration", "runtime", "binarySha256")):
+        return None
+    version = tool["version"]
+    if not isinstance(version, str) or not VERSION_PATTERN.fullmatch(version):
+        add_problem(problems, join_key(path, "version"), "must be a dotted version such as 0.2.0")
+        version = None
+    check_sha(problems, tool["commit"], join_key(path, "commit"))
+    if tool["buildConfiguration"] not in BUILDS:
+        add_problem(problems, join_key(path, "buildConfiguration"), f"must be one of {', '.join(BUILDS)}")
+    check_text(problems, tool["runtime"], join_key(path, "runtime"))
+    check_sha(problems, tool["binarySha256"], join_key(path, "binarySha256"), SHA256_PATTERN, 64)
+    return [int(part) for part in version.split(".")] if version else None
+
+
+def check_machine(problems, machine, path):
+    if not check_object(problems, machine, path, (), ("os", "cpu", "cores", "threads", "memoryGiB", "dotnetSdk")):
+        return
+    for key in ("os", "cpu", "dotnetSdk"):
+        if key in machine:
+            check_text(problems, machine[key], join_key(path, key))
+    for key in ("cores", "threads"):
+        if key in machine:
+            check_count(problems, machine[key], join_key(path, key))
+    if "memoryGiB" in machine:
+        check_number(problems, machine["memoryGiB"], join_key(path, "memoryGiB"), minimum=0)
+
+
+def check_oracle(problems, oracle, path):
+    if not check_object(problems, oracle, path, ("script", "sha256", "msbuild", "configurations")):
+        return
+    check_text(problems, oracle["script"], join_key(path, "script"))
+    check_sha(problems, oracle["sha256"], join_key(path, "sha256"), SHA256_PATTERN, 64)
+    check_text(problems, oracle["msbuild"], join_key(path, "msbuild"))
+    if oracle["configurations"] != ["Debug", "Release"]:
+        add_problem(problems, join_key(path, "configurations"), "must be [\"Debug\", \"Release\"]")
+
+
+def check_result(problems, result, path, names):
+    """Checks one repository result of a run. Returns its name, or None."""
+    if not check_object(problems, result, path, ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare",
+                                                  "findingCounts", "accuracy"), ("timing",)):
+        return None
+    name = result["name"]
+    if names is not None and name not in names:
+        add_problem(problems, join_key(path, "name"), "is not a repository of the pins")
+    check_sha(problems, result["commit"], join_key(path, "commit"))
+    check_text(problems, result["dotnetSdk"], join_key(path, "dotnetSdk"))
+    if result["globalJson"] not in GLOBAL_JSON_STATES:
+        add_problem(problems, join_key(path, "globalJson"), f"must be one of {', '.join(GLOBAL_JSON_STATES)}")
+    if check_number(problems, result["evaluatedShare"], join_key(path, "evaluatedShare"), 0, 1) and \
+            result["evaluatedShare"] < MIN_EVALUATED_SHARE:
+        add_problem(problems, join_key(path, "evaluatedShare"),
+                    f"is below {MIN_EVALUATED_SHARE}: such a repository is not usable and is not in the corpus")
+    if isinstance(result["findingCounts"], dict):
+        for finding_id, count in result["findingCounts"].items():
+            check_count(problems, count, join_key(join_key(path, "findingCounts"), finding_id))
+    else:
+        add_problem(problems, join_key(path, "findingCounts"), "must be an object")
+    if "timing" in result:
+        check_timing(problems, result["timing"], join_key(path, "timing"))
+    check_accuracy(problems, result["accuracy"], join_key(path, "accuracy"))
+    return name
+
+
+def check_timing(problems, timing, path):
+    if check_object(problems, timing, path, MODES):
+        for mode in MODES:
+            check_mode(problems, timing[mode], join_key(path, mode))
+
+
+def check_mode(problems, mode, path):
+    if not check_object(problems, mode, path, ("medianMs", "minMs", "maxMs", "runs", "runsMs", "command")):
+        return
+    numeric = [check_number(problems, mode[key], join_key(path, key), minimum=0) for key in ("medianMs", "minMs", "maxMs")]
+    runs_ok = check_count(problems, mode["runs"], join_key(path, "runs"))
+    if runs_ok and mode["runs"] < MIN_RECORDED_RUNS:
+        add_problem(problems, join_key(path, "runs"), f"must be {MIN_RECORDED_RUNS} or more recorded runs")
+    check_text(problems, mode["command"], join_key(path, "command"))
+    runs_ms = mode["runsMs"]
+    if not isinstance(runs_ms, list) or not all(is_number(v) and v >= 0 for v in runs_ms):
+        add_problem(problems, join_key(path, "runsMs"), "must be a list of times of 0 or more")
+        return
+    if runs_ok and len(runs_ms) != mode["runs"]:
+        add_problem(problems, join_key(path, "runsMs"), "must hold one value per recorded run")
+        return
+    if not all(numeric) or not runs_ms:
+        return
+    if not mode["minMs"] <= mode["medianMs"] <= mode["maxMs"]:
+        add_problem(problems, join_key(path, "minMs"), "must satisfy minMs <= medianMs <= maxMs")
+    for key, expected in (("medianMs", statistics.median(runs_ms)), ("minMs", min(runs_ms)), ("maxMs", max(runs_ms))):
+        if abs(mode[key] - expected) > MEDIAN_TOLERANCE_MS:
+            add_problem(problems, join_key(path, key), f"must equal the {key[:-2]} of runsMs ({expected:.3f})")
+
+
+def check_accuracy(problems, accuracy, path):
+    if not check_object(problems, accuracy, path, COUNT_FIELDS + ("samples",)):
+        return
+    for field in COUNT_FIELDS:
+        check_count(problems, accuracy[field], join_key(path, field))
+    samples = accuracy["samples"]
+    if not isinstance(samples, list):
+        add_problem(problems, join_key(path, "samples"), "must be a list")
+        return
+    valid = [sample for index, sample in enumerate(samples) if check_sample(problems, sample, f"{path}.samples[{index}]")]
+    if is_whole(accuracy["sampled"]) and accuracy["sampled"] != len(samples):
+        add_problem(problems, join_key(path, "sampled"), f"must equal the {len(samples)} samples listed")
+    if is_whole(accuracy["validSamples"]) and accuracy["validSamples"] != len(valid):
+        add_problem(problems, join_key(path, "validSamples"), f"must equal the {len(valid)} valid samples")
+    if is_whole(accuracy["incompleteSamples"]) and is_whole(accuracy["sampled"]) and \
+            accuracy["incompleteSamples"] != accuracy["sampled"] - len(valid):
+        add_problem(problems, join_key(path, "incompleteSamples"), "must equal sampled minus validSamples")
+    for field in SAMPLE_COUNT_FIELDS:
+        total = sum(sample[field] for sample in valid if is_whole(sample[field]))
+        if is_whole(accuracy[TOTAL_OF[field]]) and accuracy[TOTAL_OF[field]] != total:
+            add_problem(problems, join_key(path, TOTAL_OF[field]), f"must be the sum over the valid samples ({total})")
+    complete_total = sum(1 for sample in valid if sample["complete"] is True)
+    if is_whole(accuracy["completeFilters"]) and accuracy["completeFilters"] != complete_total:
+        add_problem(problems, join_key(path, "completeFilters"), f"must be the {complete_total} complete valid samples")
+    if is_whole(accuracy["missedProjects"]) and is_whole(accuracy["groundTruthProjects"]) and \
+            accuracy["missedProjects"] > accuracy["groundTruthProjects"]:
+        add_problem(problems, join_key(path, "missedProjects"), "must not exceed groundTruthProjects")
+    if is_whole(accuracy["unexplainedRunLevelOnly"]) and is_whole(accuracy["unexplainedMisses"]) and \
+            accuracy["unexplainedRunLevelOnly"] > accuracy["unexplainedMisses"]:
+        add_problem(problems, join_key(path, "unexplainedRunLevelOnly"), "must not exceed unexplainedMisses")
+
+
+def check_sample(problems, sample, path):
+    """Checks one sample. Returns True when it is a valid sample."""
+    if not check_object(problems, sample, path, SAMPLE_FIELDS):
+        return False
+    check_text(problems, sample["project"], join_key(path, "project"))
+    if not isinstance(sample["valid"], bool):
+        add_problem(problems, join_key(path, "valid"), "must be true or false")
+        return False
+    if not sample["valid"]:
+        for field in SAMPLE_COUNT_FIELDS + ("complete",):
+            if sample[field] is not None:
+                add_problem(problems, join_key(path, field), "must be null for a sample that is not valid")
+        return False
+    for field in SAMPLE_COUNT_FIELDS:
+        check_count(problems, sample[field], join_key(path, field))
+    if not isinstance(sample["complete"], bool):
+        add_problem(problems, join_key(path, "complete"), "must be true or false for a valid sample")
+        return True
+    if not all(is_whole(sample[field]) for field in SAMPLE_COUNT_FIELDS):
+        return True
+    if sample["truth"] != sample["found"] + sample["missed"]:
+        add_problem(problems, join_key(path, "truth"), "must equal found plus missed")
+    if sample["missed"] > sample["truth"]:
+        add_problem(problems, join_key(path, "missed"), "must not exceed truth")
+    if sample["explainedLevel1"] + sample["explainedLevel2"] + sample["unexplained"] != sample["missed"]:
+        add_problem(problems, join_key(path, "unexplained"),
+                    "explainedLevel1 + explainedLevel2 + unexplained must equal missed")
+    if sample["complete"] != (sample["missed"] == 0 and sample["extra"] == 0):
+        add_problem(problems, join_key(path, "complete"),
+                    "must be true exactly when no project is missed and no error extra")
+    return True
+
+
+def check_latest(problems, run, path, repositories):
+    """The latest run holds every repository of the pins, each at its pinned commit, with timing exactly where it is due."""
+    results = run.get("results") if isinstance(run, dict) else None
+    if not isinstance(results, list) or not isinstance(repositories, list):
+        return
+    by_name = {repo["name"]: repo for repo in repositories if isinstance(repo, dict) and "name" in repo}
+    names = [result.get("name") for result in results if isinstance(result, dict)]
+    for name in sorted(set(by_name) - set(names)):
+        add_problem(problems, join_key(path, "results"), f"holds no result for the repository {name}")
+    for name in sorted(set(names) - set(by_name)):
+        add_problem(problems, join_key(path, "results"), f"holds a result for {name}, which is not a repository of the pins")
+    for index, result in enumerate(results):
+        repo = by_name.get(result.get("name")) if isinstance(result, dict) else None
+        if repo is None:
+            continue
+        where = f"{path}.results[{index}]"
+        if result.get("commit") != repo.get("commit"):
+            add_problem(problems, join_key(where, "commit"), "must equal the pinned commit of the latest run")
+        timed = "timing" in repo.get("purposes", [])
+        if timed and "timing" not in result:
+            add_problem(problems, join_key(where, "timing"), "missing: the repository has the timing purpose")
+        if not timed and "timing" in result:
+            add_problem(problems, join_key(where, "timing"), "present: the repository has no timing purpose")
+
+
+# ---------------------------------------------------------------- derived values
+
+def run_pair(data):
+    """Returns (latest, previous): the latest run and the one before it (None when there is only one run)."""
+    runs = data["runs"]
+    return runs[-1], (runs[-2] if len(runs) >= 2 else None)
+
+
+def version_of(run):
+    return run["tool"]["version"]
+
+
+def results_by_name(run):
+    return {result["name"]: result for result in run["results"]} if run else {}
+
+
+def repository_index(data):
+    return {repo["name"]: repo for repo in data["repositories"]}
+
+
+def pin_changed(latest_result, previous_result):
+    return previous_result is not None and previous_result["commit"] != latest_result["commit"]
+
+
+def label_of(name, changed):
+    return f"{name} (pin changed)" if changed else name
+
+
+def percent(part, whole):
+    return 100.0 * part / whole if whole else 0.0
+
+
+def recall_of(accuracy):
+    return percent(accuracy["foundProjects"], accuracy["groundTruthProjects"])
+
+
+def complete_share_of(accuracy):
+    return percent(accuracy["completeFilters"], accuracy["validSamples"])
 
 
 def format_ms(value):
-    """Formats a time in milliseconds with one decimal place, the same way everywhere."""
     return f"{value:.1f}"
 
 
 def format_percent(value):
-    """Formats a percentage with one decimal place and a percent sign."""
     return f"{value:.1f}%"
 
 
-def format_tick(value):
-    """Formats an axis tick: a whole number without decimals, anything else with one decimal place."""
-    if float(value).is_integer():
-        return f"{int(value)}"
-    return f"{value:.1f}"
+def pooled(run):
+    return {field: sum(result["accuracy"][field] for result in run["results"]) for field in COUNT_FIELDS}
 
 
-def found_count(accuracy):
-    """Returns how many ground-truth projects in the sample were found: the ground truth minus the misses."""
-    return accuracy["groundTruthProjects"] - accuracy["missedProjects"]
+def accuracy_value(kind, accuracy):
+    """Returns (value, label) of one accuracy measure for one repository."""
+    if kind == "recall":
+        value = recall_of(accuracy)
+        return value, f"{format_percent(value)} ({accuracy['foundProjects']}/{accuracy['groundTruthProjects']})"
+    if kind == "unexplained":
+        return accuracy["unexplainedMisses"], str(accuracy["unexplainedMisses"])
+    value = complete_share_of(accuracy)
+    return value, f"{format_percent(value)} ({accuracy['completeFilters']}/{accuracy['validSamples']})"
 
 
-def found_percent(accuracy):
-    """Returns the share of ground-truth projects that were found, as a percentage."""
-    return found_count(accuracy) * 100 / accuracy["groundTruthProjects"]
+def accuracy_rows(data, kind):
+    """The rows of one accuracy chart: (name, value, label, previous value, previous label, pin changed), sorted by value
+    descending and then by name ascending."""
+    latest, previous = run_pair(data)
+    previous_results = results_by_name(previous)
+    rows = []
+    for result in latest["results"]:
+        value, label = accuracy_value(kind, result["accuracy"])
+        before = previous_results.get(result["name"])
+        previous_value, previous_label = (None, None)
+        if before is not None:
+            previous_value, previous_label = accuracy_value(kind, before["accuracy"])
+        rows.append((result["name"], value, label, previous_value, previous_label, pin_changed(result, before)))
+    rows.sort(key=lambda row: (-row[1], row[0]))
+    return rows
 
 
-def tick_step(maximum):
-    """Returns a round step (1, 2, 2.5 or 5 times a power of ten) that gives about four intervals to the maximum."""
+# ---------------------------------------------------------------- SVG
+
+def esc(text):
+    return xml_escape(text, {'"': "&quot;"})
+
+
+def svg_text(x, y, text, size=13, anchor="start", weight="normal", fill=INK, css_class=None):
+    klass = f' class="{css_class}"' if css_class else ""
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" text-anchor="{anchor}" '
+            f'font-weight="{weight}" fill="{fill}"{klass}>{esc(text)}</text>')
+
+
+def svg_rect(x, y, width, height, fill, css_class):
+    return f'<rect class="{css_class}" x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{height:.1f}" fill="{fill}"/>'
+
+
+def svg_document(title, description, height, body):
+    lines = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CHART_WIDTH} {height}" '
+        f'width="{CHART_WIDTH}" height="{height}" role="img">',
+        f"<title>{esc(title)}</title>",
+        f"<desc>{esc(description)}</desc>",
+        f'<rect width="{CHART_WIDTH}" height="{height}" fill="{BACKGROUND}"/>',
+    ]
+    lines.extend(body)
+    lines.append("</svg>")
+    return "\n".join(lines) + "\n"
+
+
+def timing_groups(data):
+    """The timed repositories of the latest run, by name: (name, pin changed, entries). An entry is (run kind, version,
+    mode, median in ms)."""
+    latest, previous = run_pair(data)
+    previous_results = results_by_name(previous)
+    groups = []
+    for result in sorted(latest["results"], key=lambda r: r["name"]):
+        if "timing" not in result:
+            continue
+        before = previous_results.get(result["name"])
+        entries = [("latest", version_of(latest), mode, result["timing"][mode]["medianMs"]) for mode in CHARTED_MODES]
+        if before is not None and "timing" in before:
+            entries += [("previous", version_of(previous), mode, before["timing"][mode]["medianMs"]) for mode in CHARTED_MODES]
+        groups.append((result["name"], pin_changed(result, before), entries))
+    return groups
+
+
+def nice_ceiling(maximum):
     if maximum <= 0:
         return 1.0
-    raw = maximum / 4
-    magnitude = 10 ** math.floor(math.log10(raw))
-    for multiple in (1, 2, 2.5, 5, 10):
-        if raw <= multiple * magnitude:
-            return multiple * magnitude
-    raise AssertionError("unreachable: the multiples cover one decade")
-
-
-def axis_scale(maximum):
-    """Returns the top of the value axis and its tick values, so that every bar fits under the top."""
-    step = tick_step(maximum)
-    intervals = max(1, math.ceil(maximum / step))
-    ticks = [index * step for index in range(intervals + 1)]
-    return ticks[-1], ticks
-
-
-def value_to_y(value, top):
-    """Converts a value on the axis to a vertical position in the SVG."""
-    return PLOT_BOTTOM - value / top * (PLOT_BOTTOM - PLOT_TOP)
-
-
-def group_width(count):
-    """Returns the width of one repository's group on the horizontal axis."""
-    return (PLOT_RIGHT - PLOT_LEFT) / count
-
-
-def group_center(index, count):
-    """Returns the horizontal centre of the group of bars for one repository."""
-    return PLOT_LEFT + (index + 0.5) * group_width(count)
-
-
-def svg_text_element(x, y, text, size=13, anchor="start", weight="normal", fill=INK):
-    """Returns one <text> element with its position, size and colour."""
-    return (f'<text x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}" text-anchor="{anchor}" '
-            f'font-weight="{weight}" fill="{fill}">{xml_escape(text)}</text>')
-
-
-def svg_open(chart_id, title, description):
-    """Returns the opening lines of a chart: the root element, its title and description, and the background."""
-    return [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {CHART_WIDTH} {CHART_HEIGHT}" '
-        f'width="{CHART_WIDTH}" height="{CHART_HEIGHT}" role="img" aria-labelledby="{chart_id}-title {chart_id}-desc">',
-        f'<title id="{chart_id}-title">{xml_escape(title)}</title>',
-        f'<desc id="{chart_id}-desc">{xml_escape(description)}</desc>',
-        f'<rect x="0" y="0" width="{CHART_WIDTH}" height="{CHART_HEIGHT}" fill="{BACKGROUND}"/>',
-        svg_text_element(40, 34, title, size=20, weight="bold"),
-    ]
-
-
-def grid_lines(ticks, top, label_for):
-    """Returns the gridlines and tick labels of the value axis, and the baseline under the bars."""
-    lines = []
-    for tick in ticks:
-        y = value_to_y(tick, top)
-        lines.append(f'<line x1="{PLOT_LEFT}" y1="{y:.1f}" x2="{PLOT_RIGHT}" y2="{y:.1f}" stroke="{GRID}" '
-                     f'stroke-width="1"/>')
-        lines.append(svg_text_element(PLOT_LEFT - 10, y + 4, label_for(tick), size=12, anchor="end", fill=MUTED))
-    lines.append(f'<line x1="{PLOT_LEFT}" y1="{PLOT_BOTTOM}" x2="{PLOT_RIGHT}" y2="{PLOT_BOTTOM}" stroke="{MUTED}" '
-                 f'stroke-width="1"/>')
-    return lines
-
-
-def bar_rect(x, y, width, color):
-    """Returns one bar, from its top edge down to the baseline."""
-    height = PLOT_BOTTOM - y
-    return (f'<rect class="bar" x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{height:.1f}" '
-            f'fill="{color}"/>')
-
-
-def close_chart(lines):
-    """Closes the root element and returns the whole chart as text with LF line endings and one final newline."""
-    return "\n".join(lines + ["</svg>"]) + "\n"
-
-
-def timing_description(repositories):
-    """States every median of the timing chart in words, so that the chart can be read without its picture."""
-    parts = []
-    for repository in repositories:
-        timing = repository["timing"]
-        modes = ", ".join(
-            f"{mode} {format_ms(timing[mode]['medianMs'])} milliseconds" for mode, _, _ in TIMING_MODES
-        )
-        parts.append(f"{repository['name']} ({repository['projectCount']} projects): {modes}")
-    return ("Median time in milliseconds of generate, per repository. " + ". ".join(parts) + ".")
+    magnitude = 10 ** math.floor(math.log10(maximum))
+    for step in (1, 2, 2.5, 5, 10):
+        if step * magnitude >= maximum:
+            return step * magnitude
+    return 10 * magnitude
 
 
 def render_timing_svg(data):
-    """Returns timing.svg: grouped bars of the median time per repository, for the single and parallelAuto modes."""
-    repositories = data["repositories"]
-    maximum = max(repo["timing"][mode]["medianMs"] for repo in repositories for mode, _, _ in TIMING_MODES)
-    top, ticks = axis_scale(maximum)
-    lines = svg_open("timing", "Median time of generate per repository",
-                     timing_description(repositories))
-    lines.append(svg_text_element(40, 56, "Median of recorded fresh-process runs, in milliseconds. Lower is faster.",
-                                  fill=MUTED))
-    for position, (_, label, color) in enumerate(TIMING_MODES):
-        legend_x = PLOT_LEFT + position * 260
-        lines.append(f'<rect class="legend" x="{legend_x}" y="78" width="14" height="14" fill="{color}"/>')
-        lines.append(svg_text_element(legend_x + 20, 90, label, size=13))
-    lines.extend(grid_lines(ticks, top, format_tick))
-    width = group_width(len(repositories))
-    bar_width = min(56, width * 0.3)
-    gap = 8
-    for index, repository in enumerate(repositories):
-        center = group_center(index, len(repositories))
-        start = center - (2 * bar_width + gap) / 2
-        for position, (mode, _, color) in enumerate(TIMING_MODES):
-            median = repository["timing"][mode]["medianMs"]
-            bar_x = start + position * (bar_width + gap)
-            top_y = value_to_y(median, top)
-            lines.append(bar_rect(bar_x, top_y, bar_width, color))
-            lines.append(svg_text_element(bar_x + bar_width / 2, top_y - 8, format_ms(median), size=12,
-                                          anchor="middle"))
-        lines.append(svg_text_element(center, PLOT_BOTTOM + 24, repository["name"], size=14, anchor="middle",
-                                      weight="bold"))
-        lines.append(svg_text_element(center, PLOT_BOTTOM + 42, f"{repository['projectCount']} projects", size=12,
-                                      anchor="middle", fill=MUTED))
-    return close_chart(lines)
+    groups = timing_groups(data)
+    latest, previous = run_pair(data)
+    top = nice_ceiling(max([entry[3] for _name, _changed, entries in groups for entry in entries] or [1.0]))
+    plot_left, plot_right, plot_top, plot_bottom = 90, 770, 130, 400
+    body = [svg_text(LABEL_X, 30, "Median time per timed repository (ms)", size=16, weight="bold")]
+    legend = [("latest", version_of(latest), mode) for mode in CHARTED_MODES]
+    if previous is not None:
+        legend += [("previous", version_of(previous), mode) for mode in CHARTED_MODES]
+    legend_x = LABEL_X
+    for kind, version, mode in legend:
+        colors = LATEST_COLORS if kind == "latest" else PREVIOUS_COLORS
+        text = f"{kind} {version} {mode}"
+        body.append(svg_rect(legend_x, 48, 12, 12, colors[mode], "swatch"))
+        body.append(svg_text(legend_x + 16, 58, text, size=12, fill=MUTED))
+        legend_x += 16 + 7 * len(text) + 14
+    for tick in range(5):
+        value = top * tick / 4.0
+        y = plot_bottom - (plot_bottom - plot_top) * tick / 4.0
+        body.append(f'<line x1="{plot_left}" y1="{y:.1f}" x2="{plot_right}" y2="{y:.1f}" stroke="{GRID}"/>')
+        body.append(svg_text(plot_left - 8, y + 4, f"{value:.0f}", size=11, anchor="end", fill=MUTED))
+    slot = (plot_right - plot_left) / max(1, len(groups))
+    bar_width = 26
+    for group_index, (name, changed, entries) in enumerate(groups):
+        center = plot_left + slot * (group_index + 0.5)
+        start_x = center - (len(entries) * (bar_width + 4) - 4) / 2.0
+        for entry_index, (kind, _version, mode, value) in enumerate(entries):
+            height = (plot_bottom - plot_top) * value / top
+            x = start_x + entry_index * (bar_width + 4)
+            colors = LATEST_COLORS if kind == "latest" else PREVIOUS_COLORS
+            body.append(svg_rect(x, plot_bottom - height, bar_width, height, colors[mode], f"bar {kind} {mode}"))
+            body.append(svg_text(x + bar_width / 2.0, plot_bottom - height - 5, format_ms(value), size=11, anchor="middle"))
+        body.append(svg_text(center, plot_bottom + 20, label_of(name, changed), size=13, anchor="middle", css_class="row-label"))
+    if groups:
+        parts = []
+        for name, _changed, entries in groups:
+            values = ", ".join(f"{kind} {version} {mode} {format_ms(value)} ms" for kind, version, mode, value in entries)
+            parts.append(f"{name}: {values}")
+        description = "Median milliseconds per timed repository. " + "; ".join(parts) + "."
+    else:
+        description = "No repository has the timing purpose in the latest run."
+    return svg_document("Timing: median time per timed repository", description, TIMING_HEIGHT, body)
 
 
-def accuracy_description(repositories):
-    """States every share of the accuracy chart in words, with the counts and the method of each repository."""
-    parts = []
-    for repository in repositories:
-        accuracy = repository["accuracy"]
-        method = METHOD_LABELS[accuracy["method"]]
-        parts.append(f"{repository['name']}: {found_percent(accuracy):.1f} percent "
-                     f"({found_count(accuracy)} of {accuracy['groundTruthProjects']} projects found, "
-                     f"method {method})")
-    return ("Share of the ground-truth projects in the accuracy sample that generate found, per repository. "
-            + ". ".join(parts) + ".")
+def render_accuracy_svg(data, kind):
+    rows = accuracy_rows(data, kind)
+    latest, previous = run_pair(data)
+    title, axis = ACCURACY_TITLES[kind]
+    top = float(max([row[1] for row in rows] + [row[3] or 0 for row in rows] + [1])) if kind == "unexplained" else 100.0
+    height = ACCURACY_TOP + max(1, len(rows)) * ACCURACY_ROW + 56
+    latest_color, previous_color = ACCURACY_COLORS[kind]
+    body = [svg_text(LABEL_X, 30, title, size=16, weight="bold")]
+    body.append(svg_rect(LABEL_X, 46, 12, 12, latest_color, "swatch"))
+    body.append(svg_text(LABEL_X + 18, 57, f"latest {version_of(latest)}", size=12, fill=MUTED))
+    if previous is not None:
+        body.append(svg_rect(LABEL_X + 150, 46, 12, 12, previous_color, "swatch"))
+        body.append(svg_text(LABEL_X + 168, 57, f"previous {version_of(previous)}", size=12, fill=MUTED))
+    for tick in range(5):
+        x = BAR_X + BAR_WIDTH_PX * tick / 4.0
+        body.append(f'<line x1="{x:.1f}" y1="{ACCURACY_TOP - 6}" x2="{x:.1f}" y2="{height - 40}" stroke="{GRID}"/>')
+        body.append(svg_text(x, height - 22, f"{top * tick / 4.0:.0f}", size=11, anchor="middle", fill=MUTED))
+    body.append(svg_text(BAR_X + BAR_WIDTH_PX, height - 6, axis, size=11, anchor="end", fill=MUTED))
+    for index, (name, value, label, previous_value, previous_label, changed) in enumerate(rows):
+        row_top = ACCURACY_TOP + index * ACCURACY_ROW
+        body.append(svg_text(LABEL_X, row_top + 14, label_of(name, changed), size=13, css_class="row-label"))
+        width = BAR_WIDTH_PX * value / top
+        body.append(svg_rect(BAR_X, row_top, width, BAR_HEIGHT, latest_color, "bar latest"))
+        body.append(svg_text(BAR_X + width + 6, row_top + 13, label, size=12))
+        if previous is not None and previous_value is not None:
+            width = BAR_WIDTH_PX * previous_value / top
+            body.append(svg_rect(BAR_X, row_top + 18, width, BAR_HEIGHT, previous_color, "bar previous"))
+            body.append(svg_text(BAR_X + width + 6, row_top + 31, f"{version_of(previous)} {previous_label}", size=12, fill=MUTED))
+    if rows:
+        parts = []
+        for name, _value, label, _previous_value, previous_label, _changed in rows:
+            text = f"{name} {label} in {version_of(latest)}"
+            if previous_label is not None:
+                text += f"; {version_of(previous)} {previous_label}"
+            parts.append(text)
+        description = f"{axis}, per repository, latest run {version_of(latest)}: " + "; ".join(parts) + "."
+    else:
+        description = "No repository in the latest run."
+    return svg_document(title, description, height, body)
 
 
-def render_accuracy_svg(data):
-    """Returns accuracy.svg: one bar per repository, the share of ground-truth projects that generate found."""
-    repositories = data["repositories"]
-    top, ticks = 100, [0, 25, 50, 75, 100]
-    lines = svg_open("accuracy", "Share of ground-truth projects found by generate",
-                     accuracy_description(repositories))
-    lines.append(svg_text_element(40, 56, "Share of the ground-truth projects in the accuracy sample that generate "
-                                          "found. The method is under each bar.", fill=MUTED))
-    lines.extend(grid_lines(ticks, top, lambda tick: f"{tick}%"))
-    width = group_width(len(repositories))
-    bar_width = min(120, width * 0.45)
-    for index, repository in enumerate(repositories):
-        accuracy = repository["accuracy"]
-        center = group_center(index, len(repositories))
-        share = found_percent(accuracy)
-        top_y = value_to_y(share, top)
-        lines.append(bar_rect(center - bar_width / 2, top_y, bar_width, ACCURACY_COLOR))
-        lines.append(svg_text_element(center, top_y - 8, format_percent(share), size=13, anchor="middle"))
-        lines.append(svg_text_element(center, PLOT_BOTTOM + 24, repository["name"], size=14, anchor="middle",
-                                      weight="bold"))
-        lines.append(svg_text_element(center, PLOT_BOTTOM + 42,
-                                      f"{found_count(accuracy)} of {accuracy['groundTruthProjects']} found",
-                                      size=12, anchor="middle", fill=MUTED))
-        lines.append(svg_text_element(center, PLOT_BOTTOM + 58,
-                                      f"method: {METHOD_LABELS[accuracy['method']]}", size=12, anchor="middle",
-                                      fill=MUTED))
-    return close_chart(lines)
+def chart_files(data, images_dir):
+    """The four chart files, as (path, text)."""
+    files = [(images_dir / "timing.svg", render_timing_svg(data))]
+    for kind in ("recall", "unexplained", "complete"):
+        files.append((images_dir / ACCURACY_CHART_FILES[kind], render_accuracy_svg(data, kind)))
+    return files
 
 
-# ---------------------------------------------------------------------------------------------------------------------
-# Marked blocks. A document holds a <!-- statistics:begin NAME --> line and a <!-- statistics:end NAME --> line for each
-# block. Only the lines between a pair are replaced. Everything else in the document is kept byte for byte.
-# ---------------------------------------------------------------------------------------------------------------------
-
-BLOCK_NAMES = ("timing-chart", "timing-table", "accuracy-chart", "accuracy-table")
-GENERATED_IMAGES = ("timing.svg", "accuracy.svg")
-MARKER_PATTERN = re.compile(r"<!-- statistics:(begin|end) ([a-z0-9-]+) -->")
-TIMING_HEADERS = ("Repository", "Projects", "Mode", "Median (ms)", "Min (ms)", "Max (ms)", "Runs")
-TIMING_RIGHT_ALIGNED = (False, False, False, True, True, True, True)
-TIMING_CAPTION = ("Source: `repositories[].timing.<mode>` in `docs/data/statistics.json`: `medianMs` is the charted "
-                  "median, with `minMs`, `maxMs` and `runs`. `<mode>` is `single`, `parallelAuto` or `parallel4`. "
-                  "Times are in milliseconds.")
-ACCURACY_HEADERS = ("Repository", "Method", "Sampled projects", "Ground-truth projects", "Found", "Missed",
-                    "Share found", "Sampled projects with a miss", "Control projects with a miss")
-ACCURACY_RIGHT_ALIGNED = (False, False, True, True, True, True, True, True, True)
-ACCURACY_CAPTION = ("Source: `repositories[].accuracy` in `docs/data/statistics.json`: `groundTruthProjects`, "
-                    "`missedProjects` (found is the ground truth minus the misses), `sampledProjects`, "
-                    "`projectsWithMiss`, `controlProjectsWithMiss` and `method`. The method is MSBuild-evaluated, or a "
-                    "static upper bound, which is estimated from the project files and not evaluated by MSBuild.")
-
+# ---------------------------------------------------------------- markdown blocks
 
 def image_reference(images_dir, document, name):
-    """Returns the path from the document's folder to a chart, with forward slashes, as Markdown needs it."""
-    relative = os.path.relpath(images_dir.resolve(), document.resolve().parent)
-    return f"{Path(relative).as_posix()}/{name}"
-
-
-def timing_alt_text(repositories):
-    """Returns the alt text of the timing chart, which states its main result in words."""
-    parts = [f"{repo['name']} {format_ms(repo['timing']['single']['medianMs'])} and "
-             f"{format_ms(repo['timing']['parallelAuto']['medianMs'])}" for repo in repositories]
-    return ("Median time of generate in milliseconds, single and parallelAuto: " + "; ".join(parts) + ".")
-
-
-def accuracy_alt_text(repositories):
-    """Returns the alt text of the accuracy chart, which states each share and its count."""
-    parts = []
-    for repo in repositories:
-        accuracy = repo["accuracy"]
-        parts.append(f"{repo['name']} {format_percent(found_percent(accuracy))} "
-                     f"({found_count(accuracy)} of {accuracy['groundTruthProjects']}, "
-                     f"{METHOD_LABELS[accuracy['method']]})")
-    return "Share of ground-truth projects found by generate: " + "; ".join(parts) + "."
+    """The path of a chart as the document must write it: relative to the document's folder, with forward slashes."""
+    return os.path.relpath((images_dir / name).resolve(), document.resolve().parent).replace(os.sep, "/")
 
 
 def markdown_table(headers, rows, right_aligned):
-    """Returns the lines of a Markdown table: a header row, an alignment row, then one line per row."""
-    separators = ["---:" if right else "---" for right in right_aligned]
-    lines = ["| " + " | ".join(headers) + " |", "|" + "|".join(separators) + "|"]
-    lines.extend("| " + " | ".join(row) + " |" for row in rows)
+    def cell(text):
+        return str(text).replace("|", "\\|")
+    lines = ["| " + " | ".join(headers) + " |"]
+    lines.append("| " + " | ".join("---:" if right else ":---" for right in right_aligned) + " |")
+    lines.extend("| " + " | ".join(cell(value) for value in row) + " |" for row in rows)
     return lines
 
 
-def timing_table_lines(repositories):
-    """Returns the timing table block: its source caption, a blank line, and one row per repository and mode."""
-    rows = []
-    for repo in repositories:
-        for mode in MODES:
-            summary = repo["timing"][mode]
-            rows.append([repo["name"], str(repo["projectCount"]), mode, format_ms(summary["medianMs"]),
-                         format_ms(summary["minMs"]), format_ms(summary["maxMs"]), str(summary["runs"])])
-    return [TIMING_CAPTION, ""] + markdown_table(TIMING_HEADERS, rows, TIMING_RIGHT_ALIGNED)
+TIMING_CAPTION = ("Source: `runs[].results[].timing` in `docs/data/statistics.json`: `medianMs`, `minMs`, `maxMs` and `runs` for "
+                  "each mode, for every run that holds timing.")
+ACCURACY_CAPTION = ("Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`: each count is the sum over the valid "
+                    "samples of the latest run; the samples are in `samples`.")
+HEADLINE_CAPTION = ("Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`, summed over the repositories of the "
+                    "latest run.")
+CORPUS_CAPTION = "Source: `repositories[]` in `docs/data/statistics.json`, which holds the pins of `fixtures.json`."
 
 
-def accuracy_table_lines(repositories):
-    """Returns the accuracy table block: its source caption, a blank line, and one row per repository."""
+def timing_table_lines(data):
+    projects = {name: repo["projectCount"] for name, repo in repository_index(data).items()}
     rows = []
-    for repo in repositories:
-        accuracy = repo["accuracy"]
-        rows.append([repo["name"], METHOD_LABELS[accuracy["method"]], str(accuracy["sampledProjects"]),
-                     str(accuracy["groundTruthProjects"]), str(found_count(accuracy)), str(accuracy["missedProjects"]),
-                     format_percent(found_percent(accuracy)), str(accuracy["projectsWithMiss"]),
-                     str(accuracy["controlProjectsWithMiss"])])
-    return [ACCURACY_CAPTION, ""] + markdown_table(ACCURACY_HEADERS, rows, ACCURACY_RIGHT_ALIGNED)
+    for run in data["runs"]:
+        for result in sorted(run["results"], key=lambda r: r["name"]):
+            if "timing" not in result:
+                continue
+            for mode in MODES:
+                value = result["timing"][mode]
+                rows.append((version_of(run), result["name"], projects[result["name"]], mode, format_ms(value["medianMs"]),
+                             format_ms(value["minMs"]), format_ms(value["maxMs"]), value["runs"]))
+    headers = ("Run", "Repository", "Projects", "Mode", "Median (ms)", "Min (ms)", "Max (ms)", "Runs")
+    return [TIMING_CAPTION, ""] + markdown_table(headers, rows, (False, False, True, False, True, True, True, True))
+
+
+def accuracy_table_lines(data):
+    latest, _previous = run_pair(data)
+    rows = []
+    for result in sorted(latest["results"], key=lambda r: r["name"]):
+        a = result["accuracy"]
+        rows.append((result["name"], a["sampled"], a["validSamples"], a["groundTruthProjects"], a["foundProjects"],
+                     a["missedProjects"], a["extraProjects"], a["platformExtraProjects"], a["scopeExtraProjects"],
+                     format_percent(recall_of(a)), format_percent(complete_share_of(a)), a["explainedLevel1"],
+                     a["explainedLevel2"], a["unexplainedMisses"]))
+    headers = ("Repository", "Sampled", "Valid", "Ground truth", "Found", "Missed", "Error extra", "Platform extra",
+               "Scope extra", "Recall", "Complete share", "Explained L1", "Explained L2", "Unexplained")
+    return [ACCURACY_CAPTION, ""] + markdown_table(headers, rows, (False,) + (True,) * 8 + (True,) * 5)
+
+
+def headline_rows(data):
+    latest, _previous = run_pair(data)
+    totals = pooled(latest)
+    return [
+        ("Repositories", len(latest["results"])),
+        ("Valid samples", totals["validSamples"]),
+        ("Ground-truth projects", totals["groundTruthProjects"]),
+        ("Found", totals["foundProjects"]),
+        ("Missed", totals["missedProjects"]),
+        ("Recall (pooled)", format_percent(percent(totals["foundProjects"], totals["groundTruthProjects"]))),
+        ("Share of complete filters", format_percent(percent(totals["completeFilters"], totals["validSamples"]))),
+        ("Unexplained misses", totals["unexplainedMisses"]),
+        ("Of which only level 3 would explain", totals["unexplainedRunLevelOnly"]),
+    ]
+
+
+def headline_table_lines(data):
+    return [HEADLINE_CAPTION, ""] + markdown_table(("Measure", "Value"), headline_rows(data), (False, True))
+
+
+def corpus_table_lines(data):
+    rows = []
+    for repo in data["repositories"]:
+        repository = repo["url"].replace("https://github.com/", "")
+        properties = ", ".join(f"{k}={v}" for k, v in sorted(repo["properties"].items())) or "none"
+        rows.append((repo["name"], repository, repo["commit"][:10], repo["solution"], properties,
+                     ", ".join(repo["purposes"]), repo["projectCount"], repo["note"]))
+    headers = ("Name", "Repository", "Commit", "Solution", "Properties", "Purposes", "Projects", "Note")
+    return [CORPUS_CAPTION, ""] + markdown_table(headers, rows, (False,) * 6 + (True, False))
+
+
+def chart_alt_text(data, kind):
+    latest, previous = run_pair(data)
+    title = {"timing": "Median time per timed repository", "recall": "Recall per repository",
+             "unexplained": "Unexplained misses per repository",
+             "complete": "Share of complete filters per repository"}[kind]
+    tail = f", previous run {version_of(previous)}" if previous is not None else ""
+    return f"{title}, latest run {version_of(latest)}{tail}."
+
+
+def readme_alt_text(data):
+    latest, _previous = run_pair(data)
+    rows = accuracy_rows(data, "recall")
+    highest, lowest = rows[0], rows[-1]
+    unexplained = pooled(latest)["unexplainedMisses"]
+    return (f"Recall per repository in run {version_of(latest)}: highest recall {highest[0]} {format_percent(highest[1])}, "
+            f"lowest recall {lowest[0]} {format_percent(lowest[1])}; {unexplained} unexplained misses in the run.")
 
 
 def build_blocks(data, images_dir, document):
-    """Returns the lines of every block name, for one document, with image paths relative to that document."""
-    repositories = data["repositories"]
-    timing_reference = image_reference(images_dir, document, "timing.svg")
-    accuracy_reference = image_reference(images_dir, document, "accuracy.svg")
+    """Returns the lines of every block name, for one document."""
+    def image(kind, name):
+        return [f"![{chart_alt_text(data, kind)}]({image_reference(images_dir, document, name)})"]
     return {
-        "timing-chart": [f"![{timing_alt_text(repositories)}]({timing_reference})"],
-        "timing-table": timing_table_lines(repositories),
-        "accuracy-chart": [f"![{accuracy_alt_text(repositories)}]({accuracy_reference})"],
-        "accuracy-table": accuracy_table_lines(repositories),
+        "timing-chart": image("timing", "timing.svg"),
+        "timing-table": timing_table_lines(data),
+        "accuracy-recall-chart": image("recall", "accuracy-recall.svg"),
+        "accuracy-unexplained-chart": image("unexplained", "accuracy-unexplained.svg"),
+        "accuracy-complete-chart": image("complete", "accuracy-complete.svg"),
+        "accuracy-table": accuracy_table_lines(data),
+        "headline-table": headline_table_lines(data),
+        "corpus-table": corpus_table_lines(data),
+        "readme-chart": [f"![{readme_alt_text(data)}]({image_reference(images_dir, document, 'accuracy-recall.svg')})"],
+        "readme-table": headline_table_lines(data),
     }
 
 
-def scan_markers(lines, label):
+# ---------------------------------------------------------------- documents and the run
+
+def scan_markers(lines, label, allowed):
     """Finds the marker pairs of one document. Returns (pairs, problems); pairs maps a name to its two line indexes."""
     pairs = {}
     problems = []
@@ -733,10 +835,11 @@ def scan_markers(lines, label):
         where = f"{label}:{index + 1}"
         if name not in BLOCK_NAMES:
             add_problem(problems, where, f"unknown statistics block {name!r}; the blocks are {', '.join(BLOCK_NAMES)}")
+        elif name not in allowed:
+            add_problem(problems, where, f"block {name!r} is not allowed in {label.split('/')[-1]}")
         elif kind == "begin":
             if open_name is not None:
-                add_problem(problems, where,
-                            f"begin {name} while block {open_name} (line {open_index + 1}) is still open")
+                add_problem(problems, where, f"begin {name} while block {open_name} (line {open_index + 1}) is still open")
             elif name in seen:
                 add_problem(problems, where, f"duplicate block {name!r}: it is already in this document")
             else:
@@ -769,7 +872,6 @@ def replace_blocks(text, pairs, blocks):
 
 
 def display_path(path):
-    """Returns a path relative to the repository when it is inside it, so messages are short and the same everywhere."""
     try:
         return path.resolve().relative_to(REPO_ROOT).as_posix()
     except ValueError:
@@ -784,7 +886,8 @@ def plan_document(path, data, images_dir):
             text = handle.read()
     except OSError as error:
         return None, [f"{label}: cannot be read ({error.strerror})"]
-    pairs, problems = scan_markers(text.split("\n"), label)
+    allowed = BLOCKS_IN_README if path.name == "README.md" else BLOCKS_IN_BENCHMARKS
+    pairs, problems = scan_markers(text.split("\n"), label, allowed)
     if problems:
         return None, problems
     return replace_blocks(text, pairs, build_blocks(data, images_dir, path)), []
@@ -792,10 +895,7 @@ def plan_document(path, data, images_dir):
 
 def plan_run(data, documents, images_dir):
     """Returns (files, problems): each generated file as (path, text), and the reasons the run is refused."""
-    files = [
-        (images_dir / "timing.svg", render_timing_svg(data)),
-        (images_dir / "accuracy.svg", render_accuracy_svg(data)),
-    ]
+    files = chart_files(data, images_dir)
     problems = []
     for document in documents:
         text, document_problems = plan_document(document, data, images_dir)
@@ -817,7 +917,6 @@ def load_json_file(path, label):
 
 
 def parse_arguments(argv):
-    """Reads the command line. The documents default to the two statistics documents."""
     parser = argparse.ArgumentParser(description="Render the benchmark statistics: charts, tables and --check.")
     parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when a generated file differs")
     parser.add_argument("--data", type=Path, default=DEFAULT_DATA, help="the statistics data file")
@@ -831,34 +930,29 @@ def parse_arguments(argv):
 
 
 def read_bytes_or_none(path):
-    """Returns the bytes of a file, or None when it does not exist."""
     return path.read_bytes() if path.is_file() else None
 
 
 def write_text_file(path, text):
-    """Writes a text file as UTF-8 with LF line endings, creating its folder when needed."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 
 def report_problems(problems, heading):
-    """Prints a refusal on standard error: a heading, then every problem, each with its location."""
     print(f"error: {heading}", file=sys.stderr)
     for problem in problems:
         print(f"  {problem}", file=sys.stderr)
 
 
 def report_missing_data(args):
-    """Handles a run without a data file: a clear message, and an exit status that depends on --check."""
-    generated = [name for name in GENERATED_IMAGES if (args.images / name).is_file()]
+    generated = [name for name in CHART_FILES if (args.images / name).is_file()]
     if not args.check:
         print(f"error: {DATA_LABEL} does not exist yet, so there is no measured data to render. Nothing was written.",
               file=sys.stderr)
         return EXIT_REFUSED
     if generated:
-        folder = display_path(args.images)
-        print(f"error: {DATA_LABEL} does not exist yet, but {', '.join(generated)} exists in {folder}; "
+        print(f"error: {DATA_LABEL} does not exist yet, but {', '.join(generated)} exists in {display_path(args.images)}; "
               "a generated file cannot be checked without its data.", file=sys.stderr)
         return EXIT_REFUSED
     print(f"{DATA_LABEL} does not exist yet and no generated file exists: nothing to check.")
@@ -866,7 +960,6 @@ def report_missing_data(args):
 
 
 def report_differences(files):
-    """Prints each generated file whose bytes differ from what the data would produce, and returns the exit status."""
     differing = [path for path, text in files if read_bytes_or_none(path) != text.encode("utf-8")]
     for path in differing:
         print(f"differs: {display_path(path)}")
@@ -877,7 +970,6 @@ def report_differences(files):
 
 
 def main(argv):
-    """Runs the renderer and returns the exit status."""
     args = parse_arguments(argv)
     if not args.data.is_file():
         return report_missing_data(args)

@@ -1,0 +1,649 @@
+{
+  "schemaVersion": 2,
+  "readme": "INVENTED FOR TESTS ONLY. Every number and repository here is made up. Never copy them into docs/data/statistics.json or into any document.",
+  "generatedBy": "scripts/collect-statistics.py",
+  "repositories": [
+    {
+      "name": "alpha",
+      "url": "https://github.com/example/alpha",
+      "commit": "7940da197387fa6e4d2b4768a9d80114947fed17",
+      "solution": "Alpha.slnx",
+      "properties": {},
+      "purposes": [
+        "integration",
+        "corpus",
+        "timing"
+      ],
+      "projectCount": 40,
+      "note": "INVENTED: a timed repository."
+    },
+    {
+      "name": "beta",
+      "url": "https://github.com/example/beta",
+      "commit": "ea6dbac73ee4e0b8f26485453ff5e8098958863f",
+      "solution": "Beta.sln",
+      "properties": {
+        "RepoRoot": "."
+      },
+      "purposes": [
+        "corpus"
+      ],
+      "projectCount": 12,
+      "note": "INVENTED: a corpus repository."
+    },
+    {
+      "name": "gamma",
+      "url": "https://github.com/example/gamma",
+      "commit": "e163945c07f1bead29ec7102bef4e021ca5d9f17",
+      "solution": "generated (make-solution.py)",
+      "properties": {},
+      "purposes": [
+        "corpus"
+      ],
+      "projectCount": 7,
+      "note": "INVENTED: a generated solution."
+    }
+  ],
+  "runs": [
+    {
+      "collectedOn": "2026-12-03",
+      "tool": {
+        "version": "0.2.0",
+        "commit": "49afce2b9866720e04b87b11c89da122b4971db2",
+        "buildConfiguration": "release-download",
+        "runtime": "linux-x86_64",
+        "binarySha256": "7c55a20e13387e909411bd73455d8f4c49b21b03b2ba01a8cf231af51b31f31e"
+      },
+      "collector": {
+        "script": "scripts/collect-statistics.py",
+        "commit": "d91a320cc5ef1422a9b1fb44011be2682679c59e"
+      },
+      "machine": {
+        "os": "Invented OS (test only)",
+        "cpu": "Invented CPU (test only)",
+        "cores": 4,
+        "threads": 8,
+        "memoryGiB": 16.0,
+        "dotnetSdk": "11.0.100"
+      },
+      "oracle": {
+        "script": "msbuild_closure.py",
+        "sha256": "9202af6ce925b26ae6b25adfff0b2705147e195fa38dd58ae6ecc58ed263751f",
+        "msbuild": "18.0.0.0",
+        "configurations": [
+          "Debug",
+          "Release"
+        ]
+      },
+      "provenance": {
+        "warmUpRuns": 2,
+        "recordedRuns": 7,
+        "howToRepeat": "python3 scripts/collect-statistics.py --cli <cli> --tool-commit 49afce2b9866720e04b87b11c89da122b4971db2 --tool-build release-download --timing"
+      },
+      "results": [
+        {
+          "name": "alpha",
+          "commit": "7940da197387fa6e4d2b4768a9d80114947fed17",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 1.0,
+          "findingCounts": {
+            "GEN006": 2,
+            "GEN007": 1
+          },
+          "timing": {
+            "single": {
+              "medianMs": 812.4,
+              "minMs": 782.4,
+              "maxMs": 842.4,
+              "runs": 7,
+              "runsMs": [
+                782.4,
+                792.4,
+                802.4,
+                812.4,
+                822.4,
+                832.4,
+                842.4
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json"
+            },
+            "parallelAuto": {
+              "medianMs": 351.2,
+              "minMs": 321.2,
+              "maxMs": 381.2,
+              "runs": 7,
+              "runsMs": [
+                321.2,
+                331.2,
+                341.2,
+                351.2,
+                361.2,
+                371.2,
+                381.2
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json --parallel"
+            },
+            "parallel4": {
+              "medianMs": 330.0,
+              "minMs": 300.0,
+              "maxMs": 360.0,
+              "runs": 7,
+              "runsMs": [
+                300.0,
+                310.0,
+                320.0,
+                330.0,
+                340.0,
+                350.0,
+                360.0
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json --parallel 4"
+            }
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 2,
+            "incompleteSamples": 1,
+            "groundTruthProjects": 9,
+            "foundProjects": 8,
+            "missedProjects": 1,
+            "extraProjects": 0,
+            "platformExtraProjects": 1,
+            "scopeExtraProjects": 0,
+            "completeFilters": 1,
+            "explainedLevel1": 1,
+            "explainedLevel2": 0,
+            "unexplainedMisses": 0,
+            "unexplainedRunLevelOnly": 0,
+            "samples": [
+              {
+                "project": "src/A/A.csproj",
+                "valid": true,
+                "truth": 4,
+                "found": 4,
+                "missed": 0,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": true,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/B/B.csproj",
+                "valid": true,
+                "truth": 5,
+                "found": 4,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 1,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 1,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/C/C.csproj",
+                "valid": false,
+                "truth": null,
+                "found": null,
+                "missed": null,
+                "extra": null,
+                "platformExtra": null,
+                "scopeExtra": null,
+                "complete": null,
+                "explainedLevel1": null,
+                "explainedLevel2": null,
+                "unexplained": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "beta",
+          "commit": "ea6dbac73ee4e0b8f26485453ff5e8098958863f",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 0.917,
+          "findingCounts": {
+            "GEN006": 1,
+            "GEN007": 1
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 3,
+            "incompleteSamples": 0,
+            "groundTruthProjects": 15,
+            "foundProjects": 13,
+            "missedProjects": 2,
+            "extraProjects": 1,
+            "platformExtraProjects": 0,
+            "scopeExtraProjects": 1,
+            "completeFilters": 1,
+            "explainedLevel1": 0,
+            "explainedLevel2": 1,
+            "unexplainedMisses": 1,
+            "unexplainedRunLevelOnly": 1,
+            "samples": [
+              {
+                "project": "src/D/D.csproj",
+                "valid": true,
+                "truth": 10,
+                "found": 9,
+                "missed": 1,
+                "extra": 1,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 1,
+                "unexplained": 0
+              },
+              {
+                "project": "src/E/E.csproj",
+                "valid": true,
+                "truth": 2,
+                "found": 2,
+                "missed": 0,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 1,
+                "complete": true,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/F/F.csproj",
+                "valid": true,
+                "truth": 3,
+                "found": 2,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "gamma",
+          "commit": "e163945c07f1bead29ec7102bef4e021ca5d9f17",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 0.857,
+          "findingCounts": {
+            "GEN007": 2
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 2,
+            "incompleteSamples": 1,
+            "groundTruthProjects": 15,
+            "foundProjects": 13,
+            "missedProjects": 2,
+            "extraProjects": 0,
+            "platformExtraProjects": 0,
+            "scopeExtraProjects": 0,
+            "completeFilters": 0,
+            "explainedLevel1": 1,
+            "explainedLevel2": 0,
+            "unexplainedMisses": 1,
+            "unexplainedRunLevelOnly": 1,
+            "samples": [
+              {
+                "project": "src/G/G.csproj",
+                "valid": true,
+                "truth": 8,
+                "found": 7,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 1
+              },
+              {
+                "project": "src/H/H.csproj",
+                "valid": true,
+                "truth": 7,
+                "found": 6,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 1,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/I/I.csproj",
+                "valid": false,
+                "truth": null,
+                "found": null,
+                "missed": null,
+                "extra": null,
+                "platformExtra": null,
+                "scopeExtra": null,
+                "complete": null,
+                "explainedLevel1": null,
+                "explainedLevel2": null,
+                "unexplained": null
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "collectedOn": "2026-12-03",
+      "tool": {
+        "version": "0.2.0",
+        "commit": "49afce2b9866720e04b87b11c89da122b4971db2",
+        "buildConfiguration": "release-download",
+        "runtime": "linux-x86_64",
+        "binarySha256": "7c55a20e13387e909411bd73455d8f4c49b21b03b2ba01a8cf231af51b31f31e"
+      },
+      "collector": {
+        "script": "scripts/collect-statistics.py",
+        "commit": "d91a320cc5ef1422a9b1fb44011be2682679c59e"
+      },
+      "machine": {
+        "os": "Invented OS (test only)",
+        "cpu": "Invented CPU (test only)",
+        "cores": 4,
+        "threads": 8,
+        "memoryGiB": 16.0,
+        "dotnetSdk": "11.0.100"
+      },
+      "oracle": {
+        "script": "msbuild_closure.py",
+        "sha256": "9202af6ce925b26ae6b25adfff0b2705147e195fa38dd58ae6ecc58ed263751f",
+        "msbuild": "18.0.0.0",
+        "configurations": [
+          "Debug",
+          "Release"
+        ]
+      },
+      "provenance": {
+        "warmUpRuns": 2,
+        "recordedRuns": 7,
+        "howToRepeat": "python3 scripts/collect-statistics.py --cli <cli> --tool-commit 49afce2b9866720e04b87b11c89da122b4971db2 --tool-build release-download --timing"
+      },
+      "results": [
+        {
+          "name": "alpha",
+          "commit": "7940da197387fa6e4d2b4768a9d80114947fed17",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 1.0,
+          "findingCounts": {
+            "GEN006": 2,
+            "GEN007": 1
+          },
+          "timing": {
+            "single": {
+              "medianMs": 812.4,
+              "minMs": 782.4,
+              "maxMs": 842.4,
+              "runs": 7,
+              "runsMs": [
+                782.4,
+                792.4,
+                802.4,
+                812.4,
+                822.4,
+                832.4,
+                842.4
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json"
+            },
+            "parallelAuto": {
+              "medianMs": 351.2,
+              "minMs": 321.2,
+              "maxMs": 381.2,
+              "runs": 7,
+              "runsMs": [
+                321.2,
+                331.2,
+                341.2,
+                351.2,
+                361.2,
+                371.2,
+                381.2
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json --parallel"
+            },
+            "parallel4": {
+              "medianMs": 330.0,
+              "minMs": 300.0,
+              "maxMs": 360.0,
+              "runs": 7,
+              "runsMs": [
+                300.0,
+                310.0,
+                320.0,
+                330.0,
+                340.0,
+                350.0,
+                360.0
+              ],
+              "command": "slnfgen generate <cache>/timing/alpha/slnfgen.json --format json --parallel 4"
+            }
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 2,
+            "incompleteSamples": 1,
+            "groundTruthProjects": 9,
+            "foundProjects": 8,
+            "missedProjects": 1,
+            "extraProjects": 0,
+            "platformExtraProjects": 1,
+            "scopeExtraProjects": 0,
+            "completeFilters": 1,
+            "explainedLevel1": 1,
+            "explainedLevel2": 0,
+            "unexplainedMisses": 0,
+            "unexplainedRunLevelOnly": 0,
+            "samples": [
+              {
+                "project": "src/A/A.csproj",
+                "valid": true,
+                "truth": 4,
+                "found": 4,
+                "missed": 0,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": true,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/B/B.csproj",
+                "valid": true,
+                "truth": 5,
+                "found": 4,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 1,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 1,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/C/C.csproj",
+                "valid": false,
+                "truth": null,
+                "found": null,
+                "missed": null,
+                "extra": null,
+                "platformExtra": null,
+                "scopeExtra": null,
+                "complete": null,
+                "explainedLevel1": null,
+                "explainedLevel2": null,
+                "unexplained": null
+              }
+            ]
+          }
+        },
+        {
+          "name": "beta",
+          "commit": "ea6dbac73ee4e0b8f26485453ff5e8098958863f",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 0.917,
+          "findingCounts": {
+            "GEN006": 1,
+            "GEN007": 1
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 3,
+            "incompleteSamples": 0,
+            "groundTruthProjects": 15,
+            "foundProjects": 13,
+            "missedProjects": 2,
+            "extraProjects": 1,
+            "platformExtraProjects": 0,
+            "scopeExtraProjects": 1,
+            "completeFilters": 1,
+            "explainedLevel1": 0,
+            "explainedLevel2": 1,
+            "unexplainedMisses": 1,
+            "unexplainedRunLevelOnly": 1,
+            "samples": [
+              {
+                "project": "src/D/D.csproj",
+                "valid": true,
+                "truth": 10,
+                "found": 9,
+                "missed": 1,
+                "extra": 1,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 1,
+                "unexplained": 0
+              },
+              {
+                "project": "src/E/E.csproj",
+                "valid": true,
+                "truth": 2,
+                "found": 2,
+                "missed": 0,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 1,
+                "complete": true,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/F/F.csproj",
+                "valid": true,
+                "truth": 3,
+                "found": 2,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 1
+              }
+            ]
+          }
+        },
+        {
+          "name": "gamma",
+          "commit": "e163945c07f1bead29ec7102bef4e021ca5d9f17",
+          "dotnetSdk": "11.0.100",
+          "globalJson": "absent",
+          "evaluatedShare": 0.857,
+          "findingCounts": {
+            "GEN007": 2
+          },
+          "accuracy": {
+            "sampled": 3,
+            "validSamples": 2,
+            "incompleteSamples": 1,
+            "groundTruthProjects": 15,
+            "foundProjects": 13,
+            "missedProjects": 2,
+            "extraProjects": 0,
+            "platformExtraProjects": 0,
+            "scopeExtraProjects": 0,
+            "completeFilters": 0,
+            "explainedLevel1": 1,
+            "explainedLevel2": 0,
+            "unexplainedMisses": 1,
+            "unexplainedRunLevelOnly": 1,
+            "samples": [
+              {
+                "project": "src/G/G.csproj",
+                "valid": true,
+                "truth": 8,
+                "found": 7,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 0,
+                "explainedLevel2": 0,
+                "unexplained": 1
+              },
+              {
+                "project": "src/H/H.csproj",
+                "valid": true,
+                "truth": 7,
+                "found": 6,
+                "missed": 1,
+                "extra": 0,
+                "platformExtra": 0,
+                "scopeExtra": 0,
+                "complete": false,
+                "explainedLevel1": 1,
+                "explainedLevel2": 0,
+                "unexplained": 0
+              },
+              {
+                "project": "src/I/I.csproj",
+                "valid": false,
+                "truth": null,
+                "found": null,
+                "missed": null,
+                "extra": null,
+                "platformExtra": null,
+                "scopeExtra": null,
+                "complete": null,
+                "explainedLevel1": null,
+                "explainedLevel2": null,
+                "unexplained": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

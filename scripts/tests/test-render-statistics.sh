@@ -32,3 +32,8 @@ test_statistics_determinism()
 {
     run_statistics_tests DeterminismTests
 }
+
+test_statistics_round_trip_from_the_collector()
+{
+    run_statistics_tests RoundTripTests
+}
