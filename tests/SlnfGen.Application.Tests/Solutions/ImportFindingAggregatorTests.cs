@@ -19,7 +19,7 @@ public sealed class ImportFindingAggregatorTests
     [Fact]
     public void UndefinedProperty_ShowsTheReasonOfItsFirstUse()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         aggregator.Add(Undefined("Flag", "first use at line 3"), Source);
         aggregator.Add(Undefined("Flag", "second use at line 9"), Source);
         aggregator.Add(Undefined("Other", "only use"), Source);
@@ -34,7 +34,7 @@ public sealed class ImportFindingAggregatorTests
     [Fact]
     public void UndefinedProperties_ExactlyTen_AreAllNamedWithoutAnyCount()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         for (int index = 1; index <= NamesShown; index++)
         {
             aggregator.Add(Undefined($"P{index:D2}", "used"), Source);
@@ -47,7 +47,7 @@ public sealed class ImportFindingAggregatorTests
     [Fact]
     public void UndefinedProperties_ElevenNames_CountTheOneNotShown()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         for (int index = 1; index <= NamesShown + 1; index++)
         {
             aggregator.Add(Undefined($"P{index:D2}", "used"), Source);
@@ -59,7 +59,7 @@ public sealed class ImportFindingAggregatorTests
     [Fact]
     public void UndecidedConstruct_ReportedTwice_IsShownOnce()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         UnresolvedReference construct = Undecided("App/A.csproj", line: 4, "the condition could not be decided");
         aggregator.Add(construct, Source);
         aggregator.Add(construct, Source);
@@ -73,7 +73,7 @@ public sealed class ImportFindingAggregatorTests
     [Fact]
     public void UndecidedConstructs_OfOneFile_AreCountedAndOrderedByLine()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         aggregator.Add(Undecided("App/A.csproj", line: 9, "second"), Source);
         aggregator.Add(Undecided("App/A.csproj", line: 4, "first"), Source);
 

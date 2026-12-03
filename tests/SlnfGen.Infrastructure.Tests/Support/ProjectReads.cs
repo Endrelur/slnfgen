@@ -19,15 +19,17 @@ internal static class ProjectReads
     /// <param name="properties">The user property values, or null for none.</param>
     /// <param name="followImports">Whether the imported files are followed. False reads the project files only, as 0.1.x did.</param>
     /// <param name="solutionProjects">The projects of the solution, or null to keep every wildcard match.</param>
+    /// <param name="collectEvidence">Whether the facts that the evidence of a finding names are kept, as for a JSON report.</param>
     /// <returns>The reader's result.</returns>
     public static Result<ProjectReferences> Read(
         TempDirectory solutionDirectory,
         string projectPath,
         IReadOnlyDictionary<string, string>? properties = null,
         bool followImports = false,
-        IReadOnlySet<ProjectPath>? solutionProjects = null)
+        IReadOnlySet<ProjectPath>? solutionProjects = null,
+        bool collectEvidence = false)
     {
-        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports);
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: followImports, collectEvidence: collectEvidence);
         var request = new ProjectReadRequest(
             SolutionDirectory: solutionDirectory.FullPath,
             Project: ProjectPath.From(projectPath),

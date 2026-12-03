@@ -43,8 +43,9 @@ internal sealed class GenerateFiltersUseCase(
         WriteMode writeMode = request.DryRun || request.CheckOnly ? WriteMode.Preview : WriteMode.Write;
         var graphLoader = new SolutionGraphLoader(
             solutionReader,
-            projectReferenceReaderFactory.Create(followImports: config.FollowImports),
-            progressReporter);
+            projectReferenceReaderFactory.Create(followImports: config.FollowImports, collectEvidence: request.CollectEvidence),
+            progressReporter,
+            collectEvidence: request.CollectEvidence);
         return graphLoader.Load(paths, request.Parallelism, cancellationToken)
             .Bind(graphs => filterRunner.RunAll(config, graphs, paths, writeMode, cancellationToken)
                 .Map(runs => CreateReport(runs, graphs.Findings)));

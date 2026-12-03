@@ -7,9 +7,11 @@ namespace SlnfGen.Application.Solutions;
 /// <summary>
 /// Collects the evaluation references of one solution and writes them as summary findings: one GEN006 per file that has
 /// undecidable constructs, and one GEN007 for all undefined properties. A single item keeps its own message. It also keeps the
-/// facts of each construct, so that the evidence of each finding names the sites, the projects and the edges.
+/// facts of each construct, so that the evidence of each finding names the sites, the projects and the edges. A run that does not
+/// collect evidence keeps none of that: its findings are the same, and their evidence is empty.
 /// </summary>
-internal sealed class ImportFindingAggregator
+/// <param name="collectEvidence">True to keep the projects, sites and facts that the evidence names, for a JSON report.</param>
+internal sealed class ImportFindingAggregator(bool collectEvidence)
 {
     private const int NamesInMessage = 10;
 
@@ -17,7 +19,7 @@ internal sealed class ImportFindingAggregator
     private readonly Dictionary<string, PropertySites> sitesByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<UnresolvedReference>> undecidedByFile = new(StringComparer.Ordinal);
     private readonly List<string> undecidedFiles = [];
-    private readonly Dictionary<UnresolvedReference, SortedSet<string>> projectsByItem = [];
+    private readonly Dictionary<UnresolvedReference, SortedSet<string>?> projectsByItem = [];
     private readonly Dictionary<ConstructKey, ConstructFacts> factsByConstruct = [];
 
     /// <summary>
@@ -31,17 +33,21 @@ internal sealed class ImportFindingAggregator
         if (reference.Kind == UnresolvedReferenceKind.UndefinedPropertyEmpty)
         {
             undefinedProperties.TryAdd(reference.Include, reference);
-            SitesOf(reference.Include).Projects.Add(source.Value);
+            if (collectEvidence)
+            {
+                SitesOf(reference.Include).Projects.Add(source.Value);
+            }
+
             return;
         }
 
         if (projectsByItem.TryGetValue(reference, out SortedSet<string>? projects))
         {
-            projects.Add(source.Value);
+            projects?.Add(source.Value);
             return;
         }
 
-        projectsByItem.Add(reference, new SortedSet<string>(StringComparer.Ordinal) { source.Value });
+        projectsByItem.Add(reference, collectEvidence ? new SortedSet<string>(StringComparer.Ordinal) { source.Value } : null);
         if (!undecidedByFile.TryGetValue(reference.Include, out List<UnresolvedReference>? items))
         {
             items = [];
@@ -59,6 +65,11 @@ internal sealed class ImportFindingAggregator
     /// <param name="fact">The fact.</param>
     public void AddFact(ProjectPath source, ReferenceFact fact)
     {
+        if (!collectEvidence)
+        {
+            return;
+        }
+
         if (fact.Construct == UnresolvedReferenceKind.UndefinedPropertyEmpty)
         {
             foreach (string name in fact.Names)
@@ -101,7 +112,7 @@ internal sealed class ImportFindingAggregator
     private Finding UndecidedFileFinding(List<UnresolvedReference> items)
     {
         List<UnresolvedReference> sorted = [.. items.OrderBy(item => item.Line).ThenBy(item => item.Reason, StringComparer.Ordinal)];
-        IReadOnlyList<FindingEvidence> evidence = EvidenceBuilder.Finish(sorted.Select(ElementOf));
+        IReadOnlyList<FindingEvidence> evidence = collectEvidence ? EvidenceBuilder.Finish(sorted.Select(ElementOf)) : [];
         if (items.Count == 1)
         {
             Finding single = SolutionFindings.ImportWarning(items[0]);
@@ -128,7 +139,7 @@ internal sealed class ImportFindingAggregator
     private Finding UndefinedPropertiesFinding()
     {
         List<string> names = [.. undefinedProperties.Keys.OrderBy(name => name, StringComparer.Ordinal)];
-        IReadOnlyList<FindingEvidence> evidence = EvidenceBuilder.Finish(names.Select(PropertyElement));
+        IReadOnlyList<FindingEvidence> evidence = collectEvidence ? EvidenceBuilder.Finish(names.Select(PropertyElement)) : [];
         if (names.Count == 1)
         {
             Finding single = SolutionFindings.ImportWarning(undefinedProperties[names[0]]);
@@ -161,7 +172,7 @@ internal sealed class ImportFindingAggregator
             function: facts?.Function,
             dimension: null,
             sites: [],
-            projects: projectsByItem[item],
+            projects: projectsByItem[item] ?? Enumerable.Empty<string>(),
             edges: facts?.Edges ?? Enumerable.Empty<EvidenceEdge>());
     }
 

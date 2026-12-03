@@ -51,6 +51,16 @@ internal sealed class EvaluationRun
     public FindingCache Findings { get; } = new();
 
     /// <summary>
+    /// Gets a value indicating whether the run keeps the facts that the evidence of a finding names. Only a run whose report is
+    /// written as JSON keeps them; every other run stays lean.
+    /// </summary>
+    public bool CollectsEvidence
+    {
+        get => Findings.CollectsEvidence;
+        init => Findings.CollectsEvidence = value;
+    }
+
+    /// <summary>
     /// Gets the expansions of the wildcards of the run, each pattern walked once.
     /// </summary>
     public WildcardCache Wildcards { get; } = new(WildcardExpander.DefaultMaxMatches);

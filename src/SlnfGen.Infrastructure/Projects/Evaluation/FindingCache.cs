@@ -15,6 +15,16 @@ internal sealed class FindingCache
     private readonly ConcurrentDictionary<(string SolutionDirectory, string FullPath), string> displays = new();
 
     /// <summary>
+    /// Gets or sets a value indicating whether the facts that the evidence of a finding names are kept. The run sets it once,
+    /// before any evaluation.
+    /// </summary>
+    public bool CollectsEvidence
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
     /// Gets the path of a file as findings show it: relative to the solution folder.
     /// </summary>
     /// <param name="solutionDirectory">The solution folder.</param>

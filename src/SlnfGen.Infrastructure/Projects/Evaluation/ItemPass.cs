@@ -111,7 +111,10 @@ internal sealed class ItemPass(ProjectState state)
                 group.Line,
                 "the condition on the item group could not be decided: {0}; its items are kept",
                 condition.Reason);
-            state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: group.Line, names: ConditionNames.Of(group.ConditionText));
+            if (state.Run.CollectsEvidence)
+            {
+                state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: group.Line, names: ConditionNames.Of(group.ConditionText));
+            }
         }
 
         WalkAll(group.Body, file, condition);
@@ -201,7 +204,10 @@ internal sealed class ItemPass(ProjectState state)
                 "the condition on the reference could not be decided: {0}; {1}",
                 condition.Reason,
                 effect);
-            state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: item.Line, names: ConditionNames.Of(item.ConditionText));
+            if (state.Run.CollectsEvidence)
+            {
+                state.Diagnostics.Fact(kind: UnresolvedReferenceKind.UnknownCondition, fullPath: file.FullPath, line: item.Line, names: ConditionNames.Of(item.ConditionText));
+            }
         }
 
         switch (item.Action)
@@ -227,7 +233,7 @@ internal sealed class ItemPass(ProjectState state)
     /// </summary>
     private void ApplyIncludeWithEdges(ItemStatement item, SourceFile file, Verdict condition)
     {
-        if (!condition.IsUnknown)
+        if (!condition.IsUnknown || !state.Run.CollectsEvidence)
         {
             ApplyInclude(item, file, condition);
             return;

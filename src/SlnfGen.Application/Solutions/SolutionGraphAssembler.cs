@@ -7,7 +7,8 @@ namespace SlnfGen.Application.Solutions;
 
 /// <summary>
 /// Builds the dependency graph of one solution from the read results of its projects, and records a finding for every
-/// reference the graph cannot hold. Runs on one thread so that the graph is the same however the files were read.
+/// reference the graph cannot hold. Runs on one thread so that the graph is the same however the files were read. The evidence
+/// of the summary findings is kept only when the run collects evidence.
 /// </summary>
 /// <remarks>
 /// Project ids are the positions of the projects in the solution, because the graph builder assigns ids in the order
@@ -16,12 +17,13 @@ namespace SlnfGen.Application.Solutions;
 internal sealed class SolutionGraphAssembler(
     IReadOnlyList<ProjectPath> projects,
     IReadOnlyList<Result<ProjectReferences>> reads,
-    List<Finding> findings)
+    List<Finding> findings,
+    bool collectEvidence)
 {
     private readonly ProjectGraphBuilder builder = new();
     private readonly Dictionary<ProjectPath, int> projectIds = [];
     private readonly HashSet<(UnresolvedReferenceKind Kind, string Include)> reportedImports = [];
-    private readonly ImportFindingAggregator importFindings = new();
+    private readonly ImportFindingAggregator importFindings = new(collectEvidence);
     private readonly SdkFindingAggregator sdkFindings = new();
 
     /// <summary>

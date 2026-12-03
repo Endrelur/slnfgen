@@ -52,7 +52,11 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         }
 
         // Every read is a site of the evidence, not only the first read, so the site is recorded at each read.
-        findings.Add(cache.Read(solutionDirectory, UnresolvedReferenceKind.UndefinedPropertyEmpty, file.FullPath, line, name));
+        if (cache.CollectsEvidence)
+        {
+            findings.Add(cache.Read(solutionDirectory, UnresolvedReferenceKind.UndefinedPropertyEmpty, file.FullPath, line, name));
+        }
+
         if (followers is not null && !Muted)
         {
             foreach (EvaluationDiagnostics follower in followers)
@@ -72,6 +76,11 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
     public void Fact(UnresolvedReferenceKind kind, string fullPath, int line, IReadOnlyList<string> names, string? target = null)
     {
+        if (!cache.CollectsEvidence)
+        {
+            return;
+        }
+
         Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: names, function: null, target: target));
     }
 
@@ -151,6 +160,11 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         string second = "")
     {
         Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
+        if (!cache.CollectsEvidence)
+        {
+            return;
+        }
+
         if (kind is UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct)
         {
             string? function = UnsupportedFunctionName.Of(first) ?? UnsupportedFunctionName.Of(second);

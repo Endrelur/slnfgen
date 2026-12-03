@@ -210,6 +210,6 @@ internal sealed class DoctorTestBench
             projectReaderFactory: Ports.ProjectReaderFactory,
             selectionResolver: new SelectionResolver(),
             filterStore: Ports.FilterStore);
-        return builder.Build(TestConfig.ConfigPath, cancellationToken);
+        return builder.Build(configPath: TestConfig.ConfigPath, collectEvidence: false, cancellationToken: cancellationToken);
     }
 }

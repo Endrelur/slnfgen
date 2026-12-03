@@ -11,12 +11,14 @@ namespace SlnfGen.Application.Solutions;
 /// <summary>
 /// Loads the solutions that a run needs and builds their dependency graphs. Each solution is read once, its project files
 /// are read, and one graph is assembled per solution. Generate loads every solution of its filters with <see cref="Load"/>;
-/// doctor reads and builds one solution at a time with a silent progress reporter.
+/// doctor reads and builds one solution at a time with a silent progress reporter. The evidence of the findings is collected only
+/// when the run asks for it.
 /// </summary>
 internal sealed class SolutionGraphLoader(
     ISolutionReader solutionReader,
     IProjectReferenceReader projectReader,
-    IProgressReporter progressReporter)
+    IProgressReporter progressReporter,
+    bool collectEvidence)
 {
     private const string ReadingProjectsPhase = "Reading projects";
     private const string SummaryHint = "Fix the findings listed above and run again to see the rest.";
@@ -140,7 +142,7 @@ internal sealed class SolutionGraphLoader(
         findings.AddRange(solution.WebSites.Select(site => SolutionFindings.WebSiteEntry(site, solutionFile)));
         Result<IReadOnlyList<Result<ProjectReferences>>> reads =
             readRunner.ReadAll(solution, properties, parallelism, cancellationToken);
-        return reads.Bind(readResults => new SolutionGraphAssembler(solution.Projects, readResults, findings).Build());
+        return reads.Bind(readResults => new SolutionGraphAssembler(solution.Projects, readResults, findings, collectEvidence).Build());
     }
 
     private static SolutionModel WithDistinctProjects(SolutionModel model)

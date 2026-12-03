@@ -47,7 +47,7 @@ public class ProjectGraphBenchmarks
     public int BuildGraphFromReads()
     {
         var findings = new List<Finding>();
-        Result<ProjectGraph> graph = new SolutionGraphAssembler(loaded.Model.Projects, loaded.Reads, findings).Build();
+        Result<ProjectGraph> graph = new SolutionGraphAssembler(loaded.Model.Projects, loaded.Reads, findings, collectEvidence: false).Build();
         return graph.TryGetValue(out ProjectGraph? built) ? built.Count : -1;
     }
 

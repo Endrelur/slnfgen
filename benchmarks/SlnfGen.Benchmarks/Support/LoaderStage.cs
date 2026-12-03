@@ -10,7 +10,7 @@ namespace SlnfGen.Benchmarks.Support;
 /// </summary>
 internal sealed class LoaderStage(ConfigPathResolver paths)
 {
-    private readonly SolutionGraphLoader loader = new(new SolutionReader(), new ProjectReferenceReaderFactory().Create(followImports: false), new NullProgress());
+    private readonly SolutionGraphLoader loader = new(new SolutionReader(), new ProjectReferenceReaderFactory().Create(followImports: false, collectEvidence: false), new NullProgress(), collectEvidence: false);
 
     /// <summary>
     /// Loads the graphs of every solution that the configuration uses.

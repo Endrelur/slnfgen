@@ -88,7 +88,8 @@ internal sealed class GenerateSettings : CommonCommandSettings
             DryRun: DryRun,
             ShowDiff: ShowsDiff,
             CheckOnly: Check,
-            Parallelism: ResolveParallelism(processorCount));
+            Parallelism: ResolveParallelism(processorCount),
+            CollectEvidence: Format == OutputFormat.Json);
     }
 
     /// <summary>

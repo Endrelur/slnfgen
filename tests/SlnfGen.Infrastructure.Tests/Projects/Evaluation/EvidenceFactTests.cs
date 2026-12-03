@@ -32,7 +32,7 @@ public sealed class EvidenceFactTests : IDisposable
         WriteProject(string.Concat(Enumerable.Range(1, 3).Select(index =>
             $"<ItemGroup Condition=\"'$(Missing)' == 'x{index}'\"><ProjectReference Include=\"K{index}.csproj\" /></ItemGroup>\n")));
 
-        ProjectReferences references = Read(solution, ProjectPath);
+        ProjectReferences references = ReadWithEvidence(solution, ProjectPath);
 
         ReferenceFact[] sites = Facts(references, UnresolvedReferenceKind.UndefinedPropertyEmpty)
             .Where(fact => fact.Names.Contains("Missing", StringComparer.Ordinal))
@@ -43,11 +43,26 @@ public sealed class EvidenceFactTests : IDisposable
     }
 
     [Fact]
+    public void LeanRead_KeepsNoFactsAndTheSameFindings()
+    {
+        // A run whose report is not JSON does not collect evidence: the findings and the edges are those of a run that does.
+        WriteProject("<ItemGroup Condition=\"'$(Missing)' == 'x' Or $([MSBuild]::Unsupported('x'))\"><ProjectReference Include=\"Kept.csproj\" /></ItemGroup>\n");
+
+        ProjectReferences lean = Read(solution, ProjectPath);
+        ProjectReferences collected = ReadWithEvidence(solution, ProjectPath);
+
+        (lean.Facts ?? []).ShouldBeEmpty();
+        (collected.Facts ?? []).ShouldNotBeEmpty();
+        lean.Unresolved.ShouldBe(collected.Unresolved);
+        Edges(lean).ShouldBe(Edges(collected));
+    }
+
+    [Fact]
     public void UndecidedCondition_KeepsItsEdgeWithItsFunctionAndTarget()
     {
         WriteProject("<ItemGroup Condition=\"$([MSBuild]::Unsupported('x'))\"><ProjectReference Include=\"Kept.csproj\" /></ItemGroup>\n");
 
-        ProjectReferences references = Read(solution, ProjectPath);
+        ProjectReferences references = ReadWithEvidence(solution, ProjectPath);
 
         ReferenceFact[] facts = Facts(references, UnresolvedReferenceKind.UnknownCondition).ToArray();
         facts.ShouldAllBe(fact => string.Equals(fact.File, ProjectPath, StringComparison.Ordinal));
@@ -60,7 +75,7 @@ public sealed class EvidenceFactTests : IDisposable
     {
         WriteProject("<ProjectReference Include=\"Win.csproj\" Condition=\"$([MSBuild]::IsOSPlatform('windows'))\" />\n");
 
-        ProjectReferences references = Read(solution, ProjectPath);
+        ProjectReferences references = ReadWithEvidence(solution, ProjectPath);
 
         ReferenceFact edge = (references.Facts ?? []).Single(fact => fact.Construct == UnresolvedReferenceKind.OperatingSystemEdge);
         edge.Target.ShouldBe("src/A/Win.csproj");

@@ -31,9 +31,10 @@ internal sealed class DoctorContextBuilder(
     /// Loads the configuration, then each solution that its filters use, once per solution.
     /// </summary>
     /// <param name="configPath">The full path of the configuration file.</param>
+    /// <param name="collectEvidence">True to collect the facts that the evidence of a finding names, for a JSON report.</param>
     /// <param name="cancellationToken">Stops the loading between solutions when cancelled.</param>
     /// <returns>The context. It has no solutions when the configuration cannot be loaded.</returns>
-    public DoctorContext Build(string configPath, CancellationToken cancellationToken)
+    public DoctorContext Build(string configPath, bool collectEvidence, CancellationToken cancellationToken)
     {
         Result<SlnfGenConfig> config = configLoader.Load(configPath);
         if (!config.TryGetValue(out SlnfGenConfig? loadedConfig))
@@ -44,8 +45,9 @@ internal sealed class DoctorContextBuilder(
         ConfigPathResolver paths = new(loadedConfig);
         var graphLoader = new SolutionGraphLoader(
             solutionReader,
-            projectReaderFactory.Create(followImports: loadedConfig.FollowImports),
-            SilentProgress);
+            projectReaderFactory.Create(followImports: loadedConfig.FollowImports, collectEvidence: collectEvidence),
+            SilentProgress,
+            collectEvidence: collectEvidence);
         List<DoctorSolution> solutions = [];
         foreach (ProjectPath solutionPath in paths.DistinctSolutionPaths())
         {

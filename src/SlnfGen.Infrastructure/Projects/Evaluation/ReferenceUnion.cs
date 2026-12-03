@@ -51,7 +51,10 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
     /// <param name="fact">The fact.</param>
     public void AddFact(ReferenceFact fact)
     {
-        collector.AddFact(fact);
+        if (run.CollectsEvidence)
+        {
+            collector.AddFact(fact);
+        }
     }
 
     /// <summary>

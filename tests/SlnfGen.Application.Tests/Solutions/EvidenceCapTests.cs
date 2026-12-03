@@ -17,7 +17,7 @@ public sealed class EvidenceCapTests
     [Fact]
     public void UndefinedProperty_WithFiftyOneSites_ListsFiftyAndSaysTruncated()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         aggregator.Add(new UnresolvedReference("Flag", "first used in 'src/A/A.csproj' (line 1)", UnresolvedReferenceKind.UndefinedPropertyEmpty, 1), Source);
         for (int line = 1; line <= 51; line++)
         {
@@ -35,7 +35,7 @@ public sealed class EvidenceCapTests
     [Fact]
     public void Projects_AreCappedAtTwentyWithTheExactCount()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         for (int index = 0; index < 25; index++)
         {
             var project = ProjectPath.From($"src/P{index:D2}/P{index:D2}.csproj");
@@ -52,7 +52,7 @@ public sealed class EvidenceCapTests
     [Fact]
     public void Edges_AreCappedAtFiftyWithTheExactCount()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         aggregator.Add(Undecided("src/A/A.csproj", 7, "reason"), Source);
         for (int index = 0; index < 60; index++)
         {
@@ -69,7 +69,7 @@ public sealed class EvidenceCapTests
     [Fact]
     public void Elements_AreCappedAtTwoHundredAndSorted()
     {
-        var aggregator = new ImportFindingAggregator();
+        var aggregator = new ImportFindingAggregator(collectEvidence: true);
         for (int line = 300; line >= 1; line--)
         {
             aggregator.Add(Undecided("src/A/A.csproj", line, "reason"), Source);

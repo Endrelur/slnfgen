@@ -110,7 +110,7 @@ internal sealed class GenerateTestBench
     private static IProjectReferenceReaderFactory FactoryReturning(IProjectReferenceReader reader)
     {
         IProjectReferenceReaderFactory factory = Substitute.For<IProjectReferenceReaderFactory>();
-        factory.Create(Arg.Any<bool>()).Returns(reader);
+        factory.Create(Arg.Any<bool>(), Arg.Any<bool>()).Returns(reader);
         return factory;
     }
 }

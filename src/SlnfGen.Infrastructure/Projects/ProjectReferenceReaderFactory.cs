@@ -12,9 +12,10 @@ internal sealed class ProjectReferenceReaderFactory : IProjectReferenceReaderFac
     /// Creates a reader with an empty index of imported files.
     /// </summary>
     /// <param name="followImports">Whether the imported files are followed.</param>
+    /// <param name="collectEvidence">Whether the facts that the evidence of a finding names are kept.</param>
     /// <returns>A new reader for one run.</returns>
-    public IProjectReferenceReader Create(bool followImports)
+    public IProjectReferenceReader Create(bool followImports, bool collectEvidence)
     {
-        return new ProjectReferenceReader(new ImportIndex(), new EvaluationRun(), followImports);
+        return new ProjectReferenceReader(new ImportIndex(), new EvaluationRun { CollectsEvidence = collectEvidence }, followImports);
     }
 }

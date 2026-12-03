@@ -12,6 +12,8 @@ public interface IProjectReferenceReaderFactory
     /// </summary>
     /// <param name="followImports">True to evaluate the imported files and follow the references they hold. False to read
     /// only the project files and report the references in imported files.</param>
+    /// <param name="collectEvidence">True to keep the facts that the evidence of a finding names, such as every site that reads
+    /// an undefined property. False keeps the run lean; the references and the findings are the same.</param>
     /// <returns>A new reader for one run.</returns>
-    IProjectReferenceReader Create(bool followImports);
+    IProjectReferenceReader Create(bool followImports, bool collectEvidence);
 }
