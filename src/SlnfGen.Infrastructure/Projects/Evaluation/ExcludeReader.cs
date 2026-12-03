@@ -13,6 +13,8 @@ internal static class ExcludeReader
     /// </summary>
     public const string ListExpressionReason = "a transform, a separator or other text around an item list is not evaluated";
 
+    private static readonly string MaxEntriesText = NamedItemLists.MaxEntries.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>
     /// Gets the full paths and patterns that the Exclude of an item names.
     /// </summary>
@@ -43,7 +45,7 @@ internal static class ExcludeReader
 
             if (ItemListNames.TryParseReference(text, out string listName))
             {
-                patterns.AddRange(lists?.ExclusionsOf(listName) ?? []);
+                AddExclusionsOf(state, item, file, lists, listName, patterns);
                 continue;
             }
 
@@ -64,6 +66,23 @@ internal static class ExcludeReader
         }
 
         return patterns;
+    }
+
+    private static void AddExclusionsOf(ProjectState state, ItemStatement item, SourceFile file, NamedListPass? lists, string listName, List<string> patterns)
+    {
+        if (lists is null)
+        {
+            return;
+        }
+
+        List<string> exclusions = lists.ExclusionsOf(listName, out bool tooLarge);
+        if (tooLarge)
+        {
+            state.Diagnostics.Note(UnresolvedReferenceKind.UnsupportedConstruct, file.FullPath, item.Line, NamedListPass.ExclusionsCapMessage, MaxEntriesText, listName);
+            return;
+        }
+
+        patterns.AddRange(exclusions);
     }
 
     private static void Note(ProjectState state, SourceFile file, int line, string message, string reason = "")

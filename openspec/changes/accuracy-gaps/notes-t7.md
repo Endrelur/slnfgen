@@ -46,8 +46,13 @@ Limits (untrusted repository files), as implemented in `NamedItemLists.cs`:
 - At most 1,000,000 comparisons of an entry with a pattern for the `Remove` and `Exclude` of the lists in one
   evaluation (`MaxComparisons`); beyond it the removal is not applied, its entries become uncertain (followed by an
   `Include`, not used by an `Exclude`), and GEN006 says so.
-- At most 256 excludes on one wildcard entry (`MaxExcludesPerEntry`; its `Exclude` and later removals), then the entry
-  is uncertain.
+- At most 256 excludes on one wildcard entry (`MaxExcludesPerEntry`; its `Exclude`, the `Exclude` of each re-include
+  that copies it, and later removals), then the entry is uncertain and keeps the excludes it had. The cap is checked on
+  every path that copies excludes (security review F9: re-includes that copied `@(E)` into each doubled entry reached 8 GB).
+- At most 1,000,000 exclude patterns stored by all copies in one evaluation (`MaxStoredExcludes`, the comparison budget:
+  each stored pattern costs at least one comparison when read); an entry past it is uncertain, GEN006 says so.
+- An `Exclude="@(L)"` whose wildcard entries expand to more than 50,000 paths (`MaxEntries`) is not decided and
+  excludes nothing (GEN006).
 - Patterns are matched with `GlobPattern` (no regular expression; one backtrack point per segment, so cost is the
   product of the lengths); a removal pattern with more than 64 segments after its first wildcard is not applied
   (GEN006). Wildcard entries are expanded by the run's wildcard cache (50,000 matches, 64 segments).

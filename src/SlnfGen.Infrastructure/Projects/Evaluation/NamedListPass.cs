@@ -21,11 +21,20 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
     private static readonly string MaxEntriesText = NamedItemLists.MaxEntries.ToString(CultureInfo.InvariantCulture);
     private static readonly string MaxComparisonsText = NamedItemLists.MaxComparisons.ToString(CultureInfo.InvariantCulture);
     private static readonly string MaxExcludesText = NamedItemLists.MaxExcludesPerEntry.ToString(CultureInfo.InvariantCulture);
+    private const string ExcludeCapMessage = "item list {1} would give a wildcard more than {0} excludes, so they are not applied; its items are followed but not excluded";
+    private const string StoredExcludesMessage = "the wildcard entries of the item lists would store more than {0} excludes in all, so the rest are not applied; the items of {1} are followed but not excluded";
+    /// <summary>
+    /// The finding for an Exclude that reads a list whose wildcards expand past the entry cap.
+    /// </summary>
+    public const string ExclusionsCapMessage = "an Exclude that reads item list {1} would exclude more than {0} paths, so it is not decided; nothing is excluded";
+
+    private static readonly string MaxStoredText = NamedItemLists.MaxStoredExcludes.ToString(CultureInfo.InvariantCulture);
     private static readonly string MaxSegmentsText = GlobPattern.MaxWildcardSegments.ToString(CultureInfo.InvariantCulture);
 
     private readonly NamedItemLists lists = new();
     private readonly List<DeferredItem> pending = [];
     private bool replaying;
+    private (string Message, string Limit)? excludeLimit;
 
     /// <summary>
     /// Tells whether a list can change an edge.
@@ -63,10 +72,12 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
     /// Gets the patterns that an Exclude of a list excludes: its certain entries, a wildcard with removals expanded.
     /// </summary>
     /// <param name="listName">The name of the list.</param>
+    /// <param name="excludesTooLarge">True when the patterns would pass the entry cap; none are given then, so the Exclude excludes nothing.</param>
     /// <returns>The full paths and patterns.</returns>
-    public List<string> ExclusionsOf(string listName)
+    public List<string> ExclusionsOf(string listName, out bool excludesTooLarge)
     {
         ApplyPending();
+        excludesTooLarge = false;
         List<string> patterns = [];
         foreach (ListEntry entry in lists.EntriesOf(listName))
         {
@@ -82,10 +93,18 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
             }
 
             WildcardMatches matches = state.Run.Wildcards.Get(entry.Path, entry.Excludes);
-            if (!matches.TooComplex && !matches.Capped)
+            if (matches.TooComplex || matches.Capped)
             {
-                patterns.AddRange(matches.Files);
+                continue;
             }
+
+            if (matches.Files.Count > NamedItemLists.MaxEntries - patterns.Count)
+            {
+                excludesTooLarge = true;
+                return [];
+            }
+
+            patterns.AddRange(matches.Files);
         }
 
         return patterns;
@@ -182,6 +201,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
     private void Include(ItemStatement item, SourceFile file, string listName, bool certain)
     {
         List<string> excludes = ExcludeReader.Read(state, item, file, this);
+        excludeLimit = null;
         List<ListEntry> added = [];
         foreach (ListPart part in ItemListExpression.PartsOf(item))
         {
@@ -197,6 +217,11 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
             {
                 AddExpanded(part.Text, excludes, certain, added, file, item.Line, listName);
             }
+        }
+
+        if (excludeLimit is { } limit)
+        {
+            Note(file, item.Line, limit.Message, limit.Limit, listName);
         }
 
         if (!lists.TryAdd(listName, added))
@@ -217,11 +242,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
         {
             if (entry.IsWildcard)
             {
-                added.Add(entry with
-                {
-                    Excludes = [.. entry.Excludes, .. excludes],
-                    IsCertain = entry.IsCertain && certain
-                });
+                added.Add(Excluding(entry, excludes, entry.IsCertain && certain));
             }
             else if (!IsExcluded(entry.Path, excludes, out bool decided))
             {
@@ -253,13 +274,44 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
             string path = state.ProjectDirectory.Combine(trimmed).Value;
             if (GlobPattern.IsWildcardSegment(trimmed))
             {
-                added.Add(new ListEntry(path, trimmed, IsWildcard: true, [.. excludes], certain));
+                added.Add(Excluding(new ListEntry(path, trimmed, IsWildcard: true, [], certain), excludes, certain));
             }
             else if (!IsExcluded(path, excludes, out bool decided))
             {
                 added.Add(new ListEntry(path, trimmed, IsWildcard: false, [], certain && decided));
             }
         }
+    }
+
+    /// <summary>
+    /// Gives a wildcard entry the excludes of an Include. A copy past the cap of one entry, or past the budget of the
+    /// evaluation, is not made: the entry keeps the excludes it had and is uncertain, so it is followed but not excluded.
+    /// </summary>
+    private ListEntry Excluding(ListEntry entry, List<string> excludes, bool certain)
+    {
+        if (excludes.Count == 0)
+        {
+            return entry with
+            {
+                IsCertain = certain
+            };
+        }
+
+        int count = entry.Excludes.Length + excludes.Count;
+        if (count > NamedItemLists.MaxExcludesPerEntry || !lists.TryStore(count))
+        {
+            excludeLimit = count > NamedItemLists.MaxExcludesPerEntry ? (ExcludeCapMessage, MaxExcludesText) : (StoredExcludesMessage, MaxStoredText);
+            return entry with
+            {
+                IsCertain = false
+            };
+        }
+
+        return entry with
+        {
+            Excludes = [.. entry.Excludes, .. excludes],
+            IsCertain = certain
+        };
     }
 
     private void Remove(ItemStatement item, SourceFile file, string listName, bool certain)
@@ -408,6 +460,15 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
         if (entry.Excludes.Length >= NamedItemLists.MaxExcludesPerEntry)
         {
             Note(file, line, "the wildcard {1} of an item list has more than {0} removals, so the rest are not applied; its items are followed but not excluded", MaxExcludesText, entry.Text);
+            return entry with
+            {
+                IsCertain = false
+            };
+        }
+
+        if (!lists.TryStore(entry.Excludes.Length + 1))
+        {
+            Note(file, line, StoredExcludesMessage, MaxStoredText, entry.Text);
             return entry with
             {
                 IsCertain = false

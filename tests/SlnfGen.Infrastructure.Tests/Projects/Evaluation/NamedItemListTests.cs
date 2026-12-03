@@ -398,4 +398,110 @@ public sealed class NamedItemListTests : IDisposable
         Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
             .ShouldContain(finding => finding.Reason.Contains(NamedItemLists.MaxComparisons.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void ListReinclude_WithMoreExcludesThanTheCap_KeepsTheWildcardFollowedAndIsReported()
+    {
+        // Hostile: a re-include copies its Exclude into each wildcard entry; past the cap the copy is not made, so L2 stays
+        // followed and the finding names the cap. Without the cap, L2 would be excluded and every copy would carry 257 patterns.
+        WriteItems($"""
+            <Libs Include="../libs/**/*.csproj" />
+            <Again Include="@(Libs)" Exclude="{Fillers(NamedItemLists.MaxExcludesPerEntry)};../libs/L2/L2.csproj" />
+            <ProjectReference Include="@(Again)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxExcludesPerEntry);
+    }
+
+    [Fact]
+    public void ListWildcard_WithAnExcludeOverTheCap_IsFollowedAndIsReported()
+    {
+        // Hostile: the Exclude of a wildcard entry is copied into the entry; past the cap it is not, so L2 stays followed.
+        WriteItems($"""
+            <Libs Include="../libs/**/*.csproj" Exclude="{Fillers(NamedItemLists.MaxExcludesPerEntry)};../libs/L2/L2.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxExcludesPerEntry);
+    }
+
+    [Fact]
+    public void ListWildcards_StoringMoreExcludesThanTheBudget_AreFollowedAndReported()
+    {
+        // Hostile: 4,000 wildcard entries with 252 excludes each would store 1,008,000 patterns; the entries past the budget keep
+        // no excludes and are followed, so L2 stays, and the finding names the budget.
+        string wildcards = string.Join(';', Enumerable.Repeat("../libs/**/*.csproj", 4000));
+        WriteItems($"""
+            <Libs Include="{wildcards}" Exclude="{Fillers(250)};../libs/L2/L2.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxStoredExcludes);
+    }
+
+    [Fact]
+    public void ListExclusions_ExpandingToMoreThanTheEntryCap_ExcludeNothingAndAreReported()
+    {
+        // Hostile: 51 wildcard entries with an exclude each expand to 1,000 files each when an Exclude reads the list, 51,000
+        // paths in all; past the entry cap the Exclude is not decided, so it excludes nothing: L1 stays followed.
+        for (int index = 0; index < 1000; index++)
+        {
+            solution.WriteText($"skip/f{index}.x", string.Empty);
+        }
+
+        string skips = string.Concat(Enumerable.Repeat("<Skip Include=\"../skip/*.x\" Exclude=\"../skip/none.x\" />\n", 51));
+        WriteItems($"""
+            {skips}<Skip Include="../libs/L1/L1.csproj" />
+            <ProjectReference Include="../libs/**/*.csproj" Exclude="@(Skip)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxEntries);
+    }
+
+    [Fact]
+    public void ListsThatCopyAListOfExcludesIntoEachDoubling_StayBounded_AndAreReported()
+    {
+        // The security review's 1.2 KB memory bomb, scaled down: E doubles to 1,024 wildcard entries, then each doubling of L
+        // excludes @(E), which copied 1,024 more patterns into every entry of L (about 9 million in all; the full file reached
+        // 8 GB). The cap keeps the copies out: L stays followed, the finding names the cap, and the evaluation allocates little.
+        string doublingE = string.Concat(Enumerable.Repeat("<E Include=\"@(E)\" />\n", 10));
+        string doublingL = string.Concat(Enumerable.Repeat("<L Include=\"@(L)\" Exclude=\"@(E)\" />\n", 10));
+        WriteItems($"""
+            <E Include="../nomatch/*.x" />
+            {doublingE}<L Include="../libs/*/*.csproj" />
+            {doublingL}<ProjectReference Include="@(L)" />
+            """);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        ProjectReferences references = Read(solution, Project);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxExcludesPerEntry);
+        allocated.ShouldBeLessThan(40L * 1024 * 1024);
+    }
+
+    private static string Fillers(int count)
+    {
+        return string.Join(';', Enumerable.Range(0, count + 1).Select(index => $"../other{index}/x.csproj"));
+    }
+
+    private static void ShouldNameTheLimit(ProjectReferences references, int limit)
+    {
+        string text = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
+            .ShouldContain(finding => finding.Reason.Contains(text, StringComparison.Ordinal));
+    }
 }

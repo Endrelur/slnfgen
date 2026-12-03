@@ -22,12 +22,19 @@ internal sealed class NamedItemLists
     /// </summary>
     public const int MaxExcludesPerEntry = 256;
 
+    /// <summary>
+    /// The most patterns that the wildcard entries of one evaluation store as excludes in all, the same as the comparison budget:
+    /// each stored pattern costs at least one comparison when the entry is read. An entry past it keeps no new excludes.
+    /// </summary>
+    public const int MaxStoredExcludes = 1_000_000;
+
     private static readonly List<ListEntry> NoEntries = [];
 
     private readonly Dictionary<string, List<ListEntry>> lists = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> tooLarge = new(StringComparer.OrdinalIgnoreCase);
     private int entriesAdded;
     private int comparisons;
+    private int storedExcludes;
 
     /// <summary>
     /// Gets the entries of a list, in the order they were added; none for a list that no item declared.
@@ -106,6 +113,22 @@ internal sealed class NamedItemLists
         }
 
         comparisons += count;
+        return true;
+    }
+
+    /// <summary>
+    /// Spends stored exclude patterns from the budget of the evaluation.
+    /// </summary>
+    /// <param name="count">The patterns that the next copy of an entry's excludes stores.</param>
+    /// <returns>False when the budget does not cover them; nothing is spent then.</returns>
+    public bool TryStore(int count)
+    {
+        if (count > MaxStoredExcludes - storedExcludes)
+        {
+            return false;
+        }
+
+        storedExcludes += count;
         return true;
     }
 }
