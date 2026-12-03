@@ -185,7 +185,8 @@ internal sealed class TemplateExpander(
     /// </summary>
     /// <param name="name">The property name.</param>
     /// <param name="file">The file that holds the expression.</param>
-    /// <returns>The value, or a mark of its own when the property is not defined.</returns>
+    /// <returns>The value, or a mark of its own when the property is not defined. For the operating-system read, the value is
+    /// the system itself, because the functions tell linux and osx apart although $(OS) is Unix for both.</returns>
     public ValueOutcome Peek(string name, SourceFile file)
     {
         if (ReservedProperties.TryValueOf(name, file, project, out string reserved))
@@ -193,8 +194,9 @@ internal sealed class TemplateExpander(
             return ValueOutcome.Known(reserved);
         }
 
-        if (TryOperatingSystemVariable(name, out ValueOutcome system))
+        if (TryOperatingSystemVariable(name, out _))
         {
+            environment.TryGet(DimensionValues.OperatingSystemProperty, out ValueOutcome system);
             return system;
         }
 
