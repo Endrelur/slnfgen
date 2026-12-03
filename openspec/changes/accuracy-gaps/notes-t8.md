@@ -103,3 +103,8 @@ Off closures equal old closures in every row. aspnetcore recall is not judged: i
 
 The collector (`scripts/collect-statistics.py`, feat/statistics-baseline) writes its own config with only `filters`,
 `solution` and `properties` (lines 349-351), so it cannot run the option on as written; it was not run for T8.
+
+aspnetcore single-worker guard (`AspNetCorePerformanceTests.GenerateRun_StaysWithinTheRecordedBudget`, in-process Debug,
+three alternating cells, median of the cell medians): b1f7a4c 396.4 ms / 63.20 MB, fb6c186 402.4 ms / 63.41 MB; aspnetcore
+pins Arcade, so it pays the global.json read and its GEN009 with the option off. Limits unchanged; the integration suite
+passes (105 of 105).
