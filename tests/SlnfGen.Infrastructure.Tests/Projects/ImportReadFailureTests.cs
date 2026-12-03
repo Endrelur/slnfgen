@@ -75,10 +75,7 @@ public sealed class ImportReadFailureTests : IDisposable
     [InlineData(true)]
     public void Read_ImportedNamedPipe_ReportsUnreadableWithoutBlocking(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         WriteImportWithOtherImports("Pipe.targets", content: null);
         SpecialFiles.CreateFifo(solution.PathOf("App/Pipe.targets"));

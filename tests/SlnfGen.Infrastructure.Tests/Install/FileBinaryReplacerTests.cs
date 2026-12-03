@@ -1,7 +1,9 @@
 using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Install;
+using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Install;
@@ -16,13 +18,11 @@ public sealed class FileBinaryReplacerTests
     private const string New = "new executable";
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void Posix_ReplacesTheExecutableInOneRename_AndKeepsItExecutable()
     {
         // The POSIX modes exist only on Unix-like systems; the Windows steps are covered by the tests below.
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The POSIX modes exist only on Unix-like systems; the Windows steps are covered by the tests below.");
 
         using var temp = new TempDirectory();
         string target = temp.WriteText("slnfgen", Old);

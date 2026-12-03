@@ -2,6 +2,7 @@ using Shouldly;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Projects;
@@ -34,10 +35,7 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [InlineData(true)]
     public void Read_LinkToAnOutsideFileOverTheLimit_GivesTheGenericPhrase(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string target = outside.WriteText("big.props", new string(' ', ImportedFileLimitBytes + 1));
         string reason = ReasonForLinkTo(target, followImports);
@@ -51,10 +49,7 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [InlineData(true)]
     public void Read_LinkToAMissingOutsideFile_GivesTheGenericPhrase(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string reason = ReasonForLinkTo(Path.Combine(outside.FullPath, "nope.props"), followImports);
 
@@ -68,10 +63,7 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [InlineData(true)]
     public void Read_LinkToAnOutsideFolder_GivesTheGenericPhrase(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string reason = ReasonForLinkTo(outside.FullPath, followImports);
 
@@ -82,12 +74,10 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    [SupportedOSPlatform("linux")]
     public void Read_LinkToAnOutsideFileWithoutPermission_GivesTheGenericPhrase(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux() || !OperatingSystem.IsLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string target = outside.WriteText("closed.props", "<Project />");
         File.SetUnixFileMode(target, UnixFileMode.None);
@@ -102,10 +92,7 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [InlineData(true)]
     public void Read_FolderLinkThatLeadsOutside_GivesTheGenericPhrase(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         outside.WriteText("big.props", new string(' ', ImportedFileLimitBytes + 1));
         Directory.CreateSymbolicLink(Path.Combine(solution.FullPath, "linked"), outside.FullPath);
@@ -123,10 +110,7 @@ public sealed class ImportLinkDisclosureTests : IDisposable
     [InlineData(true)]
     public void Read_LinkToAnInsideFileOverTheLimit_KeepsTheDetail(bool followImports)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string target = solution.WriteText("data/big.props", new string(' ', ImportedFileLimitBytes + 1));
         string reason = ReasonForLinkTo(target, followImports);

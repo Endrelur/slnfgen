@@ -33,10 +33,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
     [Fact]
     public void Load_ConfigSymlinkToDevice_FailsWithConfigInvalidWithoutReading()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string configPath = directory.PathOf("slnfgen.json");
         SpecialFiles.CreateSymlink(configPath, "/dev/zero");
@@ -49,10 +46,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
     [Fact]
     public void Load_ConfigNamedPipe_FailsWithConfigInvalidWithoutWaitingForAWriter()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string configPath = directory.PathOf("slnfgen.json");
         SpecialFiles.CreateFifo(configPath);
@@ -91,10 +85,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
     [Fact]
     public void Read_FilterFileSymlinkToDevice_FailsWithOutputWriteFailed()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string slnfPath = directory.PathOf("backend.slnf");
         SpecialFiles.CreateSymlink(slnfPath, "/dev/zero");
@@ -107,10 +98,7 @@ public sealed class RegularFileGuardConfigTests : IDisposable
     [Fact]
     public void Read_FilterFileNamedPipe_FailsWithOutputWriteFailed()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string slnfPath = directory.PathOf("backend.slnf");
         SpecialFiles.CreateFifo(slnfPath);
