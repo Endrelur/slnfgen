@@ -11,7 +11,7 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
 /// Compares the operating-system values with the values that dotnet msbuild gives on Linux, with the operating system fixed to linux
-/// (accuracy-gaps T3, scenarios 22, 23 and 87). The table was produced once, with SDK 11.0.100 on Linux, by this command:
+/// (spec scenarios 22, 23 and 87). The table was produced once, with SDK 11.0.100 on Linux, by this command:
 /// env -i HOME=$HOME PATH=$PATH DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 LANG=C.UTF-8 python3 probe_gen.py
 /// (probe_gen.py writes the probe project and reads its properties with dotnet msbuild -getProperty; the scratch script is not part of
 /// the repository). The operating-system values are in OperatingSystemTableTests. The monikers outside the table are not here:

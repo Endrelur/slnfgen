@@ -75,7 +75,6 @@ internal static class CountChecks
     public static void DependencyEdgesAgreeWithOracle(string repositoryName)
     {
         // The oracle models the 0.1.x graph, which does not follow imports, so the check runs with followImports false.
-        // T3 replaces the oracle with MSBuild's evaluation, which follows them.
         using var scenario = RepositoryScenario.Open(repositoryName, followImports: false);
         GenerateReport report = scenario.ReadGenerateReport();
         OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;

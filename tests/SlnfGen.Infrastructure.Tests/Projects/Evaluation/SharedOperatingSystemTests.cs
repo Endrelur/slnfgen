@@ -11,7 +11,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the cost of the operating-system dimension (accuracy-gaps, design "Cost model", scenarios 75 and 77): a project whose
+/// Checks the cost of the operating-system dimension (spec scenarios 75 and 77): a project whose
 /// operating-system reads change nothing that it reports is evaluated once, the other systems share that evaluation, and the work
 /// done for them does not grow with the number of projects. Only a project whose result differs is evaluated per system. Each
 /// result equals the one of a run that evaluates every system on its own.

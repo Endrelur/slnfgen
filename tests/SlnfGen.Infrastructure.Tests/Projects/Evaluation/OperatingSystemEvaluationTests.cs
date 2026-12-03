@@ -12,7 +12,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the operating-system dimension (accuracy-gaps T3, scenarios 21 to 25, 27, 83 and 87): the union over windows, linux and osx,
+/// Checks the operating-system dimension (spec scenarios 21 to 25, 27, 83 and 87): the union over windows, linux and osx,
 /// the GEN010 reasons for the edges that only some systems add, $(OS), the functions, the configured system, the framework lists that depend
 /// on the system, and the exact evaluation counts.
 /// </summary>

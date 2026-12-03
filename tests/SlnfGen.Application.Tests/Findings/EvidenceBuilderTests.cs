@@ -16,7 +16,7 @@ public sealed class EvidenceBuilderTests
     [Fact]
     public void Build_ExactlyFiftySites_IsNotTruncated()
     {
-        // The site cap is 50 (accuracy-gaps scenario 44): fifty sites are all kept, and nothing was cut.
+        // The site cap is 50 (spec scenarios 44): fifty sites are all kept, and nothing was cut.
         FindingEvidence element = Build(sites: Sites(50));
 
         element.Sites.Count.ShouldBe(50);

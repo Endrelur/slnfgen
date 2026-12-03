@@ -7,7 +7,7 @@ using Xunit;
 namespace SlnfGen.Application.Tests.Solutions;
 
 /// <summary>
-/// Checks the caps and the counts of the evidence that a summary finding carries (accuracy-gaps T4, scenarios 44 and 45): at most 50
+/// Checks the caps and the counts of the evidence that a summary finding carries (spec scenarios 44 and 45): at most 50
 /// sites, 20 projects, 50 edges and 200 elements, with the exact counts and the truncated flag.
 /// </summary>
 public sealed class EvidenceCapTests
@@ -39,7 +39,7 @@ public sealed class EvidenceCapTests
     [InlineData(20_000, true)]
     public void Properties_AreCappedAtFiftyAndSaysTruncated(int count, bool truncated)
     {
-        // Security review F7: a condition that reads 20,000 properties gave 20,000 names in each element. The list is cut like the
+        // a condition that reads 20,000 properties gave 20,000 names in each element. The list is cut like the
         // sites, sorted, with the truncated flag; no count field is added, so the shape of the evidence does not change.
         string[] names = [.. Enumerable.Range(0, count).Select(index => $"P{index:D5}")];
 

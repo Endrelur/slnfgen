@@ -23,6 +23,10 @@ internal sealed class EvaluationWalk(
     IReadOnlyList<string> systems)
 {
     // A hostile or generated list could ask for any number of evaluations; the largest need measured on the corpus is 27.
+    /// <summary>
+    /// The most evaluations that one project makes for its dimensions (operating system, configuration, platform, the outer
+    /// evaluation and the target frameworks). The largest need measured on the corpus is 27.
+    /// </summary>
     private const int MaxEvaluations = 64;
     private static readonly string MaxEvaluationsText = MaxEvaluations.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private const string LimitMessage =

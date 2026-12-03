@@ -79,7 +79,7 @@ public sealed class WebSiteEntryTests : IDisposable
     [Fact]
     public void ReadSlnx_HttpEntryThatUriRejects_IsStillAWebSite()
     {
-        // Security review F11: an address with an unescaped @ in its password, or a host longer than the URI parser takes, failed Uri parsing and fell
+        // an address with an unescaped @ in its password, or a host longer than the URI parser takes, failed Uri parsing and fell
         // through to a project path, so GEN003 printed the credentials and the run exited 4. Any http:// or https:// entry is a site.
         string longHost = "http://" + new string('h', 4000) + "/";
         string solutionPath = directory.WriteText("App.slnx", SlnxWith(

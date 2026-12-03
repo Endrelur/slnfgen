@@ -7,7 +7,7 @@ namespace SlnfGen.IntegrationTests;
 
 /// <summary>
 /// Checks the five pinned repositories (sdk, roslyn, aspnetcore, garnet and iot) against the reference closure of the union oracle
-/// (accuracy-gaps T2, scenario 70). Every project of each solution is a start. The current build writes one filter per start, with
+/// (spec scenarios 70). Every project of each solution is a start. The current build writes one filter per start, with
 /// its dependencies. Against the 0.2.0 closures committed under Golden/closures-0.2.0, no start loses a member that the reference
 /// closure has, and every member that a start gains is in the reference closure of that start or is explained by a GEN010 edge (an edge that
 /// exists only under some operating systems): its project is in the start's closure, and the member is the edge's target or is in its closure.
@@ -75,7 +75,7 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
         FilterClosureRun run = FilterClosures.Of(solution, golden.Projects, properties, workspace.FullPath);
         Dictionary<string, HashSet<string>> current = run.Closures;
 
-        // The oracle takes the project types of msbuild_closure.py (its scope, which T9 widens); other entries have no ground truth.
+        // The oracle takes the project types of msbuild_closure.py (its scope, which the scope list widens); other entries have no ground truth.
         IReadOnlyList<string> oracleStarts = [.. golden.Projects.Where(IsOracleProject)];
         IReadOnlyDictionary<string, IReadOnlyList<string>> reference = MsBuildOracle.ClosuresOf(
             folder,

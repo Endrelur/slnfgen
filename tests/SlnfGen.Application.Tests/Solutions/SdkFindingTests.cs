@@ -8,7 +8,7 @@ using Xunit;
 namespace SlnfGen.Application.Tests.Solutions;
 
 /// <summary>
-/// Checks GEN009 (accuracy-gaps T8, scenarios 61 and 63): one warning per SDK and version in a solution, naming the undefined
+/// Checks GEN009 (spec scenarios 61 and 63): one warning per SDK and version in a solution, naming the undefined
 /// properties that the projects read after the SDK's import, and the internal property that carries the package folder.
 /// </summary>
 public sealed class SdkFindingTests

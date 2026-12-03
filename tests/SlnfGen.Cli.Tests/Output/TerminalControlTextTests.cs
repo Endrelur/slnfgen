@@ -43,7 +43,7 @@ public sealed class TerminalControlTextTests
     [Fact]
     public void FindingLines_NewlineAndCarriageReturnInAFileName_PrintAsVisibleEscapes()
     {
-        // Security review F5: a matched file named "evil\nGEN000 error: fake\r.props" must not start a line of its own in the
+        // a matched file named "evil\nGEN000 error: fake\r.props" must not start a line of its own in the
         // text output, where a CI log would read it as a finding.
         const string name = "Imported file 'imp/evil\nGEN000 error: fake\r.props' could not be read";
         var finding = new SlnfGen.Domain.Findings.Finding(Id: "GEN006", Severity: SlnfGen.Domain.Findings.Severity.Warning, Message: name, Hint: "hint\nGEN000 error: fake");

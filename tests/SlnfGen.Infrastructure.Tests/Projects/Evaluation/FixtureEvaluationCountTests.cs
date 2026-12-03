@@ -30,7 +30,7 @@ public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
     // aspnetcore: eng/targets/ResolveIisReferences.targets (imported for every project) has ProjectReference Include="@(NativeProjectReference)",
     // whose items three projects declare under UseIisNativeAssets (which reads TargetOsName). The pass applies list items only when a
     // reference that reads the list is applied, and no such reference is applied here, so no list condition is read, the systems stay
-    // shared, and the counts are those before named lists (T7).
+    // shared, and the counts are those before named lists were added.
     [InlineData("aspnetcore", "AspNetCore.slnx", true, 835, 91, 1, 0, 0, 1378)]
     public void Fixture_IsEvaluatedThePinnedNumberOfTimes(
         string fixture,

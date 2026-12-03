@@ -25,9 +25,9 @@ internal sealed class EvaluationPasses(
     GlobalNames globals)
 {
     // Each pass that starts again has reached a file that no earlier pass reached, by following an import, and a pass follows
-    // at most 64 files, so the inputs we know of end within 65 passes. The limit is a guard: past it, the files of the last
-    // pass that were not read are reported and the project is finished with what was read.
-    private const int MaxPasses = 65;
+    // at most PropertyPass.MaxImports files, so the inputs we know of end within MaxImports + 1 passes. The limit is a guard:
+    // past it, the files of the last pass that were not read are reported and the project is finished with what was read.
+    private const int MaxPasses = PropertyPass.MaxImports + 1;
     private static readonly string MaxPassesText = MaxPasses.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>

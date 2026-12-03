@@ -4,7 +4,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
 /// The bounds on the folders that the wildcard walks of one run visit, so that a pattern that matches nothing cannot make a run
-/// read a whole disk (security review F3). The match cap bounds what a walk keeps; these bound what it reads. Projects read in
+/// read a whole disk. The match cap bounds what a walk keeps; these bound what it reads. Projects read in
 /// parallel share the run's budget.
 /// </summary>
 /// <param name="maxDirectories">The most folders that one walk visits, its root included.</param>

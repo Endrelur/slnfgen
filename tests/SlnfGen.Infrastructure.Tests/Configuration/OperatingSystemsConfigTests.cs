@@ -8,7 +8,7 @@ using Xunit;
 namespace SlnfGen.Infrastructure.Tests.Configuration;
 
 /// <summary>
-/// Checks the operatingSystems key of the configuration file (accuracy-gaps T3, scenario 24): an absent key evaluates all three systems,
+/// Checks the operatingSystems key of the configuration file (spec scenarios 24): an absent key evaluates all three systems,
 /// a named list is read in its order without repeats and without case, and a wrong name or an empty list names its JSON path.
 /// </summary>
 public sealed class OperatingSystemsConfigTests : IDisposable

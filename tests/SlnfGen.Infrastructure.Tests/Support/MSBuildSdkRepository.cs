@@ -9,7 +9,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Support;
 
 /// <summary>
-/// The O14 repository of the design (G4) and a package folder outside it: global.json pins Arcade, Directory.Build.props imports
+/// A repository of the Arcade shape and a package folder outside it: global.json pins Arcade, Directory.Build.props imports
 /// its Sdk.props, and A references B only when NetCurrent is net12.0, a name that only Arcade defines.
 /// </summary>
 internal sealed class MSBuildSdkRepository : IDisposable

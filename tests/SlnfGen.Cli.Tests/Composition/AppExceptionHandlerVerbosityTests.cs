@@ -26,7 +26,7 @@ public sealed class AppExceptionHandlerVerbosityTests
     [Fact]
     public void Generate_UnexpectedExceptionWithJson_WritesOneJsonErrorDocument()
     {
-        // Security review F12: with --format json, an internal error printed a text line, so a CI step that parses the output
+        // with --format json, an internal error printed a text line, so a CI step that parses the output
         // failed to parse instead of reading the code.
         var host = CliTestHost.WithSubstitutes();
         host.UseCases.Generate.Throws(new InvalidOperationException("the disk vanished"));

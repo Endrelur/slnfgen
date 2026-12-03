@@ -1,7 +1,7 @@
 namespace SlnfGen.IntegrationTests.Support;
 
 /// <summary>
-/// Decides whether a member that a filter gains is explained (accuracy-gaps T3, scenario 70). A gain is explained when the reference closure
+/// Decides whether a member that a filter gains is explained (spec scenarios 70). A gain is explained when the reference closure
 /// has it, or when a GEN010 edge explains it: the edge's project is in the start's closure, and the member is the edge's target or is in the
 /// closure of that target. A gain that neither explains is an extra, and the check fails on it.
 /// </summary>

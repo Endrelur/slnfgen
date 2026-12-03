@@ -7,7 +7,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 
 /// <summary>
 /// Checks that the configuration cannot set a property whose name starts with the reserved prefix <c>SlnfGen.</c>: such a name
-/// once reached the internal values of the operating systems and the msbuildSdks package folder (security review F1, F1b).
+/// once reached the internal values of the operating systems and the msbuildSdks package folder.
 /// </summary>
 public sealed class ReservedPropertyEndToEndTests : IDisposable
 {

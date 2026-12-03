@@ -3,7 +3,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <summary>
 /// The files that one wildcard import matched outside the solution folder. A failure to read one of them is reported once, for
 /// the import, with the pattern and the count of matched files and without their names, so that a report does not list a folder
-/// outside the repository (security review F4).
+/// outside the repository.
 /// </summary>
 /// <param name="ImporterPath">The full path of the file that holds the import.</param>
 /// <param name="Line">The line of the import.</param>

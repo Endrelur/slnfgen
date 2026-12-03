@@ -8,8 +8,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks a property condition that calls IsTargetFrameworkCompatible and decides whether an entry is added to TargetFrameworks (accuracy-gaps
-/// T3, scenario 88). The shape is the one of SkiaSharp's source/SkiaSharp.Build.props:188. The added entry is enumerated, so its
+/// Checks a property condition that calls IsTargetFrameworkCompatible and decides whether an entry is added to TargetFrameworks (spec scenario 88). The shape is the one of SkiaSharp's source/SkiaSharp.Build.props:188. The added entry is enumerated, so its
 /// references are found.
 /// </summary>
 public sealed class FrameworkCompatibilityConditionTests : IDisposable

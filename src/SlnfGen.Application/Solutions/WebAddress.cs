@@ -3,8 +3,7 @@ using SlnfGen.Domain.Projects;
 namespace SlnfGen.Application.Solutions;
 
 /// <summary>
-/// Shows the address of a web site entry without what may be secret: the user info, the query and the fragment (security review
-/// F11). The text is cut by hand, not parsed, so an address that a URI parser rejects is shown the same way.
+/// Shows the address of a web site entry without what may be secret: the user info, the query and the fragment. The text is cut by hand, not parsed, so an address that a URI parser rejects is shown the same way.
 /// </summary>
 internal static class WebAddress
 {

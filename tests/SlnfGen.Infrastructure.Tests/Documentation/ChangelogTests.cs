@@ -5,7 +5,7 @@ using Xunit;
 namespace SlnfGen.Infrastructure.Tests.Documentation;
 
 /// <summary>
-/// Checks the Unreleased section of the changelog (accuracy-gaps scenario 73): the heading carries no version and no date, the
+/// Checks the Unreleased section of the changelog (spec scenarios 73): the heading carries no version and no date, the
 /// section has the Added, Changed and Fixed headings, and it names the findings and the configuration options of this release.
 /// </summary>
 public sealed class ChangelogTests

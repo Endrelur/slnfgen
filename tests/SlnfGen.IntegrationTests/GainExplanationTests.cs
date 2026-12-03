@@ -5,7 +5,7 @@ using Xunit;
 namespace SlnfGen.IntegrationTests;
 
 /// <summary>
-/// Hand-made cases of the rule that explains a gained member (accuracy-gaps T3, scenario 70): the reference closure, or a GEN010 edge whose
+/// Hand-made cases of the rule that explains a gained member (spec scenarios 70): the reference closure, or a GEN010 edge whose
 /// project is in the start's closure and whose target is the member or has it in its closure. The last cases are the negative ones: a gain
 /// that no GEN010 edge explains must fail the pinned check.
 /// </summary>

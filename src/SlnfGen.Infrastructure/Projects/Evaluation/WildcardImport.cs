@@ -4,7 +4,7 @@ using System.Globalization;
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Expands an import path that has wildcards (accuracy-gaps T6, G6): the files that the pattern matches on disk, in the order that
+/// Expands an import path that has wildcards: the files that the pattern matches on disk, in the order that
 /// MSBuild imports them, without the importing file and the files on its chain (those are skipped, not reported as a cycle). A
 /// limit that stops the expansion adds no file and says so in a finding. Each match is then read like a literal import, with its
 /// size limit, its depth, its count of imports and its failure description, so a wildcard cannot read more than a literal can.

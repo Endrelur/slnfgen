@@ -16,7 +16,7 @@ internal sealed record WildcardMatches(IReadOnlyList<string> Files, bool Capped,
 
     /// <summary>
     /// Gets the matched files in the order that MSBuild imports them: case-insensitive ordinal order of the full path, which
-    /// MSBuild's own result for a wildcard import gives (accuracy-gaps T6, scenario 54). The item lists keep <see cref="Files"/>.
+    /// MSBuild's own result for a wildcard import. The item lists keep <see cref="Files"/>.
     /// </summary>
     public IReadOnlyList<string> ImportOrder => importOrder.Value;
 }

@@ -10,7 +10,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the wildcard imports (accuracy-gaps T6, scenarios 53 to 60): the expansion through the disk, the order of the matched
+/// Checks the wildcard imports (spec scenarios 53 to 60): the expansion through the disk, the order of the matched
 /// files, the empty match, the self and chain skip, the limits, the symbolic links, and the cost of a pattern shared by projects.
 /// The order and the empty match are also checked against MSBuild in scripts/tests/test-wildcard-import-order.sh.
 /// </summary>

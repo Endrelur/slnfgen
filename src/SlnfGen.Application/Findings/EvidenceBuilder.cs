@@ -65,8 +65,8 @@ internal static class EvidenceBuilder
     {
         List<string> names = [.. properties.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         List<EvidenceSite> siteList = [.. sites.Distinct().Order(SiteOrder)];
-        // A construct can be reached by every project of a large solution, and only the first projects are shown: they are
-        // picked without sorting the whole list.
+        // A construct can be reached by every project of a large solution. The count is taken over the distinct projects, and
+        // the shown ones are the first in ordinal order (see Projects below).
         List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal)];
         List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
         int exactSites = siteCount ?? siteList.Count;

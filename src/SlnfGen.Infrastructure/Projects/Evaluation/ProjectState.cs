@@ -4,8 +4,8 @@ using SlnfGen.Domain.Projects;
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// The state of the evaluation of one project: its properties, its references, what it could not decide, and the imports it
-/// has followed. One state is made for each project, so projects read in parallel share nothing.
+/// The state of one evaluation pass or walk of a project: its properties, its references, what it could not decide, and the
+/// imports it has followed. A project makes a state for each pass and each walk, so projects read in parallel share nothing.
 /// </summary>
 internal sealed class ProjectState(
     SourceFile project,
@@ -115,7 +115,7 @@ internal sealed class ProjectState(
     public List<string> ImportChain { get; } = [];
 
     /// <summary>
-    /// Gets the files that a wildcard import reads, in import order, with the findings of its limits (accuracy-gaps T6).
+    /// Gets the files that a wildcard import reads, in import order, with the findings of its limits.
     /// </summary>
     /// <param name="file">The file that holds the import.</param>
     /// <param name="pattern">The import path, with * or ?.</param>

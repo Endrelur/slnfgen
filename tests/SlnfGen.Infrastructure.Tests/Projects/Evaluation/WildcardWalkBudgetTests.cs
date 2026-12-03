@@ -10,7 +10,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the bounds on the folders that a wildcard walks (security review F3, F6): the folders of one walk, its depth, the
+/// Checks the bounds on the folders that a wildcard walks: the folders of one walk, its depth, the
 /// folders of all walks of a run, and a folder that cannot be read. A walk past a bound adds no file and gives one WildcardLimit
 /// finding. The trees are small, with small bounds, so the counts are checked, not the time.
 /// </summary>
@@ -90,7 +90,7 @@ public sealed class WildcardWalkBudgetTests : IDisposable
     [Fact]
     public void Walk_ThatMeetsAPathTooLong_StopsWithNoFilesInsteadOfFailing()
     {
-        // F6: folders with 250-character names, 20 deep, make paths of more than 5,000 characters, past what the system takes. The
+        // Folders with 250-character names, 20 deep, make paths of more than 5,000 characters, past what the system takes. The
         // tree is made one relative folder at a time, as a tarball would carry it. The walk stops at the folder it cannot read.
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the tree is made with python3");
         Directory.CreateDirectory(Full("tree"));

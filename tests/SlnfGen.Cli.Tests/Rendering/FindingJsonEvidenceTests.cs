@@ -1,6 +1,6 @@
+using Shouldly;
 using SlnfGen.Cli.Rendering.Json;
 using SlnfGen.Domain.Findings;
-using Shouldly;
 using System.Text.Json.Nodes;
 using Xunit;
 

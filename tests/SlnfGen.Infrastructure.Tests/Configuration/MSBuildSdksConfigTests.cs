@@ -8,7 +8,7 @@ using Xunit;
 namespace SlnfGen.Infrastructure.Tests.Configuration;
 
 /// <summary>
-/// Checks the msbuildSdks key of the configuration file (accuracy-gaps T8, scenario 64): absent means off, the two fields are read
+/// Checks the msbuildSdks key of the configuration file (spec scenarios 64): absent means off, the two fields are read
 /// as written, a wrong type or an unknown field names its JSON path, and the key survives a round trip.
 /// </summary>
 public sealed class MSBuildSdksConfigTests : IDisposable

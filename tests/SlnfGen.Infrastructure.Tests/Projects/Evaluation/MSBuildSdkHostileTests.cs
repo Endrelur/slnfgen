@@ -9,7 +9,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// The security adversary's checklist for the msbuildSdks reader (accuracy-gaps T8): the repository chooses the SDK's name and
+/// The security adversary's checklist for the msbuildSdks reader: the repository chooses the SDK's name and
 /// version, so both are refused unless they are plain path segments, and nothing outside the package folder, no link, no special
 /// file and no file over the size limit is read. Each refusal is GEN009 or the GEN006 of an unreadable import, never a silent miss.
 /// </summary>

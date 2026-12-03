@@ -572,7 +572,7 @@ public sealed class NamedItemListTests : IDisposable
     [Fact]
     public void ListsThatCopyAListOfExcludesIntoEachDoubling_StayBounded_AndAreReported()
     {
-        // The security review's 1.2 KB memory bomb, scaled down: E doubles to 1,024 wildcard entries, then each doubling of L
+        // A 1.2 KB memory bomb, scaled down: E doubles to 1,024 wildcard entries, then each doubling of L
         // excludes @(E), which copied 1,024 more patterns into every entry of L (about 9 million in all; the full file reached
         // 8 GB). The cap keeps the copies out: L stays followed, the finding names the cap, and the evaluation allocates little.
         string doublingE = string.Concat(Enumerable.Repeat("<E Include=\"@(E)\" />\n", 10));

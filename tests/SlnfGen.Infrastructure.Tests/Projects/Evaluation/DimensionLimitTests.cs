@@ -33,7 +33,7 @@ public sealed class DimensionLimitTests : IDisposable
     [Fact]
     public void FrameworkListAtTheLimit_RunsSixtyFourEvaluations_AndReportsTheLimitOnce()
     {
-        // Scenario 27 in T1: 64 entries need 1 + 64 = 65 evaluations; the first 64 run (the outer and 63 frameworks).
+        // Spec scenario 27: 64 entries need 1 + 64 = 65 evaluations; the first 64 run (the outer and 63 frameworks).
         string frameworks = string.Join(';', Enumerable.Range(1, EvaluationLimit).Select(index => $"f{index}"));
         WriteProject($"""
             <PropertyGroup><TargetFrameworks>{frameworks}</TargetFrameworks></PropertyGroup>

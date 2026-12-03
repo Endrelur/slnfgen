@@ -10,7 +10,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the configuration and platform dimensions (accuracy-gaps T2, G2): a project whose slice reads Configuration or Platform
+/// Checks the configuration and platform dimensions: a project whose slice reads Configuration or Platform
 /// is evaluated for each value that the solution build gives them, with the SDK default values Debug and Release, and AnyCPU,
 /// and the references are the union. A configured value fixes the dimension.
 /// </summary>

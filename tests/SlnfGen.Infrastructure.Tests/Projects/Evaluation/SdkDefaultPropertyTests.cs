@@ -9,7 +9,7 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
 /// Checks the SDK defaults that Directory.Build files use to find their parent: _DirectoryBuildPropsFile and
-/// _DirectoryBuildTargetsFile (accuracy-gaps T2, G2). The shapes are the ones of orleans' test and src folders, and a file that
+/// _DirectoryBuildTargetsFile. The shapes are the ones of orleans' test and src folders, and a file that
 /// defines one of the names itself keeps its value.
 /// </summary>
 public sealed class SdkDefaultPropertyTests : IDisposable

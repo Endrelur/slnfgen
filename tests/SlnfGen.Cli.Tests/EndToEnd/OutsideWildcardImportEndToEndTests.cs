@@ -7,7 +7,7 @@ using Xunit;
 namespace SlnfGen.Cli.Tests.EndToEnd;
 
 /// <summary>
-/// Checks that a wildcard import that matches files outside the solution folder does not list their names (security review F4):
+/// Checks that a wildcard import that matches files outside the solution folder does not list their names:
 /// a hostile project that imports <c>/home/*/.ssh/*</c> would otherwise publish a listing of that folder in its report. The
 /// finding gives the pattern and the count of matched files only; a file inside the solution keeps its name.
 /// </summary>

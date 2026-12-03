@@ -8,7 +8,7 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 
 /// <summary>
 /// Checks the evidence of the JSON output for the findings that carry it, and that the details and the text output do not change
-/// (accuracy-gaps T4, scenarios 26, 37, 43 to 48 and 57). The golden files were written by the 0.2.0 release.
+/// (spec scenarios 26, 37, 43 to 48 and 57). The golden files were written by the 0.2.0 release.
 /// </summary>
 public sealed class EvidenceEndToEndTests : IDisposable
 {

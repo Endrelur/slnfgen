@@ -8,7 +8,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the facts that the evaluation keeps for the evidence of a finding (accuracy-gaps T4, scenarios 43 to 45): every site that
+/// Checks the facts that the evaluation keeps for the evidence of a finding (spec scenarios 43 to 45): every site that
 /// reads an undefined property, the function of an undecided condition with the edge that it keeps, and the systems of an
 /// operating-system edge. The facts are not findings, so they are read from ProjectReferences.Facts.
 /// </summary>

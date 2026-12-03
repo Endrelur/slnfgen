@@ -9,8 +9,8 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
 /// Checks the functions that the evaluator does not decide: a moniker outside the framework table, a function that is not supported,
-/// and the architecture (accuracy-gaps T3, scenarios 26, 34, 35 and 37). The item stays, and a finding names the function or the
-/// moniker. The evidence field `function` is part of T4.
+/// and the architecture (spec scenarios 26, 34, 35 and 37). The item stays, and a finding names the function or the
+/// moniker.
 /// </summary>
 public sealed class UnsupportedFunctionScopeTests : IDisposable
 {

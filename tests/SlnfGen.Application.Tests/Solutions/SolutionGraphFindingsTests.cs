@@ -98,7 +98,7 @@ public sealed class SolutionGraphFindingsTests
     [InlineData("HTTP://host?token=QUERYSECRET", "HTTP://host")]
     public void Load_WebSiteEntryWithCredentialsOrQuery_PrintsSchemeHostAndPathOnly(string address, string shown)
     {
-        // Security review F11: the user info, the query and the fragment of a web site address are never printed.
+        // the user info, the query and the fragment of a web site address are never printed.
         bench.Solutions.Add(new SolutionFixture(SolutionPath)
             .WithProject(AppPath)
             .WithWebSite(name: null, address: address));

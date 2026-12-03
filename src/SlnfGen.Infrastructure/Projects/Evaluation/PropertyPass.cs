@@ -17,7 +17,10 @@ internal sealed class PropertyPass(ProjectState state)
 {
     private readonly PropertyAssignment assignment = new(state);
     private const int MaxDepth = 16;
-    private const int MaxImports = 64;
+    /// <summary>
+    /// The most imported files that one property pass follows.
+    /// </summary>
+    internal const int MaxImports = 64;
     private const int MaxImportElements = 1_000;
     private const string DirectoryBuildPropsFile = "Directory.Build.props";
     private const string DirectoryBuildTargetsFile = "Directory.Build.targets";
@@ -199,7 +202,7 @@ internal sealed class PropertyPass(ProjectState state)
 
     /// <summary>
     /// Follows a wildcard import: each file that the pattern matches is read at the place of the import, in import order, as a
-    /// literal import would be (accuracy-gaps T6).
+    /// literal import would be.
     /// </summary>
     private void FollowWildcard(ImportStatement import, SourceFile file, string pattern, Verdict condition, int level)
     {

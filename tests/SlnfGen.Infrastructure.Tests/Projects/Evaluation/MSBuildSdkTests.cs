@@ -9,7 +9,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks the SDKs that global.json msbuild-sdks pins (accuracy-gaps T8, scenarios 61 to 63): GEN009 when the option is off or the
+/// Checks the SDKs that global.json msbuild-sdks pins (spec scenarios 61 to 63): GEN009 when the option is off or the
 /// version is not in the package folder, and the reading of the pinned version's Sdk.props and Sdk.targets when it is there.
 /// </summary>
 public sealed class MSBuildSdkTests : IDisposable

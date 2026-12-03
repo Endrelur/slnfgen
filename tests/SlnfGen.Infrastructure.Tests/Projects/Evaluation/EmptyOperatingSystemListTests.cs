@@ -11,7 +11,7 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
 /// Checks that an empty list of operating systems in the internal property is read as the default, all three, and does not
-/// end the run: the configuration once could set it to an empty value (security review F1, exit 70).
+/// end the run: the configuration once could set it to an empty value (exit 70).
 /// </summary>
 public sealed class EmptyOperatingSystemListTests : IDisposable
 {
