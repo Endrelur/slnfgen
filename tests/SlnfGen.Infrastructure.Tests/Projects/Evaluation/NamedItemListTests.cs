@@ -493,6 +493,22 @@ public sealed class NamedItemListTests : IDisposable
         allocated.ShouldBeLessThan(40L * 1024 * 1024);
     }
 
+    [Fact]
+    public void ReferenceThatIncludesAListWithAnExcludeOverTheCap_FollowsTheWildcardAndIsReported()
+    {
+        // Hostile: a ProjectReference that includes a list copies its own Exclude into each wildcard entry of the list; past the
+        // cap the copy is not made, so L2 stays followed. Without the cap, 50,000 entries could each take 50,000 patterns.
+        WriteItems($"""
+            <Libs Include="../libs/**/*.csproj" />
+            <ProjectReference Include="@(Libs)" Exclude="{Fillers(NamedItemLists.MaxExcludesPerEntry)};../libs/L2/L2.csproj" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+        ShouldNameTheLimit(references, NamedItemLists.MaxExcludesPerEntry);
+    }
+
     private static string Fillers(int count)
     {
         return string.Join(';', Enumerable.Range(0, count + 1).Select(index => $"../other{index}/x.csproj"));

@@ -317,15 +317,21 @@ internal sealed class ItemPass(ProjectState state)
             return;
         }
 
+        bool limited = false;
         foreach (ListEntry entry in namedLists.EntriesOf(listName))
         {
             if (entry.IsWildcard)
             {
-                ReferenceTargets.AddWildcard(state, entry.Path, entry.Text, [.. entry.Excludes, .. excludes], file, line);
+                ReferenceTargets.AddWildcard(state, entry.Path, entry.Text, namedLists.ExcludesOf(entry, excludes, ref limited), file, line);
                 continue;
             }
 
             ReferenceTargets.AddPath(state, ProjectPath.From(entry.Path), excludes);
+        }
+
+        if (limited)
+        {
+            namedLists.NoteExcludeLimit(file, line, listName);
         }
     }
 

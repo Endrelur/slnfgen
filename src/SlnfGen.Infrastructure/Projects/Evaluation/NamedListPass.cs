@@ -111,6 +111,43 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
     }
 
     /// <summary>
+    /// Gets the excludes that a ProjectReference applies to a wildcard entry of a list that it includes: the entry's and its own.
+    /// Past the cap of one entry, or the budget of the evaluation, the entry keeps its own excludes only, so it is followed but
+    /// not excluded by the reference's Exclude.
+    /// </summary>
+    /// <param name="entry">The wildcard entry.</param>
+    /// <param name="excludes">The patterns of the reference's Exclude.</param>
+    /// <param name="limited">Set to true when a limit kept the reference's Exclude out; never set back to false.</param>
+    /// <returns>The patterns that the wildcard does not match.</returns>
+    public List<string> ExcludesOf(ListEntry entry, List<string> excludes, ref bool limited)
+    {
+        if (excludes.Count == 0)
+        {
+            return [.. entry.Excludes];
+        }
+
+        int count = entry.Excludes.Length + excludes.Count;
+        if (count > NamedItemLists.MaxExcludesPerEntry || !lists.TryStore(count))
+        {
+            limited = true;
+            return [.. entry.Excludes];
+        }
+
+        return [.. entry.Excludes, .. excludes];
+    }
+
+    /// <summary>
+    /// Reports that a ProjectReference's Exclude was not applied to the wildcard entries of a list that it includes.
+    /// </summary>
+    /// <param name="file">The file that holds the reference.</param>
+    /// <param name="line">The line of the reference.</param>
+    /// <param name="listName">The name of the list.</param>
+    public void NoteExcludeLimit(SourceFile file, int line, string listName)
+    {
+        Note(file, line, "the Exclude of a reference to item list {1} would give a wildcard more than {0} excludes, or pass the budget of " + MaxStoredText + " stored excludes, so it is not applied to them; they are followed", MaxExcludesText, listName);
+    }
+
+    /// <summary>
     /// Keeps an item of a read list, or a group or choice of such items, until a reference reads a list. The pass then
     /// applies what it kept in document order, so a reader sees the items declared above it; when no reference that reads a
     /// list is applied, their conditions are never read, and a project costs what it cost without lists.
