@@ -41,6 +41,43 @@ public sealed class MSBuildValueTableTests : IDisposable
         references.Unresolved.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void CaseFunctions_GiveTheCaseOfMSBuild_CheckedOrdinally()
+    {
+        // The table above compares its values without regard to case, so a ToUpper that returned its input would still pass it.
+        // Here each include is the value that MSBuild gives, and the edges are compared ordinally.
+        // Each input gives a result that differs from the others by more than case: edges are one path each, compared without case.
+        solution.WriteText(Project, SdkProject(
+            "<PropertyGroup><IN00>a/b/c.txt</IN00><IN01>x/Mixed.Txt</IN01><IN02>p/q.Dat</IN02><IN03>Mixed/Case.Ext</IN03></PropertyGroup>\n"
+            + "<ItemGroup>\n"
+            + "<ProjectReference Include=\"$(IN00.ToUpperInvariant())\" />\n"
+            + "<ProjectReference Include=\"$(IN01.ToLowerInvariant())\" />\n"
+            + "<ProjectReference Include=\"$(IN02.ToUpper())\" />\n"
+            + "<ProjectReference Include=\"$(IN03.ToLower())\" />\n"
+            + "</ItemGroup>"));
+        List<string> expected = ["A/A/B/C.TXT", "A/P/Q.DAT", "A/mixed/case.ext", "A/x/mixed.txt"];
+
+        ProjectReferences references = Read(solution, Project);
+
+        Edges(references).Order(StringComparer.Ordinal).ToList().ShouldBe(expected);
+    }
+
+    [Fact]
+    public void EndsWith_IsCaseSensitive_LikeMSBuild()
+    {
+        // MSBuild's EndsWith is ordinal: 'a/b/c.txt' does not end with '.TXT'. The condition compares the printed result.
+        solution.WriteText(Project, SdkProject(
+            "<PropertyGroup><IN00>a/b/c.txt</IN00><Upper>$(IN00.EndsWith('.TXT'))</Upper><Lower>$(IN00.EndsWith('.txt'))</Lower></PropertyGroup>\n"
+            + "<ItemGroup>\n"
+            + "<ProjectReference Include=\"Gone.csproj\" Condition=\"'$(Upper)' == 'True'\" />\n"
+            + "<ProjectReference Include=\"Kept.csproj\" Condition=\"'$(Lower)' == 'True'\" />\n"
+            + "</ItemGroup>"));
+
+        ProjectReferences references = Read(solution, Project);
+
+        Edges(references).ShouldBe(["A/Kept.csproj"]);
+    }
+
     private static string Body()
     {
         List<string> lines = ["<PropertyGroup>"];

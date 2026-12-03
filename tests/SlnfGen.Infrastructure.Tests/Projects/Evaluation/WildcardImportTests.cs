@@ -140,7 +140,9 @@ public sealed class WildcardImportTests : IDisposable
     public void WildcardWithMoreSegmentsThanTheMatcherTakes_IsNotExpandedAndReported()
     {
         // Scenario 57: more than 64 segments after the first wildcard: not expanded, one finding that says so, and no file read.
-        string deep = string.Concat(Enumerable.Repeat("*/", GlobPattern.MaxWildcardSegments + 1)) + "*.props";
+        // The matcher takes at most 64 segments from the first wildcard on. Written as literals, so that a change of the
+        // limit is a failing test: 64 repeats of "*/" and the file name are 65 segments, one over the limit.
+        string deep = string.Concat(Enumerable.Repeat("*/", 64)) + "*.props";
         solution.WriteText("Directory.Build.props", PlainFile($"<Import Project=\"$(MSBuildThisFileDirectory)build/{deep}\" />"));
         solution.WriteText("build/x/refs.props", PlainFile("<ItemGroup><ProjectReference Include=\"../Extra/Extra.csproj\" /></ItemGroup>"));
 
@@ -228,10 +230,7 @@ public sealed class WildcardImportTests : IDisposable
     public void MatchedSymbolicLink_IsNotReadAndIsCountedInOneFinding()
     {
         // Scenario 59: the link is a match of the pattern, so it is counted, and its target (outside the pattern) is not read through it.
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         solution.WriteText("Directory.Build.props", PlainFile("<Import Project=\"$(MSBuildThisFileDirectory)build/*.props\" />"));
         solution.WriteText("build/real.props", PlainFile("<ItemGroup><ProjectReference Include=\"../Extra/Extra.csproj\" /></ItemGroup>"));
@@ -249,10 +248,7 @@ public sealed class WildcardImportTests : IDisposable
     public async Task MatchedFifo_IsNotReadAndTheImportCompletes()
     {
         // A named pipe is not a regular file: it is refused before it is opened, so the read cannot block on it.
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         solution.WriteText("Directory.Build.props", PlainFile("<Import Project=\"$(MSBuildThisFileDirectory)build/*.props\" />"));
         solution.WriteText("build/real.props", PlainFile("<ItemGroup><ProjectReference Include=\"../Extra/Extra.csproj\" /></ItemGroup>"));
@@ -283,10 +279,7 @@ public sealed class WildcardImportTests : IDisposable
     public async Task LoopOfSymbolicLinks_IsNotFollowed_AndTheWalkFinishes()
     {
         // A link to the folder that holds it would make a walk loop: the walk never follows a link, so the real file is read once.
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         solution.WriteText("Directory.Build.props", PlainFile("<Import Project=\"$(MSBuildThisFileDirectory)build/**/*.props\" />"));
         solution.WriteText("build/real.props", PlainFile("<ItemGroup><ProjectReference Include=\"../Extra/Extra.csproj\" /></ItemGroup>"));

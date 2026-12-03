@@ -221,6 +221,37 @@ public sealed class DimensionEvaluationTests : IDisposable
         run.Dimensions.Of(EvaluationDimension.TargetFramework).ShouldBe(1);
     }
 
+    [Fact]
+    public void MultiTargetListReadWithoutAFrameworkName_IsEvaluatedOnce()
+    {
+        // The slice reads TargetFrameworks, so the project is cross-targeting, but no name derived from TargetFramework is read:
+        // the list is not enumerated, and the outer evaluation is the only one. A per-entry walk would count two more.
+        WriteProject("""
+            <PropertyGroup><TargetFrameworks>net8.0;net472</TargetFrameworks></PropertyGroup>
+            <ItemGroup Condition="'$(TargetFrameworks)' == 'net8.0;net472'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            """);
+        var run = new EvaluationRun();
+
+        Sorted(ReadIn(run, Project)).ShouldBeSamePathsAs(["B/B.csproj"]);
+        run.PassCount.ShouldBe(1);
+        run.Dimensions.Of(EvaluationDimension.TargetFramework).ShouldBe(0);
+    }
+
+    [Fact]
+    public void UndefinedTargetFramework_InASingleTargetProject_IsReported()
+    {
+        // Only the outer evaluation of a multi-target project leaves TargetFramework undefined without a finding. A project with
+        // no TargetFrameworks has no outer evaluation of that kind, so the undefined read is reported.
+        WriteProject("""
+            <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            """);
+
+        ProjectReferences references = ReadIn(new EvaluationRun(), Project);
+
+        Sorted(references).ShouldBeEmpty();
+        UndefinedNames(references).ShouldContain("TargetFramework", Comparer);
+    }
+
     private const string NetCurrentProject = """
         <PropertyGroup><TargetFrameworks>$(NetCurrent)-windows;net472</TargetFrameworks></PropertyGroup>
         <ItemGroup Condition="'$(TargetFramework)' == '$(NetCurrent)-windows'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>

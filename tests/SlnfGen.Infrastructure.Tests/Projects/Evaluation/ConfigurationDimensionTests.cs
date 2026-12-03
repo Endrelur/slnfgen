@@ -84,6 +84,23 @@ public sealed class ConfigurationDimensionTests : IDisposable
     }
 
     [Fact]
+    public void ConfigurationCounter_CountsEachOtherConfigurationPerSystem_NotTheFirstOne()
+    {
+        // With the three default systems and Debug and Release, the evaluations are (windows, Debug) first, then Release on each
+        // system, and Debug on linux and osx. The Configuration counter counts the non-first configurations: Release on each of the
+        // three systems, which is 3. A counter that also counts Debug on linux and osx would read 5.
+        WriteProject("""
+            <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(Configuration)' == 'Release'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows')) and '$(Configuration)' == 'Debug'"><ProjectReference Include="..\C\C.csproj" /></ItemGroup>
+            """);
+        var run = new EvaluationRun();
+
+        Sorted(ReadIn(run, Project)).ShouldBeSamePathsAs(["B/B.csproj", "C/C.csproj"]);
+        run.Dimensions.Of(EvaluationDimension.Configuration).ShouldBe(3);
+        run.Dimensions.Of(EvaluationDimension.OperatingSystem).ShouldBe(4);
+    }
+
+    [Fact]
     public void PlatformsDefinedInTheProject_AreTheValuesEvaluated()
     {
         // Scenario 18: Platforms is x64;ARM64, and a reference under Platform == ARM64 is an edge. The oracle in union mode agrees.

@@ -287,7 +287,9 @@ public sealed class NamedItemListTests : IDisposable
     public void ListRemove_WithAPatternOfTooManySegments_IsNotAppliedAndIsReported()
     {
         // Hostile: a Remove pattern beyond the matcher's segment limit is not matched; the entry stays, and it is reported.
-        string deep = string.Concat(Enumerable.Repeat("*/", GlobPattern.MaxWildcardSegments + 1)) + "*.csproj";
+        // The matcher takes at most 64 segments from the first wildcard on. Written as literals, so that a change of the
+        // limit is a failing test: 64 repeats of "*/" and the file name are 65 segments, one over the limit.
+        string deep = string.Concat(Enumerable.Repeat("*/", 64)) + "*.csproj";
         WriteItems($"""
             <Libs Include="../libs/L1/L1.csproj" />
             <Libs Remove="{deep}" />
@@ -347,6 +349,103 @@ public sealed class NamedItemListTests : IDisposable
 
         Sorted(references).ShouldBeEmpty();
         Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void IncludeOfAListWhoseExcludeIsUndecided_IsKeptByALaterExcludeOfTheList()
+    {
+        // The 999 removals spend 999,000 of the 1,000,000 comparisons, so 1,000 are left. The Exclude of 1,001 patterns cannot be
+        // decided, so the entries of Other are uncertain and are not excluded from it. A certain entry would give 1,000 patterns,
+        // which the 1,000 left do pay for, and then the later Exclude would drop L1.
+        string entries = string.Join(';', ["../libs/L1/L1.csproj", .. Enumerable.Range(1, 999).Select(index => $"../n{index}/x.csproj")]);
+        string patterns = string.Join(';', Enumerable.Range(1, 1001).Select(index => $"../p{index}/x.csproj"));
+        string removals = string.Concat(Enumerable.Range(1, 999).Select(index => $"<Many Remove=\"../nothing{index}/x.csproj\" />\n"));
+        WriteItems($"""
+            <Many Include="{entries}" />
+            {removals}<Other Include="@(Many)" Exclude="{patterns}" />
+            <ProjectReference Include="../libs/L1/L1.csproj" Exclude="@(Other)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void IncludeOfAWildcardListUnderAnUndecidedCondition_IsNotExcludedByALaterExclude()
+    {
+        // The wildcard entry is added under an undecided condition, so it is uncertain: its pattern is not an Exclude, and L1 stays.
+        WriteItems("""
+            <Libs Include="../libs/**/*.csproj" />
+            <Maybe Include="@(Libs)" Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))" />
+            <ProjectReference Include="../libs/L1/L1.csproj" Exclude="@(Maybe)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void RemoveOfAWildcardWithExcludes_LeavesTheRemovedEntriesUncertainAndFollowed()
+    {
+        // A wildcard with an Exclude may not match everything it names, so its removal may only mark the entries uncertain. The
+        // entries stay in the list, and the Include of the list still follows both.
+        WriteItems("""
+            <Skip Include="../libs/L1/L1.csproj;../libs/L2/L2.csproj" />
+            <Pick Include="../libs/**/*.csproj" Exclude="../libs/L3/**" />
+            <Skip Remove="@(Pick)" />
+            <ProjectReference Include="@(Skip)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj"]);
+    }
+
+    [Fact]
+    public void RemovalThatCostsExactlyTheComparisonsLeft_IsApplied()
+    {
+        // 999 removals of a 1,000-entry list spend 999,000 of the 1,000,000 comparisons. The removal of Many1 costs the last 1,000,
+        // which the budget covers exactly, so it is applied: 999 entries remain.
+        string entries = string.Join(';', Enumerable.Range(1, 1000).Select(index => $"../libs/Many{index}/Many{index}.csproj"));
+        string removals = string.Concat(Enumerable.Range(1, 999).Select(index => $"<Libs Remove=\"../nothing{index}/x.csproj\" />\n"));
+        WriteItems($"""
+            <Libs Include="{entries}" />
+            {removals}<Libs Remove="../libs/Many1/Many1.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        string[] expected = [.. Enumerable.Range(2, 999).Select(index => $"libs/Many{index}/Many{index}.csproj").Order(StringComparer.Ordinal)];
+        Sorted(Read(solution, Project)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public void ListOfExactlyTheEntryCap_IsFollowed()
+    {
+        // The cap is 50,000 entries per evaluation. A list of 50,000 entries is within it, so it is followed and not reported.
+        string entries = string.Join(';', Enumerable.Repeat("L.csproj", 50_000));
+        WriteItems($"<Big Include=\"{entries}\" />\n<ProjectReference Include=\"@(Big)\" />");
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).Distinct(StringComparer.Ordinal).ToList().ShouldBe(["A/L.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ListOneEntryOverTheCap_IsNotDecided_AndIsReported()
+    {
+        // One entry past the cap of 50,000: the list is not decided, so nothing is followed from it, and the finding names the cap.
+        string entries = string.Join(';', Enumerable.Repeat("L.csproj", 50_001));
+        WriteItems($"<Big Include=\"{entries}\" />\n<ProjectReference Include=\"@(Big)\" />");
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
+            .ShouldContain(finding => finding.Reason.Contains("50000", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Limits_AreTheEntryCapOfFiftyThousand()
+    {
+        // The entry cap is pinned by its literal value, so that a change to the constant is a change to the test as well.
+        NamedItemLists.MaxEntries.ShouldBe(50_000);
     }
 
     private void WriteItems(string items)

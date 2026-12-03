@@ -92,10 +92,7 @@ public sealed class MSBuildSdkHostileTests : IDisposable
     [Fact]
     public void PackageFolderThatIsALink_IsNotRead()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         repository.WriteArcade(MSBuildSdkRepository.Version);
         string link = Path.Combine(repository.Solution.FullPath, "packages-link");
@@ -110,15 +107,14 @@ public sealed class MSBuildSdkHostileTests : IDisposable
     }
 
     [Theory]
+    [InlineData("id")]
     [InlineData("version")]
     [InlineData("sdk")]
+    [InlineData("targets")]
     [InlineData("file")]
     public void LinkBelowThePackageFolder_IsNotRead(string which)
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         // The real package lives outside the folder; a link inside the folder points at it.
         using SlnfGen.TestSupport.TempDirectory elsewhere = new();
@@ -127,6 +123,11 @@ public sealed class MSBuildSdkHostileTests : IDisposable
         string version = repository.PackagePath(MSBuildSdkRepository.Version);
         switch (which)
         {
+            case "id":
+                elsewhere.WriteText($"idpkg/{MSBuildSdkRepository.Version}/sdk/Sdk.props", PlainFile(
+                    "<PropertyGroup><NetCurrent>net12.0</NetCurrent></PropertyGroup>"));
+                SpecialFiles.CreateSymlink(Path.GetDirectoryName(version)!, Path.Combine(elsewhere.FullPath, "idpkg"));
+                break;
             case "version":
                 Directory.CreateDirectory(Path.GetDirectoryName(version)!);
                 SpecialFiles.CreateSymlink(version, Path.Combine(elsewhere.FullPath, "pkg"));
@@ -134,6 +135,14 @@ public sealed class MSBuildSdkHostileTests : IDisposable
             case "sdk":
                 Directory.CreateDirectory(version);
                 SpecialFiles.CreateSymlink(Path.Combine(version, "sdk"), Path.Combine(elsewhere.FullPath, "pkg", "sdk"));
+                break;
+            case "targets":
+                elsewhere.WriteText("pkg/sdk/Sdk.targets", PlainFile("<PropertyGroup><Targets>yes</Targets></PropertyGroup>"));
+                repository.WritePackageFile(MSBuildSdkRepository.Version, "sdk/Sdk.props", PlainFile(
+                    "<PropertyGroup><NetCurrent>net12.0</NetCurrent></PropertyGroup>"));
+                SpecialFiles.CreateSymlink(
+                    Path.Combine(version, "sdk", "Sdk.targets"),
+                    Path.Combine(elsewhere.FullPath, "pkg", "sdk", "Sdk.targets"));
                 break;
             default:
                 Directory.CreateDirectory(Path.Combine(version, "sdk"));
@@ -148,12 +157,22 @@ public sealed class MSBuildSdkHostileTests : IDisposable
     }
 
     [Fact]
+    public void PackageFolderThatIsNotAFullPath_IsNotRead()
+    {
+        // A relative folder is refused by its own reason. Without that check, the folder would be searched from the working directory.
+        repository.WriteArcade(MSBuildSdkRepository.Version);
+
+        ProjectReferences references = repository.Read(Properties((Contracts.Configuration.SlnfGenConfig.MSBuildSdksFolderProperty, "relative/packages")));
+
+        Edges(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.SdkNotRead).ShouldHaveSingleItem()
+            .Reason.ShouldContain("not a full path");
+    }
+
+    [Fact]
     public async Task SdkPropsThatIsANamedPipe_IsNotOpened_AndTheRunFinishes()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         Directory.CreateDirectory(repository.PackagePath($"{MSBuildSdkRepository.Version}/sdk"));
         SpecialFiles.CreateFifo(repository.PackagePath($"{MSBuildSdkRepository.Version}/sdk/Sdk.props"));
