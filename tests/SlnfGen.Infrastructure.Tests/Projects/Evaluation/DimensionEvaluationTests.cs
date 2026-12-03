@@ -222,28 +222,29 @@ public sealed class DimensionEvaluationTests : IDisposable
     }
 
     [Fact]
-    public void MultiTargetListReadWithoutAFrameworkName_IsEvaluatedOnce()
+    public void MultiTargetProjectThatReadsNoFramework_IsEvaluatedOncePerConfiguration()
     {
-        // The slice reads TargetFrameworks, so the project is cross-targeting, but no name derived from TargetFramework is read:
-        // the list is not enumerated, and the outer evaluation is the only one. A per-entry walk would count two more.
+        // The configuration is enumerated, so the walk runs. The project is cross-targeting, but no name derived from TargetFramework
+        // is read: each configuration is evaluated once, with no per-framework inner evaluation. A walk that enumerated the frameworks
+        // of every outer evaluation would add two evaluations for each configuration.
         WriteProject("""
             <PropertyGroup><TargetFrameworks>net8.0;net472</TargetFrameworks></PropertyGroup>
-            <ItemGroup Condition="'$(TargetFrameworks)' == 'net8.0;net472'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            <ItemGroup Condition="'$(Configuration)' == 'Release'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
             """);
         var run = new EvaluationRun();
 
         Sorted(ReadIn(run, Project)).ShouldBeSamePathsAs(["B/B.csproj"]);
-        run.PassCount.ShouldBe(1);
+        run.PassCount.ShouldBe(2);
         run.Dimensions.Of(EvaluationDimension.TargetFramework).ShouldBe(0);
     }
 
     [Fact]
-    public void UndefinedTargetFramework_InASingleTargetProject_IsReported()
+    public void UndefinedTargetFramework_InAWalkOfAConfiguration_IsReported()
     {
-        // Only the outer evaluation of a multi-target project leaves TargetFramework undefined without a finding. A project with
-        // no TargetFrameworks has no outer evaluation of that kind, so the undefined read is reported.
+        // The walk evaluates a project that is not multi-target with TargetFramework undefined, as the configuration gives no framework.
+        // Only the outer evaluation of a multi-target project leaves that read without a finding, so this one is reported.
         WriteProject("""
-            <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' == 'net8.0'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
             """);
 
         ProjectReferences references = ReadIn(new EvaluationRun(), Project);
