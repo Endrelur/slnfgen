@@ -92,6 +92,15 @@ class Workspace:
     def scenario(self):
         return load_json(os.path.join(self.fake, "scenario.json"))
 
+    def calls_with_folder(self, prefix):
+        """Every call as a list whose last item is 'in:<folder>', the folder that the fake was run in."""
+        path = os.path.join(self.fake, "calls.log")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            rows = [json.loads(line) for line in handle if line.strip()]
+        return [row[1:] for row in rows if row[0] == prefix]
+
     def calls(self, prefix):
         path = os.path.join(self.fake, "calls.log")
         if not os.path.exists(path):
@@ -828,6 +837,42 @@ class VerifyCacheTests(unittest.TestCase):
         after = sorted(os.path.relpath(os.path.join(root, name), self.ws.cache)
                        for root, _dirs, names in os.walk(self.ws.cache) for name in names)
         self.assertEqual(before, after)
+
+
+class SdkFallbackTests(unittest.TestCase):
+    """A repository whose global.json pins an SDK that is not installed is measured like the oracle does it: with the
+    SDK of a scratch copy whose global.json keeps only msbuild-sdks (the collector must not stop with exit 3)."""
+
+    def setUp(self):
+        self.ws = Workspace()
+        self.checkout = os.path.join(self.ws.checkouts, self.ws.name)
+        with open(os.path.join(self.checkout, "global.json"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('{"sdk": {"version": "99.0.100"}}\n')
+        identity = ["-c", "user.name=Test", "-c", "user.email=test@example.invalid"]
+        subprocess.run(["git", "-C", self.checkout] + ["add", "global.json"], check=True)
+        subprocess.run(["git", "-C", self.checkout] + identity + ["commit", "-q", "-m", "pin a missing SDK"], check=True)
+        head = subprocess.run(["git", "-C", self.checkout, "rev-parse", "HEAD"], capture_output=True, text=True,
+                              check=True).stdout.strip()
+        pins = load_json(self.ws.fixtures)
+        pins[self.ws.name]["commit"] = head
+        self.ws.set_pins(pins)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_a_missing_pinned_sdk_is_measured_with_the_scratch_copy_sdk(self):
+        result = self.ws.collect()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("9.0.100", self.ws.data_json()["runs"][-1]["results"][0]["dotnetSdk"])
+
+    def test_the_checkout_stays_clean_and_the_probe_runs_outside_it(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        status = subprocess.run(["git", "-C", self.checkout, "status", "--porcelain"], capture_output=True, text=True).stdout
+        self.assertEqual("", status)
+        folders = [os.path.realpath(call[-1][len("in:"):]) for call in self.ws.calls_with_folder("dotnet")]
+        checkout = os.path.realpath(self.checkout)
+        self.assertIn(checkout, folders)  # the checkout is probed first
+        self.assertTrue(any(not folder.startswith(checkout + os.sep) for folder in folders), folders)
 
 
 class VerifyTimingRuleTests(unittest.TestCase):

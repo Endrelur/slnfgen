@@ -74,6 +74,11 @@ test_collect_statistics_verify_rule()
     run_collect_statistics_tests VerifyTimingRuleTests
 }
 
+test_collect_statistics_sdk_fallback()
+{
+    run_collect_statistics_tests SdkFallbackTests
+}
+
 test_collect_statistics_options()
 {
     run_collect_statistics_tests DocumentedOptionsTests

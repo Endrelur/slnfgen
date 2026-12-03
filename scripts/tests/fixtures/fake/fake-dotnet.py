@@ -11,12 +11,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def main(argv):
     with open(os.path.join(HERE, "calls.log"), "a", encoding="utf-8", newline="\n") as handle:
-        handle.write(json.dumps(["dotnet"] + argv) + "\n")
+        handle.write(json.dumps(["dotnet"] + argv + ["in:" + os.getcwd()]) + "\n")
     with open(os.path.join(HERE, "scenario.json"), encoding="utf-8") as handle:
         scenario = json.load(handle)
     if argv != ["--version"]:
         print("fake dotnet: only --version is supported", file=sys.stderr)
         return 2
+    # a global.json that pins the SDK 99.0.100 stands for a pin that no installed SDK satisfies
+    if os.path.isfile("global.json") and "99.0.100" in open("global.json", encoding="utf-8").read():
+        print("The command could not be loaded, possibly because: A compatible .NET SDK was not found.", file=sys.stderr)
+        return 1
     print(scenario["sdk"])
     return 0
 

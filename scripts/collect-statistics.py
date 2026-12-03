@@ -486,11 +486,38 @@ def read_tool_version(cli, cache, args):
 
 
 def sdk_version(dotnet, checkout, cache):
-    """The SDK that dotnet --version reports in the folder, with the minimal environment."""
+    """The SDK that dotnet --version reports in the checkout, with the minimal environment. When the checkout's global.json
+    pins an SDK that is not installed, the oracle evaluates a scratch copy whose global.json keeps only msbuild-sdks
+    (scripts/msbuild_closure.py); the SDK reported here is then the SDK of that same scratch copy, probed outside the
+    checkout in the cache."""
     result = run_process(command_for(dotnet) + ["--version"], checkout, child_environment(cache), "dotnet")
+    if result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip().splitlines()[0].strip()
+    probe = os.path.join(cache, "sdk-probe", hashlib.sha1(os.path.abspath(checkout).encode("utf-8")).hexdigest()[:12])
+    shutil.rmtree(probe, ignore_errors=True)
+    os.makedirs(probe)
+    reduced = reduced_global_json(checkout)
+    if reduced is not None:
+        write_json(os.path.join(probe, "global.json"), reduced)
+    result = run_process(command_for(dotnet) + ["--version"], probe, child_environment(cache), "dotnet")
     if result.returncode != 0 or not result.stdout.strip():
-        raise EnvironmentProblem("dotnet --version failed in %s: %s" % (checkout, result.stderr.strip()[-300:]))
+        raise EnvironmentProblem("dotnet --version failed in %s and in its scratch copy: %s"
+                                 % (checkout, result.stderr.strip()[-300:]))
     return result.stdout.strip().splitlines()[0].strip()
+
+
+def reduced_global_json(checkout):
+    """The global.json of the checkout reduced to its msbuild-sdks entries, or None when there is none to keep."""
+    path = os.path.join(checkout, "global.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        data = read_json(path)
+    except ValueError:
+        return None
+    if isinstance(data, dict) and "msbuild-sdks" in data:
+        return {"msbuild-sdks": data["msbuild-sdks"]}
+    return None
 
 
 class Settings:
