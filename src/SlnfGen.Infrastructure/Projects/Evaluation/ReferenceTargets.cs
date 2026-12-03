@@ -96,6 +96,18 @@ internal static class ReferenceTargets
             return;
         }
 
+        if (matches.StopReason is not null)
+        {
+            state.Diagnostics.Note(
+                UnresolvedReferenceKind.WildcardLimit,
+                file.FullPath,
+                line,
+                "the wildcard {1} {0}, so none of the files it matches is followed",
+                matches.StopReason,
+                text);
+            return;
+        }
+
         if (matches.Files.Count == 0)
         {
             ReportNoMatch(state, text, file, line);

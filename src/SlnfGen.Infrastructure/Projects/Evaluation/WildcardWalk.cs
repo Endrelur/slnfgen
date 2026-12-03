@@ -8,12 +8,16 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="excludes">The segments of each exclude pattern.</param>
 /// <param name="maxMatches">The number of files above which the walk stops and the match is capped.</param>
 /// <param name="maxDepth">The number of folders below the literal part that the walk enters.</param>
+/// <param name="budget">The bounds on the folders that the walk visits; past one, the walk stops and adds no file.</param>
 internal sealed class WildcardWalk(
     IReadOnlyList<string> pattern,
     IReadOnlyList<IReadOnlyList<string>> excludes,
     int maxMatches,
-    int maxDepth)
+    int maxDepth,
+    WalkBudget budget)
 {
+    private const string UnreadableReason = "reaches a folder that cannot be read, such as a path that is too long";
+
     private static readonly EnumerationOptions FileOptions = new()
     {
         IgnoreInaccessible = true,
@@ -32,6 +36,8 @@ internal sealed class WildcardWalk(
     private readonly List<string> found = [];
     private bool capped;
     private int links;
+    private int visited;
+    private string? stopReason;
 
     /// <summary>
     /// Walks the folder and returns what it matched.
@@ -41,6 +47,11 @@ internal sealed class WildcardWalk(
     public WildcardMatches Run(string root)
     {
         Walk(root, depth: 0);
+        if (stopReason is not null)
+        {
+            return new WildcardMatches([], Capped: false, StopReason: stopReason);
+        }
+
         if (capped)
         {
             return new WildcardMatches([], Capped: true);
@@ -51,6 +62,42 @@ internal sealed class WildcardWalk(
     }
 
     private bool Walk(string directory, int depth)
+    {
+        stopReason = ReasonToStop(depth);
+        if (stopReason is not null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return WalkFolder(directory, depth);
+        }
+        catch (IOException)
+        {
+            // A path that is too long, or a folder that went away, ends the walk: what it matched so far may be only part.
+            stopReason = UnreadableReason;
+            return false;
+        }
+    }
+
+    private string? ReasonToStop(int depth)
+    {
+        if (depth > budget.MaxDepth)
+        {
+            return budget.DepthReason;
+        }
+
+        visited++;
+        if (visited > budget.MaxDirectories)
+        {
+            return budget.DirectoriesReason;
+        }
+
+        return budget.TryTakeFolder() ? null : budget.RunReason;
+    }
+
+    private bool WalkFolder(string directory, int depth)
     {
         // The files are enumerated with their attributes, so that a matching symbolic link is counted and not read; a link is never
         // followed, so a link loop cannot make the walk go on.

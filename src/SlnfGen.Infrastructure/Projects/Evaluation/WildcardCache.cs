@@ -20,6 +20,25 @@ internal sealed class WildcardCache(int maxMatches)
     public int Expansions => Volatile.Read(ref expansions);
 
     /// <summary>
+    /// Gets the bounds on the folders that the walks of the run visit: the default bounds unless set.
+    /// </summary>
+    public WalkBudget Budget
+    {
+        get
+        {
+            return expander.Budget;
+        }
+
+        init
+        {
+            expander = new WildcardExpander(maxMatches)
+            {
+                Budget = value
+            };
+        }
+    }
+
+    /// <summary>
     /// Gets the matches of a pattern for an exclude set, expanding the pattern on the first request.
     /// </summary>
     /// <param name="fullPattern">The pattern as a full path.</param>

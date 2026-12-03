@@ -8,10 +8,16 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="maxMatches">The number of files above which a pattern is capped.</param>
 internal sealed class WildcardExpander(int maxMatches)
 {
+
     /// <summary>
     /// The default cap on the files one pattern may match.
     /// </summary>
     public const int DefaultMaxMatches = 50_000;
+
+    /// <summary>
+    /// Gets the bounds on the folders that the walks visit: the default bounds of a run unless set.
+    /// </summary>
+    public WalkBudget Budget { get; init; } = WalkBudget.Default();
 
     /// <summary>
     /// Expands a pattern.
@@ -37,7 +43,7 @@ internal sealed class WildcardExpander(int maxMatches)
 
         bool anyFolders = pattern.Contains("**");
         int maxDepth = anyFolders ? int.MaxValue : pattern.Count - literal - 1;
-        return new WildcardWalk(pattern, excludes, maxMatches, maxDepth).Run(root);
+        return new WildcardWalk(pattern, excludes, maxMatches, maxDepth, Budget).Run(root);
     }
 
     private static bool IsTooComplex(IReadOnlyList<string> pattern)

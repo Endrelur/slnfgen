@@ -93,7 +93,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
             }
 
             WildcardMatches matches = state.Run.Wildcards.Get(entry.Path, entry.Excludes);
-            if (matches.TooComplex || matches.Capped)
+            if (matches.TooComplex || matches.Capped || matches.StopReason is not null)
             {
                 continue;
             }

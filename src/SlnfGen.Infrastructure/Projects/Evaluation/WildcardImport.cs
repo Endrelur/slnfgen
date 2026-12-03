@@ -50,6 +50,18 @@ internal static class WildcardImport
             return [];
         }
 
+        if (matches.StopReason is not null)
+        {
+            state.Diagnostics.Note(
+                UnresolvedReferenceKind.WildcardLimit,
+                file.FullPath,
+                line,
+                "the import {1} {0}, so none of the files it matches is read",
+                matches.StopReason,
+                pattern);
+            return [];
+        }
+
         if (matches.Links > 0)
         {
             state.Diagnostics.Note(
