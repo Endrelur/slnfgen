@@ -16,13 +16,17 @@ internal static class FixtureCatalog
     /// <returns>The pin, or a failure that names the missing entry.</returns>
     public static FixturePin Get(string name)
     {
-        Dictionary<string, FixturePin> pins = ReadAll();
+        IReadOnlyDictionary<string, FixturePin> pins = ReadAll();
         return pins.TryGetValue(name, out FixturePin? pin)
             ? pin
             : throw new KeyNotFoundException($"'{name}' is not a fixture in {PinsFileName}.");
     }
 
-    private static Dictionary<string, FixturePin> ReadAll()
+    /// <summary>
+    /// Reads every entry of fixtures.json, in file order, without checking any checkout.
+    /// </summary>
+    /// <returns>The pins keyed by fixture name.</returns>
+    public static IReadOnlyDictionary<string, FixturePin> ReadAll()
     {
         string pinsPath = RepositoryFiles.PathOf(PinsFileName);
         return JsonReport.Read<Dictionary<string, FixturePin>>(File.ReadAllText(pinsPath));
