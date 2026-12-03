@@ -1,12 +1,14 @@
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
+using System.Globalization;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
 /// Evaluates one project: the slice of its own statements and of the imports they lead to, then its item groups, and turns the
 /// result into the references that the graph uses. The slice holds only what can change a ProjectReference, so nothing else is
-/// evaluated or reported.
+/// evaluated or reported. A project whose slice reads the target framework and that lists several frameworks is evaluated
+/// once without a framework and once per framework, as MSBuild does, and its references are the union.
 /// </summary>
 /// <param name="run">The run that shares the parsed files and the answers about the disk.</param>
 /// <param name="solutionDirectory">The folder of the solution, which the references are relative to.</param>
@@ -18,11 +20,12 @@ internal sealed class ProjectEvaluator(
     IReadOnlyDictionary<string, string> configuredProperties,
     IReadOnlySet<ProjectPath>? solutionProjects)
 {
-    // Each pass that starts again has reached a file that no earlier pass reached, by following an import, and a pass follows
-    // at most 64 files, so the inputs we know of end within 65 passes. The limit is a guard: past it, the files of the last
-    // pass that were not read are reported and the project is finished with what was read.
-    private const int MaxPasses = 65;
-    private static readonly string MaxPassesText = MaxPasses.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    // A hostile or generated list could ask for any number of evaluations; the largest need measured on the corpus is 27.
+    private const int MaxEvaluations = 64;
+    private static readonly string LimitMessage =
+        "the project needs {0} evaluations for its dimensions ({1}); the first "
+        + MaxEvaluations.ToString(CultureInfo.InvariantCulture)
+        + " are evaluated and the rest are not";
 
     /// <summary>
     /// Evaluates a parsed project.
@@ -35,73 +38,74 @@ internal sealed class ProjectEvaluator(
     {
         var source = SourceFile.Of(fullPath);
         var body = FileOutline.Of(document.Body, source, run);
-        ChainRelevance chain = run.Chains.For(ChainKeyOf(body, source), run);
-        List<string> reached = [];
-        for (int pass = 1; ; pass++)
+        GlobalNames globals = run.ChainKeys.NamesOf(configuredProperties);
+        ChainRelevance chain = run.Chains.For(run.ChainKeys.For(body, source, run, globals), run);
+        EvaluationPasses passes = new(run, solutionDirectory, solutionProjects, document, source, body, chain, globals);
+        ProjectState outer = passes.Evaluate(passes.FirstScope(), configuredProperties, ReadsFramework, out ProjectScope scope);
+        if (!ReadsFramework(scope) || !FrameworkDimension.IsCrossTargeting(outer.Properties))
         {
-            run.CountPass();
-            var scope = ProjectScope.Of(chain, body, reached, run, configuredProperties);
-            ProjectState state = new(source, solutionDirectory, run, configuredProperties, scope, body, solutionProjects);
-            NoteExternalImports(body, state);
-            state.ImportChain.Add(source.FullPath);
-            IReadOnlyList<Statement> slice = new StatementSlicer(scope.Names, body, run).Slice(document.Body);
-            new PropertyPass(state).Walk(slice, source, Verdict.True, level: 0);
-            if (scope.Misses.Count == 0 || pass == MaxPasses)
-            {
-                NoteUnreadMisses(scope, state);
-                new ItemPass(state).Run();
-                return Collect(state, project);
-            }
-
-            reached.AddRange(scope.Misses);
+            return Collect(outer, project);
         }
+
+        return EvaluateFrameworks(passes, outer, scope, source, project);
+    }
+
+    private bool ReadsFramework(ProjectScope scope)
+    {
+        return FrameworkDimension.IsRead(scope.Names, configuredProperties);
     }
 
     /// <summary>
-    /// Reports the files of the last pass that were not read because the pass limit was reached. A pass that ends normally
-    /// has none.
+    /// Evaluates a multi-target project once per framework after its outer evaluation, within the limit of evaluations, and
+    /// unions the references.
     /// </summary>
-    private static void NoteUnreadMisses(ProjectScope scope, ProjectState state)
+    private ProjectReferences EvaluateFrameworks(
+        EvaluationPasses passes,
+        ProjectState outer,
+        ProjectScope outerScope,
+        SourceFile source,
+        ProjectPath project)
     {
-        if (scope.Misses.Count > 0)
+        ReferenceUnion union = new(run, solutionDirectory);
+        union.Add(outer, isOuter: true);
+        IReadOnlyList<string> frameworks = FrameworkDimension.EntriesOf(outer.Properties);
+        ProjectScope scope = outerScope;
+        int evaluations = 1;
+        foreach (string framework in frameworks)
         {
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.ImportLimit,
-                scope.Misses[0],
-                line: 0,
-                "the evaluation found new imported files in {0} passes, so the rest is not read",
-                MaxPassesText);
-        }
-    }
-
-    private ChainKey ChainKeyOf(FileOutline body, SourceFile source)
-    {
-        bool props = false;
-        bool targets = false;
-        foreach (OutlineSite site in body.Imports)
-        {
-            var import = (ImportStatement)site.Statement;
-            props |= import.Kind == ImportKind.CommonProps;
-            targets |= import.Kind == ImportKind.CommonTargets;
-        }
-
-        return run.ChainKeys.For(source.Directory, props, targets, run, configuredProperties);
-    }
-
-    private static void NoteExternalImports(FileOutline body, ProjectState state)
-    {
-        foreach (OutlineSite site in body.Imports)
-        {
-            var import = (ImportStatement)site.Statement;
-            if (import.Kind == ImportKind.External)
+            if (evaluations == MaxEvaluations)
             {
-                state.Diagnostics.Reference(
-                    UnresolvedReferenceKind.Import,
-                    import.ProjectText,
-                    "imported file is not scanned for references",
-                    import.Line);
+                union.Add(LimitFinding(source, needed: 1 + frameworks.Count));
+                break;
             }
+
+            evaluations++;
+            run.Dimensions.Count(EvaluationDimension.TargetFramework);
+            ProjectState inner = passes.Evaluate(scope.Again(), WithFramework(framework), static _ => false, out scope);
+            union.Add(inner, isOuter: false);
         }
+
+        return union.Build(project);
+    }
+
+    private Dictionary<string, string> WithFramework(string framework)
+    {
+        return new Dictionary<string, string>(configuredProperties, StringComparer.OrdinalIgnoreCase)
+        {
+            [FrameworkDimension.FrameworkProperty] = framework,
+        };
+    }
+
+    private UnresolvedReference LimitFinding(SourceFile source, int needed)
+    {
+        return run.Findings.Note(
+            solutionDirectory,
+            UnresolvedReferenceKind.DimensionLimit,
+            source.FullPath,
+            line: 0,
+            LimitMessage,
+            needed.ToString(CultureInfo.InvariantCulture),
+            FrameworkDimension.FrameworkProperty);
     }
 
     private ProjectReferences Collect(ProjectState state, ProjectPath project)

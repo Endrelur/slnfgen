@@ -76,6 +76,30 @@ public sealed class ImportBudgetTests : IDisposable
     }
 
     [Fact]
+    public void Read_MultiTargetProjectWithAChainOverTheBudget_AppliesTheBudgetPerEvaluationAndWarnsOnce()
+    {
+        // Scenario 28: each of the three evaluations (the outer and two frameworks) has its own budget, and the finding that
+        // each reports is one finding of the project.
+        solution.WriteText("Directory.Build.props", EvaluatedReads.PlainFile(
+            ProjectXml.Import("a.props") + ProjectXml.Import("b.props")));
+        solution.WriteText("a.props", EvaluatedReads.PlainFile(SkippedImports("a", 600) + Reference("LibA\\LibA.csproj")));
+        solution.WriteText("b.props", EvaluatedReads.PlainFile(SkippedImports("b", 600) + Reference("LibB\\LibB.csproj")));
+        solution.WriteText("App/App.csproj", EvaluatedReads.SdkProject("""
+            <PropertyGroup><TargetFrameworks>net8.0;net472</TargetFrameworks></PropertyGroup>
+            <ItemGroup Condition="'$(TargetFramework)' == 'net472'"><ProjectReference Include="..\Old\Old.csproj" /></ItemGroup>
+            """));
+        var run = new EvaluationRun();
+
+        ProjectReferences references = Read(new ProjectReferenceReader(new ImportIndex(), run, followImports: true), "App/App.csproj");
+
+        EvaluatedReads.Edges(references).ShouldBe(["LibA/LibA.csproj", "LibB/LibB.csproj", "Old/Old.csproj"], ignoreOrder: true);
+        EvaluatedReads.Findings(references, UnresolvedReferenceKind.ImportLimit)
+            .Where(finding => finding.Reason.Contains("Import elements", StringComparison.Ordinal))
+            .ShouldHaveSingleItem();
+        run.PassCount.ShouldBe(3);
+    }
+
+    [Fact]
     public void Read_FilesWithImportElementsUpToTheBudget_DoNotWarn()
     {
         solution.WriteText("Directory.Build.props", EvaluatedReads.PlainFile(

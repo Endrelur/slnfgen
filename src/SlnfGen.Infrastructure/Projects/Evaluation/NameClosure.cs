@@ -6,8 +6,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// value.
 /// </summary>
 /// <param name="known">The names that are relevant before the closure starts; they are neither added nor queued.</param>
-/// <param name="configured">The properties that the configuration sets.</param>
-internal sealed class NameClosure(RelevantNames? known, IReadOnlyDictionary<string, string> configured) : IPropertyNameSet
+/// <param name="globals">The names of the global properties, which no file can change.</param>
+internal sealed class NameClosure(RelevantNames? known, GlobalNames globals) : IPropertyNameSet
 {
     private const string FrameworkProperty = "TargetFramework";
     private const string FrameworksProperty = "TargetFrameworks";
@@ -50,13 +50,21 @@ internal sealed class NameClosure(RelevantNames? known, IReadOnlyDictionary<stri
     /// <param name="name">The property name.</param>
     public void Add(string name)
     {
-        if (Contains(name) || ReservedProperties.IsReserved(name) || configured.ContainsKey(name))
+        if (Contains(name) || ReservedProperties.IsReserved(name) || globals.Contains(name))
         {
             return;
         }
 
         added.Add(name);
         pending.Enqueue(name);
+        if (string.Equals(name, FrameworkProperty, StringComparison.OrdinalIgnoreCase))
+        {
+            // A project that reads the framework is evaluated once per entry of the list, so the definitions of the list are
+            // relevant too. The relevance is computed with the configured names as the only global names, so the framework
+            // is global here only when the configuration fixes it, and then the list is not needed.
+            Add(FrameworksProperty);
+        }
+
         if (string.Equals(name, IdentifierProperty, StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, VersionProperty, StringComparison.OrdinalIgnoreCase))
         {

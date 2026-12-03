@@ -20,7 +20,7 @@ internal sealed class ChainCatalog
     /// <summary>
     /// Gets the relevance of a chain.
     /// </summary>
-    /// <param name="key">The Directory.Build files of the chain and the configured properties.</param>
+    /// <param name="key">The Directory.Build files of the chain and the names of the global properties.</param>
     /// <param name="run">The run.</param>
     /// <returns>The relevance, made on the first request.</returns>
     public ChainRelevance For(ChainKey key, EvaluationRun run)
@@ -58,7 +58,7 @@ internal sealed class ChainCatalog
             }
         }
 
-        return ChainRelevance.Build(id, outlines, files, run, key.Configured);
+        return ChainRelevance.Build(id, outlines, files, run, key.Globals);
     }
 
     /// <summary>

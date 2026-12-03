@@ -98,6 +98,31 @@ public sealed class SliceDifferentialTests : IDisposable
         }
     }
 
+    public static TheoryData<string> DimensionRepositories()
+    {
+        var names = new TheoryData<string>();
+        foreach (string name in DimensionChains.Repositories.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [MemberData(nameof(DimensionRepositories))]
+    public void DimensionRepository_SlicedAndFullEvaluationGiveTheSameEdges_ForEveryFramework(string name)
+    {
+        // Scenario 85: the project is evaluated per framework in both runs, and every evaluation keeps the same references.
+        WriteChain(DimensionChains.Repositories[name]);
+
+        List<string> sliced = SliceReads.Edges(solution.FullPath, allPropertyNames: null);
+        List<string> full = SliceReads.Edges(solution.FullPath, DimensionChains.PropertyNames);
+
+        sliced.ShouldNotBeEmpty(name);
+        full.ShouldBe(sliced, customMessage: name);
+    }
+
     [Fact]
     public void GeneratedChains_IncludeEdgesOftenEnough_ToMakeTheComparisonMeaningful()
     {

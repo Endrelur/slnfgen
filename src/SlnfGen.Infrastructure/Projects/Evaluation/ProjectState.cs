@@ -13,7 +13,8 @@ internal sealed class ProjectState(
     IReadOnlyDictionary<string, string> configuredProperties,
     ProjectScope scope,
     FileOutline body,
-    IReadOnlySet<ProjectPath>? solutionProjects)
+    IReadOnlySet<ProjectPath>? solutionProjects,
+    bool keepsMarks = false)
 {
     private readonly MemoInputs inputs = new();
 
@@ -66,7 +67,7 @@ internal sealed class ProjectState(
     /// <summary>
     /// Gets the expander for value texts. It holds the properties of the project and what the evaluation could not decide.
     /// </summary>
-    public TemplateExpander Expander { get; } = CreateExpander(project, run, solutionDirectory, configuredProperties);
+    public TemplateExpander Expander { get; } = CreateExpander(project, run, solutionDirectory, configuredProperties, keepsMarks);
 
     /// <summary>
     /// Gets the properties of the project as the passes see them.
@@ -160,10 +161,30 @@ internal sealed class ProjectState(
         SourceFile project,
         EvaluationRun run,
         ProjectPath solutionDirectory,
-        IReadOnlyDictionary<string, string> configuredProperties)
+        IReadOnlyDictionary<string, string> configuredProperties,
+        bool keepsMarks)
     {
-        var environment = new PropertyEnvironment(configuredProperties);
+        var environment = new PropertyEnvironment(configuredProperties, keepsMarks);
         return new TemplateExpander(environment, project, run.Probes, new EvaluationDiagnostics(solutionDirectory, run.Findings));
+    }
+
+    /// <summary>
+    /// Expands a value text with each undefined part marked, when the evaluation records marked texts and the value depends
+    /// on an undefined property.
+    /// </summary>
+    /// <param name="text">The value text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when there is none to record.</returns>
+    public string? MarkedTextOf(string text, SourceFile file, int line)
+    {
+        if (!Properties.KeepsMarks)
+        {
+            return null;
+        }
+
+        Template template = Run.Expressions.Template(text);
+        return Expander.ReadsUndefined(template, file) ? Expander.MarkedText(template, file, line) : null;
     }
 
     /// <summary>

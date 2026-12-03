@@ -21,6 +21,7 @@ internal sealed class TemplateExpander(
     private static readonly ValueOutcome UndefinedMark = ValueOutcome.Unknown("\u0000undefined");
 
     private List<string>? recording;
+    private int markedReads;
 
     /// <summary>
     /// Gets the answers about the disk.
@@ -94,12 +95,83 @@ internal sealed class TemplateExpander(
 
         if (environment.TryGet(name, out ValueOutcome value))
         {
+            if (environment.KeepsMarks && environment.TryGetMarked(name, out _))
+            {
+                markedReads++;
+            }
+
             return value;
         }
 
+        markedReads++;
         recording?.Add(name);
         diagnostics.Undefined(name, file, line);
         return ValueOutcome.Known(string.Empty);
+    }
+
+    /// <summary>
+    /// Tells whether a template reads a property that is undefined, or whose value read one.
+    /// </summary>
+    /// <param name="template">The parsed text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <returns>True when the expanded text depends on an undefined property.</returns>
+    public bool ReadsUndefined(Template template, SourceFile file)
+    {
+        foreach (string name in template.ReadNames)
+        {
+            if (!ReservedProperties.TryValueOf(name, file, project, out _)
+                && (!environment.TryGet(name, out _) || environment.TryGetMarked(name, out _)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Expands a template with each undefined part marked: an undefined property becomes the mark, a property whose value
+    /// read an undefined property gives its marked text, and a function that read one is marked as a whole.
+    /// </summary>
+    /// <param name="template">The parsed text, which <see cref="ReadsUndefined"/> said depends on an undefined property.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when the value is unknown.</returns>
+    public string? MarkedText(Template template, SourceFile file, int line)
+    {
+        StringBuilder builder = new();
+        foreach (TemplateSegment segment in template.Segments)
+        {
+            if (segment is LiteralSegment literal)
+            {
+                builder.Append(literal.Text);
+                continue;
+            }
+
+            if (segment is PropertySegment property && environment.TryGetMarked(property.Name, out string? marked))
+            {
+                builder.Append(marked);
+                continue;
+            }
+
+            int before = markedReads;
+            ValueOutcome piece = PieceOf(segment, file, line);
+            if (!piece.IsKnown)
+            {
+                return null;
+            }
+
+            if (markedReads == before)
+            {
+                builder.Append(piece.Text);
+            }
+            else
+            {
+                builder.Append(PropertyEnvironment.UndefinedMark);
+            }
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>

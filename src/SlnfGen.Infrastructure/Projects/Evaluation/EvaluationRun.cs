@@ -163,6 +163,11 @@ internal sealed class EvaluationRun
     public int PassCount => Volatile.Read(ref passCount);
 
     /// <summary>
+    /// Gets the number of evaluations of this run for the values of each dimension.
+    /// </summary>
+    public DimensionCounts Dimensions { get; } = new();
+
+    /// <summary>
     /// Gets the number of trees of files that were gathered in this run: one for each imported file that the evaluation asks
     /// about, and each is gathered once, however many projects share it. A project that gathered again would make the number
     /// grow with the projects, not with the files.

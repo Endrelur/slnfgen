@@ -97,7 +97,8 @@ internal static class SolutionFindings
             or UnresolvedReferenceKind.UnknownCondition
             or UnresolvedReferenceKind.UnsupportedConstruct
             or UnresolvedReferenceKind.UndefinedPropertyEmpty
-            or UnresolvedReferenceKind.WildcardLimit;
+            or UnresolvedReferenceKind.WildcardLimit
+            or UnresolvedReferenceKind.DimensionLimit;
     }
 
     /// <summary>
@@ -114,7 +115,8 @@ internal static class SolutionFindings
             UnresolvedReferenceKind.ImportUnreadable => UnreadableImport(reference),
             UnresolvedReferenceKind.UndefinedPropertyEmpty => UndefinedProperty(reference),
             UnresolvedReferenceKind.UnknownCondition or UnresolvedReferenceKind.UnsupportedConstruct
-                or UnresolvedReferenceKind.ImportUndecided or UnresolvedReferenceKind.WildcardLimit => NotDecided(reference),
+                or UnresolvedReferenceKind.ImportUndecided or UnresolvedReferenceKind.WildcardLimit
+                or UnresolvedReferenceKind.DimensionLimit => NotDecided(reference),
             _ => StoppedImport(reference),
         };
     }

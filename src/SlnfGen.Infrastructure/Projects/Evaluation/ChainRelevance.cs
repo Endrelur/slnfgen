@@ -43,17 +43,17 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
     /// <param name="outlines">The outlines of every file of the chain.</param>
     /// <param name="files">The full paths of every file of the chain, also those that cannot be read.</param>
     /// <param name="run">The run.</param>
-    /// <param name="configured">The properties that the configuration sets.</param>
+    /// <param name="globals">The names of the global properties.</param>
     /// <returns>The relevance, with its names closed.</returns>
     public static ChainRelevance Build(
         int id,
         IReadOnlyList<FileOutline> outlines,
         IReadOnlySet<string> files,
         EvaluationRun run,
-        IReadOnlyDictionary<string, string> configured)
+        GlobalNames globals)
     {
         ChainRelevance chain = new(id, outlines, files, run);
-        chain.Close(configured);
+        chain.Close(globals);
         return chain;
     }
 
@@ -85,9 +85,9 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
         }
     }
 
-    private void Close(IReadOnlyDictionary<string, string> configured)
+    private void Close(GlobalNames globals)
     {
-        NameClosure closure = new(known: null, configured);
+        NameClosure closure = new(known: null, globals);
         closure.AddAll(AlwaysRelevant);
         foreach (FileOutline outline in outlines)
         {

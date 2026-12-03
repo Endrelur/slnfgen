@@ -97,4 +97,10 @@ public enum UnresolvedReferenceKind
     /// A wildcard matches more files than the limit, so none of its files is followed.
     /// </summary>
     WildcardLimit,
+
+    /// <summary>
+    /// The project needs more evaluations for its dimensions, such as its target frameworks, than the limit, so the rest are
+    /// not evaluated.
+    /// </summary>
+    DimensionLimit,
 }

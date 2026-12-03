@@ -24,10 +24,6 @@ internal sealed class PropertyPass(ProjectState state)
     private const string TargetsSwitch = "ImportDirectoryBuildTargets";
     private const string PropsPathProperty = "DirectoryBuildPropsPath";
     private const string TargetsPathProperty = "DirectoryBuildTargetsPath";
-    private const string FrameworkProperty = "TargetFramework";
-    private const string FrameworksProperty = "TargetFrameworks";
-    private const string IdentifierProperty = "TargetFrameworkIdentifier";
-    private const string VersionProperty = "TargetFrameworkVersion";
     private const string TrueText = "true";
     private static readonly string MaxDepthText = MaxDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static readonly string MaxImportsText = MaxImports.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -88,7 +84,13 @@ internal sealed class PropertyPass(ProjectState state)
             value = state.Expand(property.ValueText, file, property.Line);
         }
 
+        // The marked text is taken before the assignment, so that a value that reads its own property sees the old mark.
+        string? marked = value.IsKnown ? state.MarkedTextOf(property.ValueText, file, property.Line) : null;
         state.Properties.Assign(property.Name, value);
+        if (marked is not null)
+        {
+            state.Properties.Mark(property.Name, marked);
+        }
     }
 
     private void WalkBlock(BlockStatement block, SourceFile file, Verdict ambient, int level)
@@ -209,7 +211,7 @@ internal sealed class PropertyPass(ProjectState state)
         else
         {
             state.TargetsDone = true;
-            DeriveTargetFramework();
+            FrameworkDerivation.Derive(state.Properties);
         }
 
         string switchName = kind == DirectoryBuildKind.Props ? PropsSwitch : TargetsSwitch;
@@ -392,81 +394,6 @@ internal sealed class PropertyPass(ProjectState state)
         // The relevant names do not account for this file: the evaluator starts again with it.
         state.Scope.Misses.Add(fullPath);
         return true;
-    }
-
-    /// <summary>
-    /// Sets the framework identifier and version from the TargetFramework of the project, or from the first entry of
-    /// TargetFrameworks when TargetFramework is empty. The SDK sets them only when they are not already set.
-    /// </summary>
-    private void DeriveTargetFramework()
-    {
-        if (state.Properties.TryGet(IdentifierProperty, out ValueOutcome current) && current.Text is { Length: > 0 })
-        {
-            return;
-        }
-
-        ValueOutcome framework = FrameworkText();
-        if (!framework.IsKnown)
-        {
-            state.Properties.Assign(IdentifierProperty, ValueOutcome.Unknown(framework.Reason));
-            state.Properties.Assign(VersionProperty, ValueOutcome.Unknown(framework.Reason));
-            return;
-        }
-
-        string text = framework.Text!.Trim();
-        if (text.Length == 0)
-        {
-            Unknown("TargetFramework is not set in the files that are read");
-            return;
-        }
-
-        if (!TargetFrameworkTable.TryDerive(text, out string identifier, out string version))
-        {
-            Unknown($"the framework '{text}' is not in the framework table of the evaluator");
-            return;
-        }
-
-        state.Properties.Assign(IdentifierProperty, ValueOutcome.Known(identifier));
-        state.Properties.Assign(VersionProperty, ValueOutcome.Known(version));
-
-        void Unknown(string reason)
-        {
-            state.Properties.Assign(IdentifierProperty, ValueOutcome.Unknown(reason));
-            state.Properties.Assign(VersionProperty, ValueOutcome.Unknown(reason));
-        }
-    }
-
-    private ValueOutcome FrameworkText()
-    {
-        if (!state.Properties.TryGet(FrameworkProperty, out ValueOutcome single))
-        {
-            single = ValueOutcome.Known(string.Empty);
-        }
-
-        if (!single.IsKnown || single.Text!.Trim().Length > 0)
-        {
-            return single;
-        }
-
-        if (state.Properties.TryGet(FrameworksProperty, out ValueOutcome many))
-        {
-            return many.IsKnown ? ValueOutcome.Known(FirstOf(many.Text!)) : many;
-        }
-
-        return single;
-    }
-
-    private static string FirstOf(string list)
-    {
-        foreach (string part in list.Split(';'))
-        {
-            if (part.Trim().Length > 0)
-            {
-                return part.Trim();
-            }
-        }
-
-        return string.Empty;
     }
 
     private void NoteUnknownCondition(SourceFile file, int line, string message, string subject, string reason)
