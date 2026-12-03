@@ -210,6 +210,43 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(1, result["unreadableImportFindings"])
         self.assertEqual(load_json(os.path.join(COLLECT_FIXTURES, "golden-accuracy.json"))["accuracy"], result["accuracy"])
 
+    def test_a_truncated_gen007_is_counted_per_repository_and_the_run_completes(self):
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["findings"].append({"id": "GEN007", "severity": "warning", "hint": "",
+            "message": "4 properties are not defined, so they count as empty: Configuration, Platform, and 2 more."})
+        self.ws.set_scenario(scenario)
+        result = self.ws.collect()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, self.ws.run_result()["results"][0]["truncatedUndefinedProperties"])
+
+    def test_a_pin_setting_stub_missing_imports_passes_the_flag_and_has_its_own_cache_entries(self):
+        pins = load_json(self.ws.fixtures)
+        pins[self.ws.name]["oracle"] = {"stubMissingImports": True}
+        self.ws.set_pins(pins)
+        self.assertEqual(0, self.ws.collect().returncode)
+        flagged = self.ws.calls("oracle")
+        self.assertEqual(2, len(flagged))
+        for call in flagged:
+            self.assertIn("--stub-missing-imports", call)
+        pins[self.ws.name]["oracle"] = {"stubMissingImports": False}
+        self.ws.set_pins(pins)
+        os.remove(self.ws.data)
+        self.assertEqual(0, self.ws.collect().returncode)
+        unflagged = self.ws.calls("oracle")[len(flagged):]
+        self.assertEqual(2, len(unflagged))
+        for call in unflagged:
+            self.assertNotIn("--stub-missing-imports", call)
+        self.assertEqual(4, len(glob.glob(os.path.join(self.ws.cache, "oracle", "*.json"))))
+
+    def test_an_unknown_oracle_setting_is_refused(self):
+        for setting in ({"stubMissingImports": "yes"}, {"bogus": True}):
+            with self.subTest(setting=setting):
+                pins = load_json(self.ws.fixtures)
+                pins[self.ws.name]["oracle"] = setting
+                self.ws.set_pins(pins)
+                result = self.ws.collect()
+                self.assertEqual(2, result.returncode, result.stderr)
+
     def test_the_progress_lines_give_the_seconds_of_every_oracle_run_and_cache_hit(self):
         result = self.ws.collect()
         self.assertEqual(0, result.returncode, result.stderr)
@@ -540,7 +577,7 @@ class CacheTests(unittest.TestCase):
 
     def test_the_key_changes_with_each_input_and_not_otherwise(self):
         base = dict(commit=TOOL_COMMIT, universe=["a.csproj", "b.csproj"], properties={}, configuration="Debug",
-                    oracle_sha256="ab" * 32, sdk="9.0.100")
+                    oracle_sha256="ab" * 32, sdk="9.0.100", stub_missing_imports=False)
         key = collect.oracle_key(**base)
         self.assertEqual(key, collect.oracle_key(**base))
         changes = {
@@ -550,6 +587,7 @@ class CacheTests(unittest.TestCase):
             "configuration": "Release",
             "oracle_sha256": "cd" * 32,
             "sdk": "8.0.100",
+            "stub_missing_imports": True,
         }
         for field, value in changes.items():
             self.assertNotEqual(key, collect.oracle_key(**{**base, field: value}), field)
@@ -593,7 +631,7 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(4, len(collect.sample_starts(projects)))
 
 
-def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(), texts=None, unreadable=()):
+def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(), texts=None, unreadable=(), truncated=0):
     texts = texts or {}
     return collect.RunContext(
         universe=frozenset(universe),
@@ -603,6 +641,7 @@ def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(),
         gen007_present=bool(gen007) if has_gen007 is None else has_gen007,
         read_text=lambda path: texts.get(path, ""),
         unreadable_imports=frozenset(unreadable),
+        truncated_undefined=truncated,
     )
 
 
@@ -697,6 +736,27 @@ class ExplainTests(unittest.TestCase):
         finally:
             shutil.rmtree(checkout, ignore_errors=True)
 
+    def test_a_miss_read_through_a_hidden_property_is_not_explained_at_level_two(self):
+        context = make_context(gen007=["A"], truncated=1, universe=["src/A.csproj", "src/B.csproj"],
+                               texts={"src/Lib.props": "$(A) and $(Hidden)"},
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/Lib.props")))
+        self.assertIsNone(collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_a_miss_read_only_through_shown_properties_is_still_level_two_when_names_are_hidden(self):
+        context = make_context(gen007=["A"], truncated=1, universe=["src/A.csproj", "src/B.csproj"],
+                               texts={"src/Lib.props": "$(A)"},
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/Lib.props")))
+        self.assertEqual(2, collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_hidden_undefined_properties_are_run_level_evidence(self):
+        self.assertTrue(make_context(truncated=17).run_level_present)
+
+    def test_the_context_keeps_the_shown_properties_and_the_hidden_count(self):
+        findings = [{"id": "GEN007", "message": "27 properties are not defined, so they count as empty: A, B, and 25 more."}]
+        context = collect.build_context(["src/A.csproj"], {"edges": {}}, {"edges": {}}, findings, solution_dir="/repo", checkout="/repo")
+        self.assertEqual(frozenset({"A", "B"}), context.gen007_props)
+        self.assertEqual(25, context.truncated_undefined)
+
     def test_an_unreadable_import_is_run_level_evidence_only(self):
         self.assertTrue(make_context(unreadable=["src/Missing.props"]).run_level_present)
         self.assertFalse(make_context().run_level_present)
@@ -788,6 +848,21 @@ class ParseTests(unittest.TestCase):
     def test_a_changed_gen006_wording_is_refused(self):
         with self.assertRaises(collect.CollectorRefusal):
             collect.parse_message("GEN006", "In 'src/Lib/Lib.csproj' at line 5: a new wording.")
+
+    def test_the_truncated_gen007_form_names_the_shown_properties_and_the_hidden_count(self):
+        message = ("27 properties are not defined, so they count as empty: BuildArchitecture, DotNetBuild, DotNetBuildPass, "
+                   "DotNetBuildSourceOnly, GenerateSdkBundleOnly, HostOS, IsPackable, MSBuildExtensionsPath32, MSBuildSDKsPath, "
+                   "NativeAotSupported, and 17 more.")
+        self.assertEqual(("GEN007_TRUNCATED", (["BuildArchitecture", "DotNetBuild", "DotNetBuildPass", "DotNetBuildSourceOnly",
+                                                 "GenerateSdkBundleOnly", "HostOS", "IsPackable", "MSBuildExtensionsPath32",
+                                                 "MSBuildSDKsPath", "NativeAotSupported"], 17)),
+                         collect.parse_message("GEN007", message))
+
+    def test_a_truncated_gen007_whose_counts_do_not_add_up_is_refused_and_named(self):
+        message = "27 properties are not defined, so they count as empty: A, B, and 3 more."
+        with self.assertRaises(collect.CollectorRefusal) as caught:
+            collect.parse_message("GEN007", message)
+        self.assertIn(message, str(caught.exception))
 
     def test_a_changed_gen007_wording_is_refused(self):
         with self.assertRaises(collect.CollectorRefusal):

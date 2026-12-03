@@ -76,6 +76,7 @@ GEN006_COUNT = re.compile(r"^In '([^']+)': \d+ constructs could not be decided, 
 GEN006_UNREADABLE = re.compile(r"^Imported file '([^']+)' could not be (?:accessed: No such file or directory|read)\. "
                                r"The references in that file are unknown, so a filter may lack a dependency\.$")
 GEN007_ONE = re.compile(r"^Property '([^']+)' is not defined, so it counts as empty \(first used in '[^']+' \(line \d+\)\)\.?$")
+GEN007_TRUNCATED = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+), and (\d+) more\.?$")
 GEN007_LIST = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+?)\.?$")
 
 
@@ -98,7 +99,8 @@ class RunContext:
 
     run_level_present is the run-level evidence of level 3: a GEN007 finding or an unreadable-import finding."""
 
-    def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text, unreadable_imports=()):
+    def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text, unreadable_imports=(),
+                 truncated_undefined=0):
         self.universe = frozenset(universe)
         self.edges = edges
         self.gen006_files = frozenset(gen006_files)
@@ -106,10 +108,11 @@ class RunContext:
         self.gen007_present = gen007_present
         self.read_text = read_text
         self.unreadable_imports = frozenset(unreadable_imports)
+        self.truncated_undefined = truncated_undefined
 
     @property
     def run_level_present(self):
-        return self.gen007_present or bool(self.unreadable_imports)
+        return self.gen007_present or bool(self.unreadable_imports) or self.truncated_undefined > 0
 
 
 # ---------------------------------------------------------------- pure rules
@@ -129,7 +132,7 @@ def sample_starts(projects):
     return [ordered[(index * count) // SAMPLE_COUNT] for index in range(SAMPLE_COUNT)]
 
 
-def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk):
+def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk, stub_missing_imports=False):
     """The cache key of one oracle run: the SHA-256 of the fields that decide its output."""
     payload = {
         "commit": commit,
@@ -137,6 +140,7 @@ def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk):
         "oracleSha256": oracle_sha256,
         "properties": {name: properties[name] for name in sorted(properties)},
         "sdk": sdk,
+        "stubMissingImports": bool(stub_missing_imports),
         "universe": sorted(universe),
     }
     text = json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -152,6 +156,14 @@ def repo_path(raw, solution_dir, checkout):
 
 def uses_property(text, name):
     return ("$(%s)" % name) in text or ("$(%s." % name) in text
+
+
+PROPERTY_REFERENCE = re.compile(r"\$\(([A-Za-z_][A-Za-z0-9_]*)[).]")
+
+
+def property_references(text):
+    """Every property name that the text reads, as $(NAME) or $(NAME.)."""
+    return set(PROPERTY_REFERENCE.findall(text))
 
 
 def platform_extra(extra, context):
@@ -176,11 +188,23 @@ def explain_miss(missed, truth, context):
         return None
     if all(name in context.gen006_files for name in defining):
         return 1
-    if context.gen007_props and all(
-            name in context.gen006_files or any(uses_property(context.read_text(name), prop) for prop in context.gen007_props)
-            for name in defining):
+    if context.gen007_props and all(explained_at_level_two(name, context) for name in defining):
         return 2
     return None
+
+
+def explained_at_level_two(name, context):
+    """A defining file is explained at level 2 when it reads a property that a GEN007 finding shows. When the run hides
+    some undefined property names (GEN007 'and K more'), a file that reads any other property might be read through a hidden
+    name, so it is not explained at level 2 (scenario 43, amended by the lead's decision)."""
+    if name in context.gen006_files:
+        return True
+    text = context.read_text(name)
+    if not any(uses_property(text, prop) for prop in context.gen007_props):
+        return False
+    if context.truncated_undefined and property_references(text) - context.gen007_props:
+        return False
+    return True
 
 
 def classify_sample(start, closure_debug, closure_release, complete_debug, complete_release, filter_projects, context):
@@ -274,6 +298,13 @@ def parse_message(finding_id, message):
         match = GEN007_ONE.match(message)
         if match:
             return "GEN007", [match.group(1)]
+        match = GEN007_TRUNCATED.match(message)
+        if match:
+            shown = match.group(2).split(", ")
+            if int(match.group(1)) != len(shown) + int(match.group(3)):
+                raise CollectorRefusal("the GEN007 count does not add up to the names shown and the hidden ones, so the "
+                                       "collector does not classify it: %s" % message)
+            return "GEN007_TRUNCATED", (shown, int(match.group(3)))
         match = GEN007_LIST.match(message)
         if match and int(match.group(1)) == len(match.group(2).split(", ")):
             return "GEN007", match.group(2).split(", ")
@@ -449,6 +480,10 @@ def pin_problems(name, entry):
         problems.append("'%s' properties must be an object of strings" % name)
     elif any(key.lower() == "configuration" for key in properties):
         problems.append("'%s' sets Configuration, which the collector never sets (the oracle is run in Debug and Release)" % name)
+    oracle = entry.get("oracle", {})
+    if not isinstance(oracle, dict) or not set(oracle) <= {"stubMissingImports"} or \
+            not all(isinstance(value, bool) for value in oracle.values()):
+        problems.append("'%s' oracle must be an object whose only key is stubMissingImports, a boolean" % name)
     purposes = entry.get("purposes", [])
     if not isinstance(purposes, list) or not all(purpose in PURPOSES for purpose in purposes):
         problems.append("'%s' purposes must be a list of %s" % (name, ", ".join(PURPOSES)))
@@ -610,13 +645,20 @@ def timing_root(name, entry, checkout, settings):
     return sandbox_folder(name, settings) if entry.get("generate") == "cache" else checkout
 
 
-def oracle_arguments(checkout, solution_argument, json_path, properties, configuration):
+def oracle_arguments(checkout, solution_argument, json_path, properties, configuration, stub_missing_imports=False):
     arguments = ["--repo", checkout] + solution_argument + ["--json", json_path]
     for name in sorted(properties):
         arguments += ["--property", "%s=%s" % (name, oracle_property_value(properties[name], checkout))]
     if configuration == "Release":
         arguments += ["--property", "Configuration=Release"]
+    if stub_missing_imports:
+        arguments.append("--stub-missing-imports")  # only for an entry whose oracle setting asks for it (scenario 53)
     return arguments
+
+
+def oracle_setting(entry, key):
+    """An optional oracle setting of a pin (scenario 53): False when the pin does not set it."""
+    return bool((entry.get("oracle") or {}).get(key, False))
 
 
 def progress(line):
@@ -626,7 +668,8 @@ def progress(line):
 
 def run_oracle(name, entry, checkout, universe, solution_argument, configuration, sdk, settings):
     """One oracle run, from the cache when its key is there. Only exit status 0 and 1 are kept; other statuses stop."""
-    key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk)
+    stub = oracle_setting(entry, "stubMissingImports")
+    key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk, stub)
     entry_path = os.path.join(settings.cache, "oracle", key + ".json")
     if os.path.exists(entry_path) and not settings.refresh:
         cached = read_json(entry_path)
@@ -635,7 +678,7 @@ def run_oracle(name, entry, checkout, universe, solution_argument, configuration
     scratch_json = os.path.join(settings.cache, "tmp", "oracle-%s-%s.json" % (name, key[:16]))
     if os.path.exists(scratch_json):
         os.remove(scratch_json)
-    arguments = oracle_arguments(checkout, solution_argument, scratch_json, entry.get("properties", {}), configuration)
+    arguments = oracle_arguments(checkout, solution_argument, scratch_json, entry.get("properties", {}), configuration, stub)
     started = time.perf_counter()
     result = run_process(command_for(settings.oracle) + arguments, os.path.join(settings.cache, "tmp"),
                          child_environment(settings.cache), "the oracle")
@@ -756,6 +799,7 @@ def measure_accuracy(name, entry, checkout, settings):
         "findingCounts": {key: counts[key] for key in sorted(counts)},
         "unreadableImportFindings": sum(1 for finding in findings if finding.get("id") == "GEN006" and
                                         parse_message("GEN006", finding.get("message", ""))[0] == "UNREADABLE"),
+        "truncatedUndefinedProperties": context.truncated_undefined,
         "accuracy": accuracy,
         "_universe": universe,
         "_msbuild": debug["tool"].get("msbuild"),
@@ -783,6 +827,7 @@ def build_context(universe, debug, release, findings, solution_dir, checkout):
             table[source] = [(row["to"], row["definedBy"]) for row in rows]
         edges[configuration] = table
     gen006, gen007, unreadable = set(), set(), set()
+    truncated = 0
     for finding in findings:
         if finding.get("id") in ("GEN006", "GEN007"):
             kind, value = parse_message(finding["id"], finding.get("message", ""))
@@ -790,6 +835,10 @@ def build_context(universe, debug, release, findings, solution_dir, checkout):
                 gen006.add(repo_path(value, solution_dir, checkout))
             elif kind == "UNREADABLE":
                 unreadable.add(repo_path(value, solution_dir, checkout))
+            elif kind == "GEN007_TRUNCATED":
+                names, hidden = value
+                gen007.update(names)
+                truncated += hidden
             else:
                 gen007.update(value)
     cache = {}
@@ -802,7 +851,7 @@ def build_context(universe, debug, release, findings, solution_dir, checkout):
         return cache[relative]
 
     return RunContext(universe, edges, gen006, gen007, any(f.get("id") == "GEN007" for f in findings), reader,
-                      unreadable_imports=unreadable)
+                      unreadable_imports=unreadable, truncated_undefined=truncated)
 
 
 def evaluated_share(universe, debug):
@@ -950,7 +999,8 @@ def collect_command(settings, args):
                                              timing_solution(name, entry, checkouts[name], settings),
                                              settings)
             ordered = collections.OrderedDict()
-            for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts", "unreadableImportFindings"):
+            for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts", "unreadableImportFindings",
+                        "truncatedUndefinedProperties"):
                 ordered[key] = measured[key]
             ordered["timing"] = measured_timing
             ordered["accuracy"] = measured["accuracy"]
@@ -1045,10 +1095,10 @@ def verify_against(settings, args, data):
         if measured["dotnetSdk"] != stored["dotnetSdk"]:
             raise EnvironmentProblem("%s: the oracle reports SDK %s; the run stored %s" % (name, measured["dotnetSdk"], stored["dotnetSdk"]))
         failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
-        if measured["unreadableImportFindings"] != stored.get("unreadableImportFindings"):
-            failures += 1
-            print("%s unreadableImportFindings: stored %s, new %s" % (name, stored.get("unreadableImportFindings"),
-                                                                    measured["unreadableImportFindings"]))
+        for key in ("unreadableImportFindings", "truncatedUndefinedProperties"):
+            if measured[key] != stored.get(key):
+                failures += 1
+                print("%s %s: stored %s, new %s" % (name, key, stored.get(key), measured[key]))
         if "timing" in stored:
             fresh = measure_timing(name, entry, timing_root(name, entry, checkout, settings),
                                    timing_solution(name, entry, checkout, settings), settings)

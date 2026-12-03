@@ -92,6 +92,7 @@
             "GEN007": 1
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "timing": {
             "single": {
               "medianMs": 812.4,
@@ -214,6 +215,7 @@
             "GEN007": 1
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 3,
@@ -285,6 +287,7 @@
             "GEN007": 2
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 2,
@@ -395,6 +398,7 @@
             "GEN007": 1
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "timing": {
             "single": {
               "medianMs": 812.4,
@@ -517,6 +521,7 @@
             "GEN007": 1
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 3,
@@ -588,6 +593,7 @@
             "GEN007": 2
           },
           "unreadableImportFindings": 0,
+          "truncatedUndefinedProperties": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 2,

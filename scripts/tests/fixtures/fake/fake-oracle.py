@@ -40,6 +40,10 @@ def parse(argv):
             options["property"].append(argv[index + 1])
             index += 2
             continue
+        if name == "--stub-missing-imports":
+            options["stub"] = True  # recorded in the call log; the fake's closures do not depend on it
+            index += 1
+            continue
         raise SystemExit("fake oracle: unexpected argument %s" % name)
     return options
 

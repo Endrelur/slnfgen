@@ -32,6 +32,7 @@ Schema, schemaVersion 2. Every object allows only the fields listed here; a fiel
                 msbuild, configurations}, provenance {warmUpRuns, recordedRuns, howToRepeat}, results
   result:       {name, commit, dotnetSdk, globalJson, evaluatedShare (0.8 or more), findingCounts,
                 unreadableImportFindings (the GEN006 findings that name an import file which is missing or unreadable),
+                truncatedUndefinedProperties (the GEN007 names that the run hides: the K of 'and K more'),
                 timing (only for a repository with the timing purpose, in the latest run), accuracy}
   timing:       single, parallelAuto and parallel4, each {medianMs, minMs, maxMs, runs (7 or more), runsMs, command} with
                 0 <= minMs <= medianMs <= maxMs and the summary values equal to the median, minimum and maximum of runsMs
@@ -325,7 +326,8 @@ def check_oracle(problems, oracle, path):
 def check_result(problems, result, path, names):
     """Checks one repository result of a run. Returns its name, or None."""
     if not check_object(problems, result, path, ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare",
-                                                  "findingCounts", "unreadableImportFindings", "accuracy"), ("timing",)):
+                                                  "findingCounts", "unreadableImportFindings", "truncatedUndefinedProperties",
+                                                  "accuracy"), ("timing",)):
         return None
     name = result["name"]
     if names is not None and name not in names:
@@ -344,6 +346,7 @@ def check_result(problems, result, path, names):
     else:
         add_problem(problems, join_key(path, "findingCounts"), "must be an object")
     check_count(problems, result["unreadableImportFindings"], join_key(path, "unreadableImportFindings"))
+    check_count(problems, result["truncatedUndefinedProperties"], join_key(path, "truncatedUndefinedProperties"))
     if "timing" in result:
         check_timing(problems, result["timing"], join_key(path, "timing"))
     check_accuracy(problems, result["accuracy"], join_key(path, "accuracy"))

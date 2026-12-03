@@ -191,6 +191,9 @@
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
       "allocatedBytes": 54982328,
       "wallMilliseconds": 153.4
+    },
+    "oracle": {
+      "stubMissingImports": true
     }
   },
   "iot": {
