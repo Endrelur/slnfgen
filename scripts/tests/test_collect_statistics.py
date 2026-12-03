@@ -26,6 +26,8 @@ FIXTURES = os.path.join(TESTS_DIR, "fixtures")
 FAKE_DIR = os.path.join(FIXTURES, "fake")
 COLLECT_FIXTURES = os.path.join(FIXTURES, "collect")
 GOLDEN_REPO = os.path.join(COLLECT_FIXTURES, "golden-repo")
+SANDBOX_REPO = os.path.join(COLLECT_FIXTURES, "sandbox-repo")
+SANDBOX_PROJECTS = ["src/Dup/Dup.csproj", "src/Other/Other.csproj", "tests/Dup/Dup.csproj"]
 TOOL_COMMIT = "4a8f10fdf1924b7aefa9c4e17e7ee85a810b5167"
 OTHER_COMMIT = "0123456789abcdef0123456789abcdef01234567"
 COLLECTED_ON = "2026-12-03"
@@ -262,6 +264,17 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertFalse(os.path.exists(self.ws.data))
 
+    def test_a_repository_below_eight_tenths_of_evaluated_projects_is_refused(self):
+        scenario = self.ws.scenario()
+        scenario["oracles"]["Debug"]["golden"]["warnings"] = [
+            {"kind": "evaluation-failed", "message": "x", "project": project, "variant": "default"}
+            for project in ("src/App/App.csproj", "src/Core/Core.csproj")]
+        self.ws.set_scenario(scenario)
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertIn("0.667", result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
     def test_a_checkout_at_another_commit_than_the_pin_is_refused(self):
         self.ws.set_pins({self.ws.name: dict(load_json(self.ws.fixtures)[self.ws.name], commit=OTHER_COMMIT)})
         result = self.ws.collect()
@@ -346,6 +359,86 @@ class CollectorTests(unittest.TestCase):
             elif isinstance(node, ast.ImportFrom) and node.level == 0:
                 modules.add(node.module.split(".")[0])
         self.assertTrue(modules <= set(sys.stdlib_module_names), sorted(modules - set(sys.stdlib_module_names)))
+
+
+def sandbox_scenario():
+    """The fake tool's answers for a repository whose solution is generated: two projects share the name Dup, so their
+    start patterns must be paths, and the paths must not climb out of the solution folder."""
+    closures = {project: {"closure": [project], "complete": True} for project in SANDBOX_PROJECTS}
+    oracle = {"closures": closures, "edges": {}, "warnings": []}
+    return {
+        "version": "0.2.0",
+        "sdk": "9.0.100",
+        "repos": {"all-projects.slnx": {"exit": 0, "findings": [], "filters": {
+            "src/Dup/Dup.csproj": ["src/Dup/Dup.csproj"],
+            "tests/Dup/Dup.csproj": ["tests/Dup/Dup.csproj"],
+            "Other": ["src/Other/Other.csproj"],
+        }}},
+        "oracles": {"Debug": {"sandbox": oracle}, "Release": {"sandbox": oracle}},
+    }
+
+
+class SandboxTests(unittest.TestCase):
+    """A repository with generate cache runs the oracle and slnfgen on a sandbox copy of its checkout, inside the cache
+    (lead decision 2): no start pattern climbs out of the solution folder, and the checkout is never written."""
+
+    def setUp(self):
+        self.ws = Workspace(scenario=sandbox_scenario(), name="sandbox", repo_source=SANDBOX_REPO, pins=None)
+        pins = load_json(self.ws.fixtures)
+        pins["sandbox"].update(solution="all-projects.slnx", generate="cache")
+        self.ws.set_pins(pins)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_a_generated_solution_gives_start_patterns_without_dot_dot(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        config = load_json(os.path.join(self.ws.cache, "runs", "sandbox", "slnfgen.json"))
+        patterns = [filter_entry["include"][0]["project"] for filter_entry in config["filters"]]
+        self.assertEqual(["src/Dup/Dup.csproj", "Other", "tests/Dup/Dup.csproj"], patterns)
+        self.assertFalse(any(".." in pattern for pattern in patterns))
+
+    def test_the_oracle_and_the_cli_run_on_the_sandbox_and_never_on_the_checkout(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        calls = self.ws.calls("oracle")
+        self.assertEqual(2, len(calls))
+        for call in calls:
+            repo = call[call.index("--repo") + 1]
+            self.assertIn(os.sep + "sandbox" + os.sep, repo)
+            self.assertNotIn(self.ws.checkouts, repo)
+            self.assertEqual(SANDBOX_PROJECTS, call[call.index("--projects") + 1:call.index("--projects") + 4])
+        config = load_json(os.path.join(self.ws.cache, "runs", "sandbox", "slnfgen.json"))
+        self.assertTrue(config["solution"].replace("\\", "/").endswith("sandbox/all-projects.slnx"), config["solution"])
+
+    def test_the_sandbox_is_a_copy_of_the_checkout_without_git(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        sandbox = os.path.join(self.ws.cache, "sandbox", "sandbox")
+        self.assertFalse(os.path.exists(os.path.join(sandbox, ".git")))
+        for project in SANDBOX_PROJECTS:
+            self.assertTrue(os.path.isfile(os.path.join(sandbox, project)), project)
+        self.assertTrue(os.path.isfile(os.path.join(sandbox, "all-projects.slnx")))
+
+    def test_the_checkout_listing_and_status_are_unchanged_by_a_sandbox_run(self):
+        checkout = os.path.join(self.ws.checkouts, "sandbox")
+        before = listing(checkout)
+        self.assertEqual(0, self.ws.collect().returncode)
+        self.assertEqual(before, listing(checkout))
+        self.assertEqual("", subprocess.run(["git", "-C", checkout, "status", "--porcelain"], capture_output=True, text=True).stdout)
+
+    def test_the_sandbox_is_reused_while_the_commit_and_the_solution_are_unchanged(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        marker = os.path.join(self.ws.cache, "sandbox", "sandbox", "reuse-marker.txt")
+        with open(marker, "w", encoding="utf-8") as handle:
+            handle.write("kept")
+        os.remove(self.ws.data)
+        self.assertEqual(0, self.ws.collect().returncode)
+        self.assertTrue(os.path.isfile(marker))
+
+    def test_the_generated_solution_is_recorded_as_generated_with_its_project_count(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        data = self.ws.data_json()
+        self.assertEqual("generated (make-solution.py)", data["repositories"][0]["solution"])
+        self.assertEqual(3, data["repositories"][0]["projectCount"])
 
 
 class CollectorTimingTests(unittest.TestCase):
@@ -639,23 +732,19 @@ class PathTests(unittest.TestCase):
                          collect.repo_path("System.Reactive\\System.Reactive.csproj", solution_dir, checkout))
         self.assertEqual("Rx.NET/Source/Lib.csproj", collect.repo_path("Lib.csproj", solution_dir, checkout))
 
-    def test_a_generated_solution_outside_the_checkout_gives_the_same_repository_paths(self):
-        checkout = os.path.join(self.root, "repo")
+    def test_a_solution_at_the_sandbox_root_gives_repository_paths_without_dot_dot(self):
+        sandbox = os.path.join(self.root, "cache", "sandbox", "repo")
         for project in ("src/A/A.csproj", "tests/B/B.csproj"):
-            os.makedirs(os.path.dirname(os.path.join(checkout, project)))
-            with open(os.path.join(checkout, project), "w", encoding="utf-8") as handle:
+            os.makedirs(os.path.dirname(os.path.join(sandbox, project)))
+            with open(os.path.join(sandbox, project), "w", encoding="utf-8") as handle:
                 handle.write("<Project />")
-        output_dir = os.path.join(self.root, "cache", "generated", "repo")
-        os.makedirs(output_dir)
-        text = collect.generated_solution_text(checkout, ["src/A/A.csproj", "tests/B/B.csproj"], output_dir)
-        output = os.path.join(output_dir, "all-projects.slnx")
+        output = os.path.join(sandbox, "all-projects.slnx")
         with open(output, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text)
-        projects = collect.universe_of_solution(checkout, output)
-        self.assertEqual(["src/A/A.csproj", "tests/B/B.csproj"], projects)
-        self.assertEqual(["../../../repo/src/A/A.csproj", "../../../repo/tests/B/B.csproj"],
-                         collect.solution_project_paths(output))
-        self.assertEqual("src/A/A.csproj", collect.repo_path(os.path.relpath(os.path.join(checkout, "src/A/A.csproj"), output_dir), output_dir, checkout))
+            handle.write('<Solution>\n  <Project Path="src/A/A.csproj" />\n  <Project Path="tests/B/B.csproj" />\n</Solution>\n')
+        self.assertEqual(["src/A/A.csproj", "tests/B/B.csproj"], collect.universe_of_solution(sandbox, "all-projects.slnx"))
+        self.assertEqual(["src/A/A.csproj", "tests/B/B.csproj"], collect.solution_project_paths(output))
+        duplicates = ["src/A/A.csproj", "tests/A/A.csproj"]  # the same name twice: the pattern must be a path
+        self.assertEqual("src/A/A.csproj", collect.pattern_of("src/A/A.csproj", duplicates, sandbox, sandbox).replace(os.sep, "/"))
 
 
 class VerifyTests(unittest.TestCase):
@@ -705,26 +794,76 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
 
+class VerifyCacheTests(unittest.TestCase):
+    """--verify repeats the measurement with a fresh cache: the stored run's oracle entries are never read or written."""
+
+    def setUp(self):
+        self.ws = Workspace()
+        self.assertEqual(0, self.ws.collect().returncode)
+
+    def tearDown(self):
+        self.ws.close()
+
+    def test_verify_runs_the_oracle_again_and_leaves_the_stored_entries_untouched(self):
+        entries = sorted(glob.glob(os.path.join(self.ws.cache, "oracle", "*.json")))
+        self.assertEqual(2, len(entries))
+        for path in entries:
+            os.utime(path, (1, 1))  # an overwrite would give the file a new modification time
+        before = {path: read_bytes(path) for path in entries}
+        oracle_calls = len(self.ws.calls("oracle"))
+        data_before = read_bytes(self.ws.data)
+        result = self.ws.run("--verify")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(oracle_calls + 2, len(self.ws.calls("oracle")))
+        self.assertEqual(before, {path: read_bytes(path) for path in entries})
+        self.assertEqual([1, 1], [int(os.stat(path).st_mtime) for path in entries])
+        self.assertEqual(sorted(entries), sorted(glob.glob(os.path.join(self.ws.cache, "oracle", "*.json"))))
+        self.assertEqual(data_before, read_bytes(self.ws.data))
+
+    def test_verify_writes_no_file_under_the_stored_cache(self):
+        before = sorted(os.path.relpath(os.path.join(root, name), self.ws.cache)
+                        for root, _dirs, names in os.walk(self.ws.cache) for name in names)
+        result = self.ws.run("--verify")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        after = sorted(os.path.relpath(os.path.join(root, name), self.ws.cache)
+                       for root, _dirs, names in os.walk(self.ws.cache) for name in names)
+        self.assertEqual(before, after)
+
+
+class VerifyTimingRuleTests(unittest.TestCase):
+    """The 25 percent rule of --verify, as a function: the boundary is inclusive."""
+
+    def test_a_change_of_exactly_25_percent_passes_and_more_fails(self):
+        self.assertTrue(collect.within_timing_tolerance(100.0, 125.0))
+        self.assertTrue(collect.within_timing_tolerance(100.0, 75.0))
+        self.assertFalse(collect.within_timing_tolerance(100.0, 126.0))
+        self.assertFalse(collect.within_timing_tolerance(100.0, 74.0))
+
+
 class VerifyTimingTests(unittest.TestCase):
-    """The 25 percent rule for timing in --verify (scenario 23). Each run spawns real processes, so the group is separate."""
+    """The 25 percent rule of --verify on real timing. The fake sleeps 50 ms per run, so one collection is about 2.5 s and
+    the whole group stays well under the 10 s budget. The beyond case edits the stored median instead of sleeping longer."""
 
     def setUp(self):
         self.ws = Workspace()
         pins = load_json(self.ws.fixtures)
         pins[self.ws.name]["purposes"] = ["corpus", "timing"]
         self.ws.set_pins(pins)
+        scenario = self.ws.scenario()
+        scenario["repos"]["Golden.slnx"]["delayMs"] = 50
+        self.ws.set_scenario(scenario)
 
     def tearDown(self):
         self.ws.close()
 
     def test_verify_timing_within_twenty_five_percent_passes_and_beyond_fails(self):
-        scenario = self.ws.scenario()
-        scenario["repos"]["Golden.slnx"]["delayMs"] = 200
-        self.ws.set_scenario(scenario)
         self.assertEqual(0, self.ws.collect(timing=True).returncode)
         self.assertEqual(0, self.ws.run("--verify").returncode)
-        scenario["repos"]["Golden.slnx"]["delayMs"] = 600
-        self.ws.set_scenario(scenario)
+        data = self.ws.data_json()
+        for mode in data["runs"][-1]["results"][0]["timing"].values():
+            mode["medianMs"] = mode["medianMs"] / 10.0
+        with open(self.ws.data, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
         self.assertEqual(1, self.ws.run("--verify").returncode)
 
 

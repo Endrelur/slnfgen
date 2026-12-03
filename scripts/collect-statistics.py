@@ -53,7 +53,7 @@ BUILD_CONFIGURATIONS = ("release-download", "published", "built")
 TIMING_MODES = (("single", []), ("parallelAuto", ["--parallel"]), ("parallel4", ["--parallel", "4"]))
 WARM_UP_RUNS = 2
 RECORDED_RUNS = 7
-TIMING_TOLERANCE = 0.25
+TIMING_TOLERANCE = 0.25  # --verify fails a timed median that moves by more than this share of the stored median
 MINIMUM_EVALUATED_SHARE = 0.8
 SAMPLE_COUNT = 10
 OS_CONSTRUCTS = ("IsOSPlatform", "GetTargetPlatformIdentifier", "IsWindows", "IsLinux", "IsOSX", "$(OS)")
@@ -67,7 +67,8 @@ VERSION_PATTERN = re.compile(r"\d+(\.\d+)+")
 DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 SLNX_PROJECT_PATTERN = re.compile(r'<Project\s+Path="([^"]+)"')
 SLN_PROJECT_PATTERN = re.compile(r'^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+)"', re.M)
-PATH_ATTRIBUTE_PATTERN = re.compile(r'(<Project\s+Path=")([^"]+)(")')
+SANDBOX_SOLUTION = "all-projects.slnx"
+SANDBOX_MARKER = ".sandbox.json"
 GEN006_LINE = re.compile(r"^In '([^']+)' line \d+: .+$")
 GEN006_COUNT = re.compile(r"^In '([^']+)': \d+ constructs could not be decided, the first at line \d+: .+$")
 GEN007_ONE = re.compile(r"^Property '([^']+)' is not defined, so it counts as empty \(first used in '[^']+' \(line \d+\)\)\.?$")
@@ -294,26 +295,6 @@ def universe_of_solution(checkout, solution):
     if not projects:
         raise CollectorRefusal("the solution %s has no projects" % solution)
     return sorted(projects)
-
-
-def repository_solution_text(projects):
-    """A .slnx text that lists repository paths, as make-solution.py writes them."""
-    lines = ["<Solution>"] + ['  <Project Path="%s" />' % project for project in projects] + ["</Solution>", ""]
-    return "\n".join(lines)
-
-
-def rewrite_generated_solution(text, output_dir, checkout):
-    """Rewrites every Project Path so that it is relative to the folder of the generated file, which lies outside the
-    checkout. The rewriting is the only change."""
-    def rewrite(match):
-        target = os.path.join(checkout, match.group(2).replace("/", os.sep))
-        relative = os.path.relpath(os.path.normpath(target), output_dir).replace(os.sep, "/")
-        return match.group(1) + relative + match.group(3)
-    return PATH_ATTRIBUTE_PATTERN.sub(rewrite, text)
-
-
-def generated_solution_text(checkout, projects, output_dir):
-    return rewrite_generated_solution(repository_solution_text(projects), output_dir, checkout)
 
 
 def slnfgen_config(solution_path, config_dir, properties, checkout, filters):
@@ -550,9 +531,18 @@ def version_key(version):
 
 # ---------------------------------------------------------------- one repository
 
-def generate_outside(name, checkout, settings, cache):
-    """Generates the solution of an entry with generate cache: make-solution.py writes the repository paths, and the
-    collector rewrites them relative to its own folder, outside the checkout."""
+def sandbox_folder(name, settings):
+    return os.path.join(settings.cache, "sandbox", name)
+
+
+def make_sandbox(name, entry, checkout, settings):
+    """Returns the sandbox of an entry with generate cache: a copy of the checkout without .git, in the cache, with the
+    all-projects solution at its root. Its paths are the repository's own, so no start pattern climbs out of the solution
+    folder (the released slnfgen matches no such pattern). make-solution.py only reads the checkout. The copy is reused
+    while the commit and the solution text are unchanged; otherwise it is made again.
+
+    The sandbox costs about the size of the checkout on disk (45 MB for dotnet/extensions); it is never inside a checkout."""
+    cache = settings.cache
     folder = os.path.join(cache, "generated", name)
     os.makedirs(folder, exist_ok=True)
     repo_file = os.path.join(folder, "repo-relative.slnx")
@@ -560,11 +550,23 @@ def generate_outside(name, checkout, settings, cache):
                          cache, child_environment(cache), "make-solution.py")
     if result.returncode != 0:
         raise RepositoryFailure("make-solution.py failed for %s: %s" % (name, result.stderr.strip()[-300:]))
-    projects = re.findall(r'<Project\s+Path="([^"]+)"', read_text(repo_file))
-    text = generated_solution_text(checkout, [project.replace("\\", "/") for project in projects], folder)
-    all_projects = os.path.join(folder, "all-projects.slnx")
-    write_text(all_projects, text)
-    return all_projects
+    text = read_text(repo_file)
+    wanted = {"commit": entry["commit"], "solutionSha256": hashlib.sha256(text.encode("utf-8")).hexdigest()}
+    sandbox = sandbox_folder(name, settings)
+    marker = os.path.join(sandbox, SANDBOX_MARKER)
+    if os.path.isfile(marker) and read_json(marker) == wanted and os.path.isfile(os.path.join(sandbox, SANDBOX_SOLUTION)):
+        return sandbox
+    shutil.rmtree(sandbox, ignore_errors=True)
+    os.makedirs(os.path.dirname(sandbox), exist_ok=True)
+    shutil.copytree(checkout, sandbox, ignore=shutil.ignore_patterns(".git"), symlinks=True)
+    write_text(os.path.join(sandbox, SANDBOX_SOLUTION), text)
+    write_json(marker, wanted)
+    return sandbox
+
+
+def timing_root(name, entry, checkout, settings):
+    """The folder that the timing configuration is written against: the sandbox for generate cache, else the checkout."""
+    return sandbox_folder(name, settings) if entry.get("generate") == "cache" else checkout
 
 
 def oracle_arguments(checkout, solution_argument, json_path, properties, configuration):
@@ -642,8 +644,9 @@ def measure_accuracy(name, entry, checkout, settings):
     Returns the result block, without timing."""
     cache = settings.cache
     if entry.get("generate") == "cache":
-        solution_path = generate_outside(name, checkout, settings, cache)
-        universe = universe_of_solution(checkout, solution_path)
+        checkout = make_sandbox(name, entry, checkout, settings)  # the oracle and the CLI never run on the checkout
+        solution_path = os.path.join(checkout, SANDBOX_SOLUTION)
+        universe = universe_of_solution(checkout, SANDBOX_SOLUTION)
         solution_argument = ["--projects"] + universe
     else:
         solution_path = os.path.join(checkout, entry["solution"])
@@ -710,10 +713,9 @@ def measure_accuracy(name, entry, checkout, settings):
 
 def pattern_of(start, universe, solution_dir, checkout):
     """The name of a start without its extension when it is unique in the universe, else its path from the solution folder.
-
-    Known limit (slnfgen 0.2.0, checked on the released binary): a path pattern that climbs out of the solution folder with
-    '..' matches no project, so a generated solution outside the checkout cannot select a start whose name is shared with
-    another project. Such a collection stops with exit 2 (SEL001) and writes nothing."""
+    With a sandbox the solution folder is the sandbox root, so the path never climbs out of it (no '..'); the released
+    slnfgen matches such a pattern only when it stays inside the solution folder.
+    """
     base = posixpath.basename(start)
     stem = os.path.splitext(base)[0]
     same = [other for other in universe if os.path.splitext(posixpath.basename(other))[0] == stem]
@@ -753,10 +755,9 @@ def evaluated_share(universe, debug):
 
 
 def timing_solution(name, entry, checkout, settings):
-    """The solution that the timing configuration names: the checkout's, or the generated one outside the checkout."""
-    if entry.get("generate") == "cache":
-        return os.path.join(settings.cache, "generated", name, "all-projects.slnx")
-    return os.path.join(checkout, entry["solution"])
+    """The solution that the timing configuration names: the sandbox's all-projects solution, or the checkout's."""
+    return os.path.join(timing_root(name, entry, checkout, settings), SANDBOX_SOLUTION if entry.get("generate") == "cache"
+                        else entry["solution"])
 
 
 def measure_timing(name, entry, checkout, solution_path, settings):
@@ -889,7 +890,8 @@ def collect_command(settings, args):
         msbuild = measured.pop("_msbuild")
         shared.setdefault("msbuild", msbuild)
         if "timing" in entry.get("purposes", []) and settings.timing:
-            measured_timing = measure_timing(name, entry, checkouts[name], timing_solution(name, entry, checkouts[name], settings),
+            measured_timing = measure_timing(name, entry, timing_root(name, entry, checkouts[name], settings),
+                                             timing_solution(name, entry, checkouts[name], settings),
                                              settings)
             ordered = collections.OrderedDict()
             for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts"):
@@ -946,8 +948,23 @@ def verify_command(settings, args):
     data = load_data(settings.data)
     if data is None or not data.get("runs"):
         raise CollectorRefusal("nothing to verify: %s holds no run" % settings.data)
-    prepare_cache(settings.cache)
-    settings.refresh = True  # --verify runs the oracle again, as the spec requires
+    # --verify repeats the measurement in a fresh cache that it deletes afterwards: no entry of the stored run is read or
+    # written, and the data file is never written.
+    fresh = tempfile.mkdtemp(prefix="slnfgen-verify-")
+    try:
+        settings.cache = check_cache_location(fresh, settings.repo_root, settings.checkouts)
+        prepare_cache(settings.cache)
+        return verify_against(settings, args, data)
+    finally:
+        shutil.rmtree(fresh, ignore_errors=True)
+
+
+def within_timing_tolerance(stored_ms, new_ms):
+    """The 25 percent rule of --verify: the new median is within TIMING_TOLERANCE of the stored median, boundary included."""
+    return abs(new_ms - stored_ms) <= TIMING_TOLERANCE * stored_ms
+
+
+def verify_against(settings, args, data):
     latest = data["runs"][-1]
     version = read_tool_version(settings.cli, settings.cache, args)
     if version != latest["tool"]["version"]:
@@ -973,10 +990,11 @@ def verify_command(settings, args):
             raise EnvironmentProblem("%s: the oracle reports SDK %s; the run stored %s" % (name, measured["dotnetSdk"], stored["dotnetSdk"]))
         failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
         if "timing" in stored:
-            fresh = measure_timing(name, entry, checkout, timing_solution(name, entry, checkout, settings), settings)
+            fresh = measure_timing(name, entry, timing_root(name, entry, checkout, settings),
+                                   timing_solution(name, entry, checkout, settings), settings)
             for mode, value in stored["timing"].items():
                 difference = (fresh[mode]["medianMs"] - value["medianMs"]) / value["medianMs"]
-                ok = abs(difference) <= TIMING_TOLERANCE
+                ok = within_timing_tolerance(value["medianMs"], fresh[mode]["medianMs"])
                 failures += 0 if ok else 1
                 print("%s timing.%s.medianMs: stored %s, new %s, difference %+.1f%% %s" % (
                     name, mode, value["medianMs"], fresh[mode]["medianMs"], difference * 100, "ok" if ok else "FAILED"))
@@ -1016,7 +1034,8 @@ def build_parser():
         prog="collect-statistics.py",
         description="Collects the benchmark statistics and writes docs/data/statistics.json (schema version 2).",
         epilog="Exit status: 0 success; 1 a verify check failed; 2 usage error or refusal; 3 environment problem; "
-               "4 incomplete run. Running MSBuild evaluation runs the code of the repository: use pinned public repositories.")
+               "4 incomplete run. Running MSBuild evaluation runs the code of the repository: use pinned public repositories. "
+               "Disk: a generate cache entry copies its checkout into the cache (dotnet/extensions: about 45 MB).")
     parser.add_argument("--cli", metavar="PATH", help="the slnfgen executable (required for a collection and for --verify)")
     parser.add_argument("--tool-commit", metavar="SHA", help="the commit of the tool that --cli was built from (required for a collection)")
     parser.add_argument("--tool-build", metavar="NAME", choices=BUILD_CONFIGURATIONS,
@@ -1025,8 +1044,10 @@ def build_parser():
     parser.add_argument("--checkouts", metavar="DIR", default=".fixtures", help="the folder of the checkouts (default: .fixtures)")
     parser.add_argument("--data", metavar="FILE", default="docs/data/statistics.json",
                         help="the data file (default: docs/data/statistics.json)")
-    parser.add_argument("--cache-dir", metavar="DIR", help="the oracle and run cache, outside the repository "
-                                                          "(default: $XDG_CACHE_HOME/slnfgen-statistics or ~/.cache/slnfgen-statistics)")
+    parser.add_argument("--cache-dir", metavar="DIR", help="the oracle, run and sandbox cache, outside the repository "
+                        "(default: $XDG_CACHE_HOME/slnfgen-statistics or ~/.cache/slnfgen-statistics). A repository with "
+                        "generate cache is copied into <cache>/sandbox, about the size of its checkout on disk "
+                        "(45 MB for dotnet/extensions); the copy is reused while its commit is unchanged.")
     parser.add_argument("--refresh-oracle", action="store_true", help="run the oracle again and overwrite its cache entries")
     parser.add_argument("--timing", action="store_true", help="time the repositories with the timing purpose")
     parser.add_argument("--verify", action="store_true", help="repeat the measurement of the latest run and compare it; writes nothing")

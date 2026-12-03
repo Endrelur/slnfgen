@@ -59,6 +59,21 @@ test_collect_statistics_verify_timing()
     run_collect_statistics_tests VerifyTimingTests
 }
 
+test_collect_statistics_sandbox()
+{
+    run_collect_statistics_tests SandboxTests
+}
+
+test_collect_statistics_verify_cache()
+{
+    run_collect_statistics_tests VerifyCacheTests
+}
+
+test_collect_statistics_verify_rule()
+{
+    run_collect_statistics_tests VerifyTimingRuleTests
+}
+
 test_collect_statistics_options()
 {
     run_collect_statistics_tests DocumentedOptionsTests

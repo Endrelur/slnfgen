@@ -348,7 +348,7 @@
     "purposes": [
       "corpus"
     ],
-    "note": "Probe A: 51 misses in one start; no solution file, so the collector generates one outside the checkout.",
+    "note": "Probe A: 51 misses in one start; no solution file, so the collector generates one and runs on a sandbox copy of the checkout in the cache.",
     "generate": "cache"
   },
   "arcade": {
