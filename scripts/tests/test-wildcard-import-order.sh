@@ -12,11 +12,18 @@ require_dotnet_for_wildcard_imports() {
     fi
 }
 
-# Runs MSBuild on a project with a minimal environment, so that the result does not depend on the caller's settings.
+# Runs MSBuild on a project with a minimal environment, so that the result does not depend on the caller's settings. The build
+# server and the node reuse are off, so that no server notice is printed next to the value.
 msbuild_minimal() {
     env -i HOME="$HOME" PATH="$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 LANG=C.UTF-8 \
         TMPDIR="$SCRATCH" DOTNET_CLI_HOME="$SCRATCH/dotnet-home" NUGET_PACKAGES="$SCRATCH/nuget" \
-        dotnet msbuild "$@" -nologo
+        DOTNET_CLI_USE_MSBUILD_SERVER=0 MSBUILDDISABLENODEREUSE=1 \
+        dotnet msbuild "$@" -nologo -nodeReuse:false
+}
+
+# The last line of the captured output: the value that -getProperty prints, after any notice that MSBuild wrote before it.
+last_line_of_capture() {
+    printf '%s\n' "$CAPTURED_OUT" | tail -n 1
 }
 
 # Writes a props file that appends its own relative path to Seen, so that the value of Seen lists the files in the order they were read.
@@ -45,7 +52,7 @@ test_wildcard_import_reads_matches_in_case_insensitive_ordinal_order_of_the_full
     capture msbuild_minimal P.csproj -getProperty:Seen
     assert_status 0
 
-    assert_eq "|a.props|a/zzz.props|b.props|B2.props|Z.props|z/inner.props|_u.props" "$CAPTURED_OUT"
+    assert_eq "|a.props|a/zzz.props|b.props|B2.props|Z.props|z/inner.props|_u.props" "$(last_line_of_capture)"
 }
 
 test_wildcard_import_matching_nothing_imports_nothing_and_is_silent()
@@ -57,7 +64,7 @@ test_wildcard_import_matching_nothing_imports_nothing_and_is_silent()
 
     capture msbuild_minimal P.csproj -getProperty:Seen
     assert_status 0
-    assert_eq "start" "$CAPTURED_OUT"
+    assert_eq "start" "$(last_line_of_capture)"
 
     capture msbuild_minimal P.csproj -verbosity:normal
     assert_status 0
