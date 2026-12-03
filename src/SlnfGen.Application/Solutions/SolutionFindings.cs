@@ -1,3 +1,4 @@
+using SlnfGen.Contracts.Solutions;
 using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
@@ -9,6 +10,25 @@ namespace SlnfGen.Application.Solutions;
 /// </summary>
 internal static class SolutionFindings
 {
+    /// <summary>
+    /// Creates the information for a solution entry that is a web site. The entry is not a project file, so it is not read
+    /// and no filter lists it; the solution still loads, and the exit code does not change.
+    /// </summary>
+    /// <param name="site">The web site entry, with its name when the solution gives one.</param>
+    /// <returns>The finding GEN008.</returns>
+    public static Finding WebSiteEntry(SolutionWebSite site)
+    {
+        string subject = string.IsNullOrEmpty(site.Name)
+            ? $"Solution entry '{site.Address}' is a web site"
+            : $"Solution entry '{site.Name}' is a web site ('{site.Address}')";
+        return new Finding(
+            Id: "GEN008",
+            Severity: Severity.Info,
+            Message: $"{subject}, not a project file; it is not read and no filter lists it.",
+            Hint: "Filters list project files only. If a filter needs the project that builds this web site, "
+                + "add that project to the solution.");
+    }
+
     /// <summary>
     /// Creates the warning for a project that references a project outside its solution.
     /// </summary>

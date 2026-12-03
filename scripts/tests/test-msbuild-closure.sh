@@ -520,3 +520,56 @@ test_msbuild_closure_union_usage_errors_exit_2()
     assert_status 2
     assert_contains "--union has 65 combinations; the limit is 64" "$CAPTURED_OUT"
 }
+
+# Prints the start projects of the closures of the JSON output, sorted: $1 JSON file.
+starts_of() {
+    python3 -c 'import json, sys
+print(" ".join(sorted(json.load(open(sys.argv[1]))["closures"])))' "$1"
+}
+
+test_msbuild_closure_solution_evaluates_every_project_file_entry()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    mkdir -p "$repo/Core" "$repo/Lib" "$repo/Stub"
+    write_sdk_project "$repo/Core/Core.csproj"
+    # An MSBuild project with an extension that the solution reader used to drop.
+    cat > "$repo/Lib/Lib.msbuildproj" << 'EOF_PROJECT'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+</Project>
+EOF_PROJECT
+    cat > "$repo/Stub/Stub.ilproj" << 'EOF_PROJECT'
+<Project>
+  <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+</Project>
+EOF_PROJECT
+    # A web site entry (its path is an address) and a solution folder are listed, and neither is a project file.
+    cat > "$repo/Web.sln" << 'EOF_SOLUTION'
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Core", "Core\Core.csproj", "{11111111-1111-1111-1111-111111111111}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Lib", "Lib\Lib.msbuildproj", "{22222222-2222-2222-2222-222222222222}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Stub", "Stub\Stub.ilproj", "{33333333-3333-3333-3333-333333333333}"
+EndProject
+Project("{E24C65DC-7377-472B-9ABA-BC803B73C61A}") = "Web", "http://localhost:3961", "{44444444-4444-4444-4444-444444444444}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{55555555-5555-5555-5555-555555555555}"
+EndProject
+Global
+EndGlobal
+EOF_SOLUTION
+
+    capture python3 "$msbuild_tool" --repo "$repo" --solution Web.sln --json "$SCRATCH/out.json"
+    assert_status 0
+    assert_eq "Core/Core.csproj Lib/Lib.msbuildproj Stub/Stub.ilproj" "$(starts_of "$SCRATCH/out.json")"
+    assert_eq "Core/Core.csproj Stub/Stub.ilproj" "$(closure_of "$SCRATCH/out.json" Stub/Stub.ilproj)"
+    assert_eq "Core/Core.csproj Lib/Lib.msbuildproj" "$(closure_of "$SCRATCH/out.json" Lib/Lib.msbuildproj)"
+
+    # A start by file name finds the entry of an extension that the solution used to drop.
+    capture python3 "$msbuild_tool" --repo "$repo" --solution Web.sln --start Stub --json "$SCRATCH/one.json"
+    assert_status 0
+    assert_eq "Stub/Stub.ilproj" "$(starts_of "$SCRATCH/one.json")"
+}

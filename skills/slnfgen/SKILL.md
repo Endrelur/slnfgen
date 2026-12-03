@@ -116,6 +116,7 @@ Each finding has an id, a severity and a hint. The lines look like `WARN  SEL002
 | GEN006 | warning | Something on the slice could not be decided (a condition, an import, an item transform), or a wildcard matched more than 50,000 files. The reference is kept where it can be. | Set the value under `properties`, fix the import, or narrow the pattern. |
 | GEN007 | warning | A property that a reference depends on is not defined, so it counts as empty, as MSBuild does. | Set it under `properties` in the configuration. |
 | GEN003 | error | A project file cannot be read. Exit code 4. | Fix the XML of that project file. |
+| GEN008 | info | A solution entry is a web site (an `http` or `https` address), not a project file. It is not read and no filter lists it. | None needed. Exit code 0. |
 | GEN004 | warning | A `.slnf` cannot be read and is treated as missing. | Running `generate` replaces it. Keep a copy first if it matters. |
 | DOC010 | error | The config cannot be loaded. | Fix the named setting. |
 | DOC020 | error | The solution cannot be read. | Fix the `solution` path. It is relative to the config folder. |

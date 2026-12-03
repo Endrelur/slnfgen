@@ -16,15 +16,15 @@ internal static class SolutionDocumentOpener
     private const string SolutionDescription = "Solution file";
 
     /// <summary>
-    /// Reads the project paths of a <c>.sln</c> file at a full path, as the library gives them.
+    /// Reads the entries of a <c>.sln</c> file at a full path, as the library gives them.
     /// </summary>
     /// <param name="fullPath">The full path of an existing <c>.sln</c> file.</param>
-    /// <returns>The Path of each project in the order the library reports them, or a failure when the content is not a
-    /// solution the library can read.</returns>
-    public static Result<IReadOnlyList<string>> ReadSlnProjectPaths(string fullPath)
+    /// <returns>The entries in the order the library reports them, or a failure when the content is not a solution the
+    /// library can read.</returns>
+    public static Result<IReadOnlyList<SolutionEntry>> ReadSlnEntries(string fullPath)
     {
         BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
-        return BoundedFileReader.Read<IReadOnlyList<string>>(
+        return BoundedFileReader.Read<IReadOnlyList<SolutionEntry>>(
             fullPath,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
@@ -33,11 +33,13 @@ internal static class SolutionDocumentOpener
 
     // The library exposes only an async open. The reader runs in a synchronous pipeline, so it blocks here, at the one
     // place that talks to the library, and nowhere else.
-    private static IReadOnlyList<string> ReadSlnStream(Stream stream)
+    private static IReadOnlyList<SolutionEntry> ReadSlnStream(Stream stream)
     {
         LibrarySolution library = SolutionSerializers.SlnFileV12.OpenAsync(stream, CancellationToken.None)
             .GetAwaiter()
             .GetResult();
-        return library.SolutionProjects.Select(project => project.FilePath).ToList();
+        return library.SolutionProjects
+            .Select(project => new SolutionEntry(Path: project.FilePath, Name: project.DisplayName))
+            .ToList();
     }
 }

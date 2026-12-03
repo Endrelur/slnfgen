@@ -18,7 +18,9 @@ Usage:
                                [--mode traversal|getitem] [--stub-missing-imports] [--keep-scratch]
 
 --repo is the repository root. --solution names a .sln or .slnx in it, and --projects lists project files in it. The
-projects of the solution, or of the list, are the only ones that count towards a closure. A reference to any other
+projects of the solution, or of the list, are the only ones that count towards a closure. Every entry of a solution is
+evaluated whatever its extension (.csproj, .ilproj, .msbuildproj and others), except a web site address and a solution
+folder. A reference to any other
 project is kept in the edges and marked inScope false. --start names a start project, by path or by file name without its
 extension. Without --start every project of the list is a start. --property passes a global property to every
 evaluation. --union NAME=V1,V2 evaluates every combination of the values of a global property, as a solution build does
@@ -54,7 +56,20 @@ EXIT_EVALUATION_FAILED = 1
 EXIT_USAGE = 2
 EXIT_ENVIRONMENT = 3
 
-PROJECT_EXTENSIONS = (".csproj", ".vbproj", ".fsproj", ".vcxproj", ".proj")
+PROJECT_EXTENSIONS = (
+    ".csproj",
+    ".vbproj",
+    ".fsproj",
+    ".vcxproj",
+    ".proj",
+    ".ilproj",
+    ".msbuildproj",
+    ".esproj",
+    ".shproj",
+    ".sqlproj",
+)
+SOLUTION_FOLDER_TYPE_ID = "{2150E333-8FDC-42A3-9474-1A3956D46DE8}"
+WEB_ADDRESS_PATTERN = re.compile(r"^https?://", re.IGNORECASE)
 UNION_LIMIT = 64
 PROPERTY_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 MISSING_IMPORT_PATTERN = re.compile(r'The imported project "([^"]+)" was not found')
@@ -164,14 +179,28 @@ def repository_relative(repo, name):
 
 
 def read_solution_projects(solution_path):
-    """Returns the project paths written in a .sln or .slnx file, with forward slashes."""
+    """Returns the entries of a .sln or .slnx file that MSBuild evaluates as projects, with forward slashes.
+
+    Every entry is kept except a web site address and a solution folder. An entry is kept when it is a file, whatever its
+    extension, or when it has the extension of an MSBuild project, so that a listed project that is missing is still
+    reported by its evaluation, as before.
+    """
     with open(solution_path, encoding="utf-8-sig", errors="replace") as handle:
         text = handle.read()
     if solution_path.endswith(".slnx"):
-        paths = re.findall(r'<Project\s+Path="([^"]+)"', text)
+        entries = [("", path) for path in re.findall(r'<Project\s+Path="([^"]+)"', text)]
     else:
-        paths = re.findall(r'^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+)"', text, re.M)
-    return [path.replace("\\", "/") for path in paths if path.lower().endswith(PROJECT_EXTENSIONS)]
+        entries = re.findall(r'^Project\("([^"]*)"\)\s*=\s*"[^"]*",\s*"([^"]+)"', text, re.M)
+    folder = os.path.dirname(solution_path)
+    kept = []
+    for type_id, path in entries:
+        if type_id.upper() == SOLUTION_FOLDER_TYPE_ID or WEB_ADDRESS_PATTERN.match(path):
+            continue
+        slashed = path.replace("\\", "/")
+        on_disk = os.path.isfile(os.path.join(folder, *slashed.split("/")))
+        if on_disk or slashed.lower().endswith(PROJECT_EXTENSIONS):
+            kept.append(slashed)
+    return kept
 
 
 def project_universe(repo, options):

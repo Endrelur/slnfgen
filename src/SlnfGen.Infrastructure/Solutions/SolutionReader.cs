@@ -42,14 +42,14 @@ internal sealed class SolutionReader : ISolutionReader
                 Path: fullPath));
         }
 
-        return ProjectPathsOf(fullPath).Map(projectPaths => ModelOf(fullPath, projectPaths));
+        return EntriesOf(fullPath).Map(entries => ModelOf(fullPath, entries));
     }
 
-    private static Result<IReadOnlyList<string>> ProjectPathsOf(string fullPath)
+    private static Result<IReadOnlyList<SolutionEntry>> EntriesOf(string fullPath)
     {
         if (IsExtension(fullPath, SlnExtension))
         {
-            return SolutionDocumentOpener.ReadSlnProjectPaths(fullPath);
+            return SolutionDocumentOpener.ReadSlnEntries(fullPath);
         }
 
         if (IsExtension(fullPath, SlnxExtension))
@@ -58,7 +58,7 @@ internal sealed class SolutionReader : ISolutionReader
         }
 
         BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
-        return failure.Fail<IReadOnlyList<string>>($"must end in {SlnExtension} or {SlnxExtension}.");
+        return failure.Fail<IReadOnlyList<SolutionEntry>>($"must end in {SlnExtension} or {SlnxExtension}.");
     }
 
     private static bool IsExtension(string fullPath, string extension)
@@ -66,12 +66,13 @@ internal sealed class SolutionReader : ISolutionReader
         return string.Equals(Path.GetExtension(fullPath), extension, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static SolutionModel ModelOf(string fullPath, IReadOnlyList<string> projectPaths)
+    private static SolutionModel ModelOf(string fullPath, IReadOnlyList<SolutionEntry> entries)
     {
         string solutionDirectory = Path.GetDirectoryName(fullPath)!;
         return new SolutionModel(
             FullPath: fullPath,
             Directory: solutionDirectory,
-            Projects: SolutionProjectList.From(projectPaths, solutionDirectory));
+            Projects: SolutionProjectList.From(entries, solutionDirectory),
+            WebSites: SolutionProjectList.WebSitesOf(entries));
     }
 }
