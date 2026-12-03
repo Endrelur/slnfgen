@@ -18,6 +18,7 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
     private IReadOnlyList<Statement> body = [];
     private bool hasNamedItems;
     private Dictionary<string, List<OutlineSite>>? namedItems;
+    private string[]? listsReadByReferences;
 
     /// <summary>
     /// Gets the file that the outline describes.
@@ -51,6 +52,12 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
     /// </summary>
     public IReadOnlyDictionary<string, List<OutlineSite>> NamedItems =>
         hasNamedItems ? Volatile.Read(ref namedItems) ?? IndexNamedItems() : NoNamedItems;
+
+    /// <summary>
+    /// Gets the names of the item lists that the ProjectReference items of the file include or exclude, under any condition.
+    /// They are found once per run, so an evaluation looks them up per file instead of walking every item.
+    /// </summary>
+    public IReadOnlyList<string> ListsReadByReferences => Volatile.Read(ref listsReadByReferences) ?? IndexListsReadByReferences();
 
     /// <summary>
     /// Makes the outline of a parsed file.
@@ -199,6 +206,18 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
 
         AddNamedItemsReadBy(choose.Otherwise ?? [], names, trail, found);
         trail.RemoveRange(count, trail.Count - count);
+    }
+
+    private string[] IndexListsReadByReferences()
+    {
+        HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        foreach (OutlineSite site in items)
+        {
+            ItemListNames.AddReadsOfReference((ItemStatement)site.Statement, names);
+        }
+
+        string[] found = [.. names];
+        return Interlocked.CompareExchange(ref listsReadByReferences, found, comparand: null) ?? found;
     }
 
     private Dictionary<string, List<OutlineSite>> IndexNamedItems()

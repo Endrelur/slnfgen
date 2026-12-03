@@ -1,71 +1,71 @@
-using System.Runtime.CompilerServices;
-
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Tells whether the item statements of an evaluation declare an item of some lists. The names that a top-level statement
-/// declares are found once per statement, because shared files such as a props file of package versions hold hundreds of
-/// items and are part of every evaluation of a repository.
+/// Tells whether the files of an evaluation declare an item of some lists. Each file's outline indexes its named items once
+/// per run, so the check costs a lookup per file rather than a walk of every item: shared files such as a props file of
+/// package versions hold hundreds of items and are part of every evaluation of a repository.
 /// </summary>
 internal static class DeclaredLists
 {
-    private static readonly ConditionalWeakTable<Statement, string[]> Names = new();
-
     /// <summary>
-    /// Tells whether an item of one of the lists is declared, under any condition.
+    /// Tells whether a file of the evaluation declares an item of one of the lists, under any condition.
     /// </summary>
     /// <param name="items">The deferred item statements of one evaluation.</param>
     /// <param name="lists">The names of the lists, compared without case.</param>
-    /// <returns>True when a statement declares an item of one of the lists.</returns>
-    public static bool AnyOf(IReadOnlyList<DeferredItem> items, HashSet<string> lists)
+    /// <param name="state">The state of the evaluation, which gives the outline of a file.</param>
+    /// <returns>True when a file includes an item in one of the lists, or when a file has no outline.</returns>
+    public static bool AnyOf(IReadOnlyList<DeferredItem> items, HashSet<string> lists, ProjectState state)
     {
+        string[] closureNames = [.. lists.Select(static list => ItemListNames.ListNamePrefix + list)];
+        SourceFile? checkedFile = null;
         for (int index = 0; index < items.Count; index++)
         {
-            foreach (string name in Names.GetValue(items[index].Statement, static statement => NamesIn(statement)))
+            SourceFile file = items[index].File;
+            if (ReferenceEquals(file, checkedFile))
             {
-                if (lists.Contains(name))
-                {
-                    return true;
-                }
+                continue;
+            }
+
+            checkedFile = file;
+            if (Declares(state.OutlineOf(file), closureNames))
+            {
+                return true;
             }
         }
 
         return false;
     }
 
-    private static string[] NamesIn(Statement statement)
+    private static bool Declares(FileOutline? outline, string[] closureNames)
     {
-        HashSet<string> found = new(StringComparer.OrdinalIgnoreCase);
-        Add(statement, found);
-        return [.. found];
+        // A file without an outline is not known, so the full walk of the lists decides.
+        if (outline is null)
+        {
+            return true;
+        }
+
+        foreach (string name in closureNames)
+        {
+            if (outline.NamedItems.TryGetValue(name, out List<OutlineSite>? sites) && AnyInclude(sites))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private static void Add(Statement statement, HashSet<string> found)
+    private static bool AnyInclude(List<OutlineSite> sites)
     {
-        switch (statement)
+        // A Remove alone, such as a shared targets file that empties the list it read, adds nothing to an empty list.
+        foreach (OutlineSite site in sites)
         {
-            case ItemStatement { ItemName: { } name }:
-                found.Add(name);
-                break;
-            case BlockStatement block:
-                AddAll(block.Body, found);
-                break;
-            case ChooseStatement choose:
-                foreach (Branch when in choose.Whens)
-                {
-                    AddAll(when.Body, found);
-                }
-
-                AddAll(choose.Otherwise ?? [], found);
-                break;
+            if (site.Statement is ItemStatement { Action: ItemAction.Include })
+            {
+                return true;
+            }
         }
-    }
 
-    private static void AddAll(IReadOnlyList<Statement> statements, HashSet<string> found)
-    {
-        foreach (Statement statement in statements)
-        {
-            Add(statement, found);
-        }
+        return false;
     }
 }

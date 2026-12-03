@@ -23,16 +23,12 @@ internal static class ItemListNames
     /// Collects the names of the item lists that the ProjectReference items read, with the lists that those lists read.
     /// </summary>
     /// <param name="items">The deferred item statements of one evaluation.</param>
+    /// <param name="state">The state of the evaluation, which gives the outline of a file.</param>
     /// <returns>The names, compared without case.</returns>
-    public static HashSet<string> Of(IReadOnlyList<DeferredItem> items)
+    public static HashSet<string> Of(IReadOnlyList<DeferredItem> items, ProjectState state)
     {
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-        // Indexed loops in the walk, because a foreach over an interface allocates an enumerator per list, and the walk runs
-        // once per evaluation.
-        for (int index = 0; index < items.Count; index++)
-        {
-            Collect(items[index].Statement, names, readers: null);
-        }
+        AddReadsOfFiles(items, names, state);
 
         // Most projects read no list, so the items of named lists are looked at only when a reference reads one.
         if (names.Count == 0)
@@ -44,7 +40,7 @@ internal static class ItemListNames
         // project of a repository whose shared targets read one) needs no list pass. A list that a closed list reads is
         // declared by a reader whose own list is read, so this check before the closure is enough. The items that read a list
         // are gathered only for a project that declares one.
-        if (!DeclaredLists.AnyOf(items, names))
+        if (!DeclaredLists.AnyOf(items, names, state))
         {
             names.Clear();
             return names;
@@ -58,6 +54,47 @@ internal static class ItemListNames
 
         Close(names, readers);
         return names;
+    }
+
+    /// <summary>
+    /// Adds the lists that an Include or the Exclude of a ProjectReference reads. A Remove of a reference does not read lists
+    /// (it is not decided when it names one), so only an Include does.
+    /// </summary>
+    /// <param name="reference">The ProjectReference item.</param>
+    /// <param name="names">The set that receives the names.</param>
+    public static void AddReadsOfReference(ItemStatement reference, HashSet<string> names)
+    {
+        AddNamesOf(reference.Action == ItemAction.Include ? reference.ValueText : null, names);
+        AddNamesOf(reference.ExcludeText, names);
+    }
+
+    private static void AddReadsOfFiles(IReadOnlyList<DeferredItem> items, HashSet<string> names, ProjectState state)
+    {
+        // The lists that each file's references read are found once per run; the names are a superset of those the slice
+        // reads, which only lets a list pass start: the pass still applies a list only when a reference reads it.
+        SourceFile? lastFile = null;
+        for (int index = 0; index < items.Count; index++)
+        {
+            SourceFile file = items[index].File;
+            if (ReferenceEquals(file, lastFile))
+            {
+                continue;
+            }
+
+            lastFile = file;
+            FileOutline? outline = state.OutlineOf(file);
+            if (outline is null)
+            {
+                Collect(items[index].Statement, names, readers: null);
+                lastFile = null;
+                continue;
+            }
+
+            foreach (string name in outline.ListsReadByReferences)
+            {
+                names.Add(name);
+            }
+        }
     }
 
     /// <summary>
@@ -130,9 +167,7 @@ internal static class ItemListNames
         switch (statement)
         {
             case ItemStatement { ItemName: null } item when readers is null:
-                // A Remove of a reference does not read lists (it is not decided when it names one), so only an Include does.
-                AddNamesOf(item.Action == ItemAction.Include ? item.ValueText : null, names);
-                AddNamesOf(item.ExcludeText, names);
+                AddReadsOfReference(item, names);
                 break;
             case ItemStatement { ItemName: not null } item when readers is not null && ReadsAList(item):
                 readers.Add(item);

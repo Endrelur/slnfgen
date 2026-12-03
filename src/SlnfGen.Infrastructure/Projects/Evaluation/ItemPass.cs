@@ -23,7 +23,7 @@ internal sealed class ItemPass(ProjectState state)
     /// </summary>
     public void Run()
     {
-        HashSet<string> listNames = ItemListNames.Of(state.DeferredItems);
+        HashSet<string> listNames = ItemListNames.Of(state.DeferredItems, state);
         namedLists = listNames.Count == 0 ? null : new NamedListPass(state, listNames, replay: WalkDeferred);
         foreach (DeferredItem deferred in state.DeferredItems)
         {
