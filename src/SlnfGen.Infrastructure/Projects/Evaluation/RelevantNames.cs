@@ -9,6 +9,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 internal sealed class RelevantNames(IReadOnlySet<string> names, bool allItemLists = false) : IPropertyNameSet
 {
     private readonly bool hasItemLists = allItemLists || names.Any(ItemListNames.IsListName);
+    private readonly HashSet<string> lists = ListsOf(names);
 
     /// <summary>
     /// Gets the number of names.
@@ -17,6 +18,31 @@ internal sealed class RelevantNames(IReadOnlySet<string> names, bool allItemList
 
     /// <inheritdoc/>
     public bool HasItemLists => hasItemLists;
+
+    /// <inheritdoc/>
+    public bool ContainsList(string itemName)
+    {
+        return allItemLists || lists.Contains(itemName);
+    }
+
+    /// <inheritdoc/>
+    public bool ContainsAnyList(IReadOnlySet<string> itemNames)
+    {
+        if (allItemLists)
+        {
+            return itemNames.Count > 0;
+        }
+
+        foreach (string list in lists)
+        {
+            if (itemNames.Contains(list))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Tells whether a name is relevant.
@@ -38,5 +64,19 @@ internal sealed class RelevantNames(IReadOnlySet<string> names, bool allItemList
         HashSet<string> all = new(names, StringComparer.OrdinalIgnoreCase);
         all.UnionWith(more);
         return new RelevantNames(all, allItemLists);
+    }
+
+    private static HashSet<string> ListsOf(IReadOnlySet<string> names)
+    {
+        HashSet<string> found = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in names)
+        {
+            if (ItemListNames.IsListName(name))
+            {
+                found.Add(name[1..]);
+            }
+        }
+
+        return found;
     }
 }

@@ -24,7 +24,7 @@ internal sealed class ItemPass(ProjectState state)
     public void Run()
     {
         HashSet<string> listNames = ItemListNames.Of(state.DeferredItems);
-        namedLists = listNames.Count == 0 ? null : new NamedListPass(state, listNames);
+        namedLists = listNames.Count == 0 ? null : new NamedListPass(state, listNames, replay: WalkDeferred);
         foreach (DeferredItem deferred in state.DeferredItems)
         {
             Walk(deferred.Statement, deferred.File, deferred.Ambient);
@@ -39,18 +39,39 @@ internal sealed class ItemPass(ProjectState state)
                 WalkGroup(group, file, ambient);
                 break;
             case ItemStatement { ItemName: not null } list:
-                namedLists?.Apply(list, file, ambient);
+                namedLists?.Defer(list, file, ambient);
                 break;
             case ItemStatement item:
                 ApplyItem(item, file, ambient);
                 break;
-            case ChooseStatement choose:
-                foreach (ChosenBranch branch in ChooseSelector.Select(choose, state, file, state.Project.Directory, ambient))
-                {
-                    WalkAll(branch.Body, file, branch.Ambient);
-                }
-
+            case ChooseStatement choose when namedLists is not null && HoldsOnlyLists(choose):
+                namedLists.Defer(choose, file, ambient);
                 break;
+            case ChooseStatement choose:
+                WalkChoose(choose, file, ambient);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Walks a group or a choice that the named lists deferred, because it holds items of a read list and no reference.
+    /// </summary>
+    private void WalkDeferred(Statement statement, SourceFile file, Verdict ambient)
+    {
+        if (statement is BlockStatement group)
+        {
+            WalkGroupNow(group, file, ambient);
+            return;
+        }
+
+        WalkChoose((ChooseStatement)statement, file, ambient);
+    }
+
+    private void WalkChoose(ChooseStatement choose, SourceFile file, Verdict ambient)
+    {
+        foreach (ChosenBranch branch in ChooseSelector.Select(choose, state, file, state.Project.Directory, ambient))
+        {
+            WalkAll(branch.Body, file, branch.Ambient);
         }
     }
 
@@ -62,6 +83,18 @@ internal sealed class ItemPass(ProjectState state)
             return;
         }
 
+        // A group of list items alone waits until a reference reads the list: its condition is read only then.
+        if (namedLists is not null && !HoldsReference(group.Body))
+        {
+            namedLists.Defer(group, file, ambient);
+            return;
+        }
+
+        WalkGroupNow(group, file, ambient);
+    }
+
+    private void WalkGroupNow(BlockStatement group, SourceFile file, Verdict ambient)
+    {
         var condition = Verdict.And(
             ambient,
             state.ConditionOf(group.ConditionText, file, state.Project.Directory, group.Line));
@@ -88,14 +121,48 @@ internal sealed class ItemPass(ProjectState state)
     /// </summary>
     private bool IsRelevant(IReadOnlyList<Statement> statements)
     {
-        foreach (Statement statement in statements)
+        return Holds(statements, withLists: true);
+    }
+
+    /// <summary>
+    /// Tells whether a list of statements holds a ProjectReference at any depth.
+    /// </summary>
+    private bool HoldsReference(IReadOnlyList<Statement> statements)
+    {
+        return Holds(statements, withLists: false);
+    }
+
+    /// <summary>
+    /// Tells whether a choice holds items of a read list and no ProjectReference.
+    /// </summary>
+    private bool HoldsOnlyLists(ChooseStatement choose)
+    {
+        return !Holds(choose, withLists: false) && Holds(choose, withLists: true);
+    }
+
+    private bool Holds(ChooseStatement choose, bool withLists)
+    {
+        for (int index = 0; index < choose.Whens.Count; index++)
         {
-            bool relevant = statement switch
+            if (Holds(choose.Whens[index].Body, withLists))
             {
-                ItemStatement item => item.ItemName is null || (namedLists?.Reads(item.ItemName) ?? false),
-                BlockStatement block => IsRelevant(block.Body),
-                ChooseStatement choose => choose.Whens.Any(when => IsRelevant(when.Body))
-                    || (choose.Otherwise is not null && IsRelevant(choose.Otherwise)),
+                return true;
+            }
+        }
+
+        return choose.Otherwise is not null && Holds(choose.Otherwise, withLists);
+    }
+
+    private bool Holds(IReadOnlyList<Statement> statements, bool withLists)
+    {
+        // An indexed loop, because a foreach over the interface allocates an enumerator per group.
+        for (int index = 0; index < statements.Count; index++)
+        {
+            bool relevant = statements[index] switch
+            {
+                ItemStatement item => item.ItemName is null || (withLists && (namedLists?.Reads(item.ItemName) ?? false)),
+                BlockStatement block => Holds(block.Body, withLists),
+                ChooseStatement choose => Holds(choose, withLists),
                 _ => false,
             };
             if (relevant)
@@ -184,7 +251,7 @@ internal sealed class ItemPass(ProjectState state)
     private void ApplyListInclude(ItemStatement item, SourceFile file)
     {
         List<string> excludes = ExcludeReader.Read(state, item, file, namedLists);
-        foreach (ListPart part in ItemListExpression.Split(item.ValueText!))
+        foreach (ListPart part in ItemListExpression.PartsOf(item))
         {
             if (part.ListName is not null)
             {

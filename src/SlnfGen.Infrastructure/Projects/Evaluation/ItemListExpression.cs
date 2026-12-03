@@ -1,3 +1,6 @@
+using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
+
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
@@ -6,6 +9,19 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </summary>
 internal static class ItemListExpression
 {
+    // The parts of an item's Include, kept with the parsed statement, which every evaluation of a run shares.
+    private static readonly ConditionalWeakTable<ItemStatement, StrongBox<ImmutableArray<ListPart>>> Parts = new();
+
+    /// <summary>
+    /// Gets the parts of an item's Include, split once per statement.
+    /// </summary>
+    /// <param name="item">The item, whose Include reads an item list.</param>
+    /// <returns>The non-empty parts, trimmed, in order.</returns>
+    public static ImmutableArray<ListPart> PartsOf(ItemStatement item)
+    {
+        return Parts.GetValue(item, static statement => new StrongBox<ImmutableArray<ListPart>>([.. Split(statement.ValueText!)])).Value;
+    }
+
     /// <summary>
     /// Splits a text into its parts.
     /// </summary>

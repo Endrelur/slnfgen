@@ -57,13 +57,7 @@ internal sealed class ProjectRelevance(
         if (chain.Names.HasItemLists)
         {
             // A list that the chain reads, such as one that an imported targets file includes, is declared in the body.
-            foreach ((string name, List<OutlineSite> sites) in outline.NamedItems)
-            {
-                if (chain.Names.Contains(name))
-                {
-                    AddReadsOf(sites);
-                }
-            }
+            AddReadsOf(outline.NamedItemsReadBy(chain.Names));
         }
 
         foreach (OutlineSite site in outline.Imports)
@@ -109,7 +103,7 @@ internal sealed class ProjectRelevance(
         }
     }
 
-    private void AddReadsOf(List<OutlineSite> sites)
+    private void AddReadsOf(IReadOnlyList<OutlineSite> sites)
     {
         foreach (OutlineSite site in sites)
         {

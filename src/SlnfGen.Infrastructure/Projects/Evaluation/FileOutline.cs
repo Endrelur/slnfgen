@@ -130,6 +130,77 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
         return Interlocked.CompareExchange(ref definitions, index, comparand: null) ?? index;
     }
 
+    /// <summary>
+    /// Gets the items of the lists that a set of names holds, in document order, without an index: a project body is read by
+    /// one project only, so an index of it would be made for one use.
+    /// </summary>
+    /// <param name="names">The relevant names.</param>
+    /// <returns>The items, with the conditions around each.</returns>
+    public IReadOnlyList<OutlineSite> NamedItemsReadBy(IPropertyNameSet names)
+    {
+        if (!hasNamedItems)
+        {
+            return [];
+        }
+
+        List<OutlineSite> found = [];
+        AddNamedItemsReadBy(body, names, [], found);
+        return found;
+    }
+
+    private static void AddNamedItemsReadBy(IReadOnlyList<Statement> statements, IPropertyNameSet names, List<string> trail, List<OutlineSite> found)
+    {
+        // An indexed loop, because a foreach over the interface allocates an enumerator per call.
+        for (int index = 0; index < statements.Count; index++)
+        {
+            switch (statements[index])
+            {
+                case ItemStatement { ItemName: not null } item when names.ContainsList(item.ItemName):
+                    found.Add(new OutlineSite(item, [.. trail]));
+                    break;
+                case BlockStatement block:
+                    AddBlockItemsReadBy(block, names, trail, found);
+                    break;
+                case ChooseStatement choose:
+                    AddChooseItemsReadBy(choose, names, trail, found);
+                    break;
+            }
+        }
+    }
+
+    private static void AddBlockItemsReadBy(BlockStatement block, IPropertyNameSet names, List<string> trail, List<OutlineSite> found)
+    {
+        int count = trail.Count;
+        if (block.ConditionText is not null)
+        {
+            trail.Add(block.ConditionText);
+        }
+
+        AddNamedItemsReadBy(block.Body, names, trail, found);
+        trail.RemoveRange(count, trail.Count - count);
+    }
+
+    private static void AddChooseItemsReadBy(ChooseStatement choose, IPropertyNameSet names, List<string> trail, List<OutlineSite> found)
+    {
+        // As in the index: every branch carries the conditions of all the branches.
+        int count = trail.Count;
+        foreach (Branch when in choose.Whens)
+        {
+            if (when.ConditionText is not null)
+            {
+                trail.Add(when.ConditionText);
+            }
+        }
+
+        foreach (Branch when in choose.Whens)
+        {
+            AddNamedItemsReadBy(when.Body, names, trail, found);
+        }
+
+        AddNamedItemsReadBy(choose.Otherwise ?? [], names, trail, found);
+        trail.RemoveRange(count, trail.Count - count);
+    }
+
     private Dictionary<string, List<OutlineSite>> IndexNamedItems()
     {
         // Shared by the projects of a run, as the definitions are; two threads may build the same index, and one is kept.

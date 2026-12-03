@@ -27,23 +27,36 @@ internal static class ItemListNames
     public static HashSet<string> Of(IReadOnlyList<DeferredItem> items)
     {
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-        foreach (DeferredItem deferred in items)
+        // Indexed loops in the walk, because a foreach over an interface allocates an enumerator per list, and the walk runs
+        // once per evaluation.
+        for (int index = 0; index < items.Count; index++)
         {
-            Collect(deferred.Statement, names, readers: null);
+            Collect(items[index].Statement, names, readers: null);
         }
 
         // Most projects read no list, so the items of named lists are looked at only when a reference reads one.
-        if (names.Count > 0)
+        if (names.Count == 0)
         {
-            List<ItemStatement> readers = [];
-            foreach (DeferredItem deferred in items)
-            {
-                Collect(deferred.Statement, names, readers);
-            }
-
-            Close(names, readers);
+            return names;
         }
 
+        // A list that no item of the evaluation declares is empty, so a project that only imports a reader of a list (each
+        // project of a repository whose shared targets read one) needs no list pass. A list that a closed list reads is
+        // declared by a reader whose own list is read, so this check before the closure is enough. The items that read a list
+        // are gathered only for a project that declares one.
+        if (!DeclaredLists.AnyOf(items, names))
+        {
+            names.Clear();
+            return names;
+        }
+
+        List<ItemStatement> readers = [];
+        for (int index = 0; index < items.Count; index++)
+        {
+            Collect(items[index].Statement, names, readers);
+        }
+
+        Close(names, readers);
         return names;
     }
 
@@ -61,13 +74,21 @@ internal static class ItemListNames
             return false;
         }
 
-        string inside = text[ReferencePrefix.Length..^1].Trim();
-        if (inside.Length == 0 || !inside.All(IsNameCharacter))
+        ReadOnlySpan<char> inside = text.AsSpan(ReferencePrefix.Length, text.Length - ReferencePrefix.Length - 1).Trim();
+        if (inside.Length == 0)
         {
             return false;
         }
 
-        listName = inside;
+        foreach (char character in inside)
+        {
+            if (!IsNameCharacter(character))
+            {
+                return false;
+            }
+        }
+
+        listName = inside.ToString();
         return true;
     }
 
@@ -117,11 +138,7 @@ internal static class ItemListNames
                 readers.Add(item);
                 break;
             case BlockStatement block:
-                foreach (Statement child in block.Body)
-                {
-                    Collect(child, names, readers);
-                }
-
+                CollectAll(block.Body, names, readers);
                 break;
             case ChooseStatement choose:
                 CollectChoose(choose, names, readers);
@@ -131,17 +148,22 @@ internal static class ItemListNames
 
     private static void CollectChoose(ChooseStatement choose, HashSet<string> names, List<ItemStatement>? readers)
     {
-        foreach (Branch when in choose.Whens)
+        for (int index = 0; index < choose.Whens.Count; index++)
         {
-            foreach (Statement child in when.Body)
-            {
-                Collect(child, names, readers);
-            }
+            CollectAll(choose.Whens[index].Body, names, readers);
         }
 
-        foreach (Statement child in choose.Otherwise ?? [])
+        if (choose.Otherwise is not null)
         {
-            Collect(child, names, readers);
+            CollectAll(choose.Otherwise, names, readers);
+        }
+    }
+
+    private static void CollectAll(IReadOnlyList<Statement> statements, HashSet<string> names, List<ItemStatement>? readers)
+    {
+        for (int index = 0; index < statements.Count; index++)
+        {
+            Collect(statements[index], names, readers);
         }
     }
 

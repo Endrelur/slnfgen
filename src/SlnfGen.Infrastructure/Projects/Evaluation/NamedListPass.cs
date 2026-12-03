@@ -15,7 +15,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </remarks>
 /// <param name="state">The state of the evaluation.</param>
 /// <param name="names">The names of the lists that can change an edge.</param>
-internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
+/// <param name="replay">Walks a kept group or choice of list items, as the item pass walks one.</param>
+internal sealed class NamedListPass(ProjectState state, HashSet<string> names, Action<Statement, SourceFile, Verdict> replay)
 {
     private static readonly string MaxEntriesText = NamedItemLists.MaxEntries.ToString(CultureInfo.InvariantCulture);
     private static readonly string MaxComparisonsText = NamedItemLists.MaxComparisons.ToString(CultureInfo.InvariantCulture);
@@ -23,6 +24,8 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     private static readonly string MaxSegmentsText = GlobPattern.MaxWildcardSegments.ToString(CultureInfo.InvariantCulture);
 
     private readonly NamedItemLists lists = new();
+    private readonly List<DeferredItem> pending = [];
+    private bool replaying;
 
     /// <summary>
     /// Tells whether a list can change an edge.
@@ -41,6 +44,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     /// <returns>The entries; none for a list beyond the entry cap.</returns>
     public IReadOnlyList<ListEntry> EntriesOf(string listName)
     {
+        ApplyPending();
         return lists.EntriesOf(listName);
     }
 
@@ -51,6 +55,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     /// <returns>True when the list is not decided.</returns>
     public bool IsTooLarge(string listName)
     {
+        ApplyPending();
         return lists.IsTooLarge(listName);
     }
 
@@ -61,6 +66,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     /// <returns>The full paths and patterns.</returns>
     public List<string> ExclusionsOf(string listName)
     {
+        ApplyPending();
         List<string> patterns = [];
         foreach (ListEntry entry in lists.EntriesOf(listName))
         {
@@ -86,12 +92,65 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     }
 
     /// <summary>
+    /// Keeps an item of a read list, or a group or choice of such items, until a reference reads a list. The pass then
+    /// applies what it kept in document order, so a reader sees the items declared above it; when no reference that reads a
+    /// list is applied, their conditions are never read, and a project costs what it cost without lists.
+    /// </summary>
+    /// <param name="statement">The item, group or choice.</param>
+    /// <param name="file">The file that holds it.</param>
+    /// <param name="ambient">The verdict of the conditions around it.</param>
+    public void Defer(Statement statement, SourceFile file, Verdict ambient)
+    {
+        if (statement is ItemStatement { ItemName: { } listName } && !names.Contains(listName))
+        {
+            return;
+        }
+
+        if (!replaying)
+        {
+            pending.Add(new DeferredItem(statement, file, ambient));
+            return;
+        }
+
+        ApplyStatement(statement, file, ambient);
+    }
+
+    private void ApplyPending()
+    {
+        // A read made while the kept items are applied, such as an Exclude of a list item, sees the lists as they are then.
+        if (replaying || pending.Count == 0)
+        {
+            return;
+        }
+
+        replaying = true;
+        foreach (DeferredItem deferred in pending)
+        {
+            ApplyStatement(deferred.Statement, deferred.File, deferred.Ambient);
+        }
+
+        pending.Clear();
+        replaying = false;
+    }
+
+    private void ApplyStatement(Statement statement, SourceFile file, Verdict ambient)
+    {
+        if (statement is ItemStatement item)
+        {
+            Apply(item, file, ambient);
+            return;
+        }
+
+        replay(statement, file, ambient);
+    }
+
+    /// <summary>
     /// Applies an item of a list that can change an edge: its Include adds entries, its Remove takes them away.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="file">The file that holds the item.</param>
     /// <param name="ambient">The verdict of the conditions around the item.</param>
-    public void Apply(ItemStatement item, SourceFile file, Verdict ambient)
+    private void Apply(ItemStatement item, SourceFile file, Verdict ambient)
     {
         string listName = item.ItemName!;
         if (!names.Contains(listName) || item.Action is not (ItemAction.Include or ItemAction.Remove) || lists.IsTooLarge(listName))
@@ -124,7 +183,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     {
         List<string> excludes = ExcludeReader.Read(state, item, file, this);
         List<ListEntry> added = [];
-        foreach (ListPart part in ItemListExpression.Split(item.ValueText!))
+        foreach (ListPart part in ItemListExpression.PartsOf(item))
         {
             if (part.ListName is not null)
             {
@@ -237,7 +296,7 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names)
     private List<Removal>? RemovalsOf(ItemStatement item, SourceFile file, string listName, bool certain)
     {
         List<Removal> removals = [];
-        foreach (ListPart part in ItemListExpression.Split(item.ValueText!))
+        foreach (ListPart part in ItemListExpression.PartsOf(item))
         {
             if (part.ListName is not null)
             {

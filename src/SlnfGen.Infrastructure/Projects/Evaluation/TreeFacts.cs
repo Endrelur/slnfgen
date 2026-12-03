@@ -16,6 +16,8 @@ internal sealed record TreeFacts(
     bool HasItems,
     bool HasOpaqueImport)
 {
+    private HashSet<string>? declaredLists;
+
     /// <summary>
     /// Tells whether a file of the tree defines a property, or declares an item of a list for the closure name of a list.
     /// </summary>
@@ -60,18 +62,24 @@ internal sealed record TreeFacts(
 
     private bool DeclaresAnyList(IPropertyNameSet names)
     {
-        for (int index = 0; index < Outlines.Count; index++)
+        // The check runs for every waiting import each time the closure grows, so the declared lists of the tree are
+        // gathered once, and the set walks its own few lists against them.
+        HashSet<string>? declared = Volatile.Read(ref declaredLists);
+        if (declared is null)
         {
-            foreach (string name in Outlines[index].NamedItems.Keys)
+            declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int index = 0; index < Outlines.Count; index++)
             {
-                if (names.Contains(name))
+                foreach (string name in Outlines[index].NamedItems.Keys)
                 {
-                    return true;
+                    declared.Add(name[1..]);
                 }
             }
+
+            Volatile.Write(ref declaredLists, declared);
         }
 
-        return false;
+        return names.ContainsAnyList(declared);
     }
 
     /// <summary>

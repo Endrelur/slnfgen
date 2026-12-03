@@ -331,6 +331,24 @@ public sealed class NamedItemListTests : IDisposable
         Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldNotBeEmpty();
     }
 
+    [Fact]
+    public void ListItems_AreNotEvaluated_WhenNoReferenceReadsTheirList()
+    {
+        // The items wait for a reference that reads their list; the only reader is in a group that is false, so the
+        // undecided condition of the item is never read and reports nothing. A project that only imports a reader pays nothing.
+        WriteItems("""
+            <Maybe Include="../libs/L1/L1.csproj" Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))" />
+            </ItemGroup>
+            <ItemGroup Condition="'$(NoSuchProperty)' == 'set'">
+            <ProjectReference Include="@(Maybe)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
     private void WriteItems(string items)
     {
         solution.WriteText(Project, SdkProject("<ItemGroup>\n" + items + "\n</ItemGroup>"));
