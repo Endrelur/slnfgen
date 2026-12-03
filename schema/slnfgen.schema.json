@@ -61,7 +61,7 @@
             "string",
             "null"
           ],
-          "description": "The NuGet global packages folder that holds <id>/<version>/sdk. Relative to this file; ~ is the user's home. Default ~/.nuget/packages. The NUGET_PACKAGES variable is not read."
+          "description": "The NuGet global packages folder that holds <id>/<version>/sdk. Relative to this file; ~ is the user's home. Default: the NuGet default, NUGET_PACKAGES when it is set, else ~/.nuget/packages."
         }
       },
       "additionalProperties": false,

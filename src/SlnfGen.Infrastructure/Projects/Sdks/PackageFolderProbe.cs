@@ -11,6 +11,12 @@ internal sealed class PackageFolderProbe : IPackageFolderProbe
     private const int MissingAttributes = -1;
 
     /// <inheritdoc/>
+    public string? NuGetPackagesVariable()
+    {
+        return Environment.GetEnvironmentVariable("NUGET_PACKAGES");
+    }
+
+    /// <inheritdoc/>
     public PackageEntry EntryOf(string fullPath)
     {
         BoundaryFailure failure = new(ErrorCode.ProjectUnreadable, fullPath, "Package folder entry");

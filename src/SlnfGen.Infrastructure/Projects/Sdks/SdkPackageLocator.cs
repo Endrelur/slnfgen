@@ -9,6 +9,7 @@ internal sealed class SdkPackageLocator(IPackageFolderProbe probe)
 {
     private const string NotPlain = "is not read: its name or version is not a plain NuGet package id or version";
     private const string Home = "~";
+    private const string DefaultFolder = "~/.nuget/packages";
     private const string PropsFile = "Sdk.props";
     private const string TargetsFile = "Sdk.targets";
     private static readonly string[] SdkFolders = ["Sdk", "sdk"];
@@ -18,7 +19,7 @@ internal sealed class SdkPackageLocator(IPackageFolderProbe probe)
     /// </summary>
     /// <param name="name">The SDK's name.</param>
     /// <param name="version">The exact version.</param>
-    /// <param name="packageFolder">The package folder of the option, or null when the option is off.</param>
+    /// <param name="packageFolder">The package folder of the option, empty for the NuGet default, or null when the option is off.</param>
     /// <returns>The files, or the finding that says why they are not read. No message names a path.</returns>
     public SdkResolution Locate(string name, string version, string? packageFolder)
     {
@@ -32,7 +33,7 @@ internal sealed class SdkPackageLocator(IPackageFolderProbe probe)
             return SdkResolution.NotRead(name, $"{version} is not read: the msbuildSdks option is off");
         }
 
-        string folder = Expanded(packageFolder);
+        string folder = Expanded(packageFolder.Length == 0 ? NuGetDefault() : packageFolder);
         if (!Path.IsPathFullyQualified(folder))
         {
             return SdkResolution.NotRead(name, $"{version} is not read: the package folder is not a full path");
@@ -47,6 +48,12 @@ internal sealed class SdkPackageLocator(IPackageFolderProbe probe)
         }
 
         return LocateIn(name, version, Path.Combine(folder, NuGetNames.FolderOfId(name), versionFolder), folder);
+    }
+
+    private string NuGetDefault()
+    {
+        string? variable = probe.NuGetPackagesVariable();
+        return string.IsNullOrWhiteSpace(variable) ? DefaultFolder : variable.Trim();
     }
 
     private SdkResolution LocateIn(string name, string version, string versionPath, string folder)

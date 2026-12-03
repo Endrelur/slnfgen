@@ -14,6 +14,20 @@ internal sealed class RecordingPackageProbe : IPackageFolderProbe
     /// </summary>
     public List<string> Paths { get; } = [];
 
+    /// <summary>
+    /// Gets the value that the run sees for NUGET_PACKAGES; null is unset.
+    /// </summary>
+    public string? NuGetPackages
+    {
+        get; init;
+    }
+
+    /// <inheritdoc/>
+    public string? NuGetPackagesVariable()
+    {
+        return NuGetPackages;
+    }
+
     /// <inheritdoc/>
     public PackageEntry EntryOf(string fullPath)
     {

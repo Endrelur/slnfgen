@@ -19,7 +19,7 @@ internal static class ConfigMSBuildSdksMapper
         if (document.PackageFolder is { } folder && string.IsNullOrWhiteSpace(folder))
         {
             return ConfigErrors.Invalid<MSBuildSdksOption>(
-                "at $.msbuildSdks.packageFolder: the package folder is blank. Name the folder, or leave the key out for ~/.nuget/packages.",
+                "at $.msbuildSdks.packageFolder: the package folder is blank. Name the folder, or leave the key out for the NuGet default (NUGET_PACKAGES, else ~/.nuget/packages).",
                 configPath);
         }
 

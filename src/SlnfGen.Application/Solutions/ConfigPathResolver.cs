@@ -11,7 +11,6 @@ namespace SlnfGen.Application.Solutions;
 internal sealed class ConfigPathResolver(SlnfGenConfig config)
 {
     private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
-    private const string DefaultPackageFolder = "~/.nuget/packages";
     private const string HomePrefix = "~";
 
     private readonly IReadOnlyDictionary<string, string> resolvedProperties = WithMSBuildSdks(
@@ -28,8 +27,9 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     public IReadOnlyDictionary<string, string> ResolvedProperties => resolvedProperties;
 
     /// <summary>
-    /// Adds the package folder of the msbuildSdks option when the option reads SDKs. A folder that starts with ~ is kept for the
-    /// reader, which knows the user's home; another folder is resolved against the folder of the configuration file.
+    /// Adds the package folder of the msbuildSdks option when the option reads SDKs. An absent folder is empty (the NuGet default,
+    /// which the reader finds); a folder that starts with ~ is kept for the reader, which knows the user's home; another folder is
+    /// resolved against the folder of the configuration file.
     /// </summary>
     private static IReadOnlyDictionary<string, string> WithMSBuildSdks(IReadOnlyDictionary<string, string> resolved, SlnfGenConfig config)
     {
@@ -38,7 +38,16 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
             return resolved;
         }
 
-        string folder = option.PackageFolder?.Trim() ?? DefaultPackageFolder;
+        string? folder = option.PackageFolder?.Trim();
+        if (folder is null)
+        {
+            // Empty is the NuGet default for the user, which the reader finds (NUGET_PACKAGES, else ~/.nuget/packages).
+            return new Dictionary<string, string>(resolved, StringComparer.OrdinalIgnoreCase)
+            {
+                [SlnfGenConfig.MSBuildSdksFolderProperty] = string.Empty,
+            };
+        }
+
         bool fromHome = string.Equals(folder, HomePrefix, StringComparison.Ordinal)
             || folder.StartsWith(HomePrefix + "/", StringComparison.Ordinal)
             || folder.StartsWith(HomePrefix + "\\", StringComparison.Ordinal);

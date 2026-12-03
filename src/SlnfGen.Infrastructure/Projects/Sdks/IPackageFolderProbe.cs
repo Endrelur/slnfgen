@@ -11,4 +11,10 @@ internal interface IPackageFolderProbe
     /// <param name="fullPath">The full path.</param>
     /// <returns>What the path is.</returns>
     PackageEntry EntryOf(string fullPath);
+
+    /// <summary>
+    /// Gets the NUGET_PACKAGES variable, the NuGet default package folder when it is set.
+    /// </summary>
+    /// <returns>The value, or null when it is unset.</returns>
+    string? NuGetPackagesVariable();
 }

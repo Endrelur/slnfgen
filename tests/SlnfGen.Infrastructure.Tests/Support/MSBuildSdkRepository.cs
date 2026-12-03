@@ -80,6 +80,15 @@ internal sealed class MSBuildSdkRepository : IDisposable
     }
 
     /// <summary>
+    /// Gets the configured properties with the option on and no package folder in the config (the NuGet default).
+    /// </summary>
+    /// <returns>The properties.</returns>
+    public static IReadOnlyDictionary<string, string> OptionOnWithTheDefaultFolder()
+    {
+        return Properties((SlnfGenConfig.MSBuildSdksFolderProperty, string.Empty));
+    }
+
+    /// <summary>
     /// Reads A in a run of its own.
     /// </summary>
     /// <param name="properties">The configured properties, or null for none.</param>

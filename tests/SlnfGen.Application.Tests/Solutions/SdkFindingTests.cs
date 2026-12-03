@@ -92,7 +92,7 @@ public sealed class SdkFindingTests
     }
 
     [Theory]
-    [InlineData(null, "~/.nuget/packages")]
+    [InlineData(null, "")]
     [InlineData("~/pk", "~/pk")]
     public void ResolvedProperties_OptionOn_KeepTheHomeFolderForTheReader(string? folder, string expected)
     {

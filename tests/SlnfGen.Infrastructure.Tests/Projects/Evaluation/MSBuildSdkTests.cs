@@ -72,6 +72,43 @@ public sealed class MSBuildSdkTests : IDisposable
     }
 
     [Fact]
+    public void OptionOn_WithoutAFolder_ReadsTheNuGetPackagesVariable()
+    {
+        // The NuGet default for the user: NUGET_PACKAGES when it is set (the probe stands in for the environment).
+        repository.WriteArcade(MSBuildSdkRepository.Version);
+        RecordingPackageProbe probe = new()
+        {
+            NuGetPackages = repository.Packages.FullPath,
+        };
+        var run = new EvaluationRun { PackageProbe = probe };
+
+        ProjectReferences references = repository.ReadWith(run, MSBuildSdkRepository.OptionOnWithTheDefaultFolder());
+
+        Edges(references).ShouldBeSamePathsAs(["B/B.csproj"]);
+        Findings(references, UnresolvedReferenceKind.SdkNotRead).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void OptionOn_WithoutAFolderOrVariable_LooksBelowTheHomeFolder()
+    {
+        // NUGET_PACKAGES unset: ~/.nuget/packages, so nothing of the test's package folder is read.
+        repository.WriteArcade(MSBuildSdkRepository.Version);
+        RecordingPackageProbe probe = new()
+        {
+            NuGetPackages = null,
+        };
+        var run = new EvaluationRun { PackageProbe = probe };
+
+        ProjectReferences references = repository.ReadWith(run, MSBuildSdkRepository.OptionOnWithTheDefaultFolder());
+
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        probe.Paths.ShouldNotBeEmpty();
+        probe.Paths[0].ShouldBe(Path.Combine(home, ".nuget", "packages"));
+        probe.Paths.ShouldNotContain(path => path.StartsWith(repository.Packages.FullPath, StringComparison.Ordinal));
+        Edges(references).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void OptionOn_SdkTargetsOfThePinnedVersion_IsFollowedWhereItIsImported()
     {
         // Directory.Build.targets imports the SDK's Sdk.targets, which adds a reference to C: the targets file is read too.

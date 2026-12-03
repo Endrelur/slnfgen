@@ -23,7 +23,7 @@ internal sealed class ConfigMSBuildSdksDocument
     /// Gets the package folder. Absent means the NuGet default for the user.
     /// </summary>
     [Description("The NuGet global packages folder that holds <id>/<version>/sdk. Relative to this file; ~ is the user's home. "
-        + "Default ~/.nuget/packages. The NUGET_PACKAGES variable is not read.")]
+        + "Default: the NuGet default, NUGET_PACKAGES when it is set, else ~/.nuget/packages.")]
     public string? PackageFolder
     {
         get; init;

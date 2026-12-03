@@ -14,13 +14,13 @@ internal sealed class SdkCatalog(IPackageFolderProbe probe, Func<string?> global
     private readonly Lazy<IReadOnlyDictionary<string, string>> pins =
         new(() => GlobalJsonPins.Read(globalJson()), LazyThreadSafetyMode.ExecutionAndPublication);
 
-    private readonly ConcurrentDictionary<(string Name, string Version, string Folder), SdkResolution> resolutions = new();
+    private readonly ConcurrentDictionary<(string Name, string Version, string? Folder), SdkResolution> resolutions = new();
 
     /// <summary>
     /// Decides what an SDK import leads to.
     /// </summary>
     /// <param name="sdk">The SDK the import names.</param>
-    /// <param name="packageFolder">The package folder of the msbuildSdks option, or null when the option is off.</param>
+    /// <param name="packageFolder">The package folder of the msbuildSdks option, empty for the NuGet default, or null when the option is off.</param>
     /// <returns>The outcome. An SDK that no file pins to a version is unpinned.</returns>
     public SdkResolution Resolve(SdkReference sdk, string? packageFolder)
     {
@@ -30,7 +30,7 @@ internal sealed class SdkCatalog(IPackageFolderProbe probe, Func<string?> global
             return SdkResolution.Unpinned;
         }
 
-        (string Name, string Version, string Folder) key = (sdk.Name, version, packageFolder ?? string.Empty);
+        (string Name, string Version, string? Folder) key = (sdk.Name, version, packageFolder);
         if (resolutions.TryGetValue(key, out SdkResolution? known))
         {
             return known;
@@ -39,6 +39,6 @@ internal sealed class SdkCatalog(IPackageFolderProbe probe, Func<string?> global
         return resolutions.GetOrAdd(key, entry => new SdkPackageLocator(probe).Locate(
             entry.Name,
             entry.Version,
-            entry.Folder.Length == 0 ? null : entry.Folder));
+            entry.Folder));
     }
 }
