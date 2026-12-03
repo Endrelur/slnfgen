@@ -95,6 +95,18 @@ internal sealed class ProjectState(
     public List<string> ImportChain { get; } = [];
 
     /// <summary>
+    /// Gets the files that a wildcard import reads, in import order, with the findings of its limits (accuracy-gaps T6).
+    /// </summary>
+    /// <param name="file">The file that holds the import.</param>
+    /// <param name="pattern">The import path, with * or ?.</param>
+    /// <param name="line">The line of the import.</param>
+    /// <returns>The files to read; empty when nothing matches or a limit stops the expansion.</returns>
+    public IReadOnlyList<string> WildcardFilesOf(SourceFile file, string pattern, int line)
+    {
+        return WildcardImport.FilesOf(this, file, pattern, line);
+    }
+
+    /// <summary>
     /// Gets or sets the number of imports that have been followed in this project.
     /// </summary>
     public int ImportsFollowed

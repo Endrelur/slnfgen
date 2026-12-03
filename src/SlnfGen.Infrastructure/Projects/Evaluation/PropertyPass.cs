@@ -160,16 +160,24 @@ internal sealed class PropertyPass(ProjectState state)
 
         if (path.IndexOfAny(['*', '?']) >= 0)
         {
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.ImportUndecided,
-                file.FullPath,
-                import.Line,
-                "wildcards in an import are not expanded in this version; the file is not read");
+            FollowWildcard(import, file, path, condition, level);
             return;
         }
 
         string full = ProjectPath.From(file.Directory).Combine(path).Value;
         LoadAndWalk(full, condition, level + 1, file.FullPath, import.Line);
+    }
+
+    /// <summary>
+    /// Follows a wildcard import: each file that the pattern matches is read at the place of the import, in import order, as a
+    /// literal import would be (accuracy-gaps T6).
+    /// </summary>
+    private void FollowWildcard(ImportStatement import, SourceFile file, string pattern, Verdict condition, int level)
+    {
+        foreach (string match in state.WildcardFilesOf(file, pattern, import.Line))
+        {
+            LoadAndWalk(match, condition, level + 1, file.FullPath, import.Line);
+        }
     }
 
     private void TriggerDirectoryBuild(DirectoryBuildKind kind, Verdict ambient, int level)

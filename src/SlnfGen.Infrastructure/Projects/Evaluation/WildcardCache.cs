@@ -11,6 +11,13 @@ internal sealed class WildcardCache(int maxMatches)
 {
     private readonly WildcardExpander expander = new(maxMatches);
     private readonly ConcurrentDictionary<string, Lazy<WildcardMatches>> entries = new(StringComparer.Ordinal);
+    private int expansions;
+
+    /// <summary>
+    /// Gets the number of patterns that the run expanded against the disk, one per key: a pattern shared by many projects is
+    /// expanded once.
+    /// </summary>
+    public int Expansions => Volatile.Read(ref expansions);
 
     /// <summary>
     /// Gets the matches of a pattern for an exclude set, expanding the pattern on the first request.
@@ -24,7 +31,11 @@ internal sealed class WildcardCache(int maxMatches)
         Lazy<WildcardMatches> entry = entries.GetOrAdd(
             key,
             _ => new Lazy<WildcardMatches>(
-                () => expander.Expand(fullPattern, fullExcludes),
+                () =>
+                {
+                    Interlocked.Increment(ref expansions);
+                    return expander.Expand(fullPattern, fullExcludes);
+                },
                 LazyThreadSafetyMode.ExecutionAndPublication));
         return entry.Value;
     }

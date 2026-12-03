@@ -14,7 +14,14 @@ internal sealed class WildcardWalk(
     int maxMatches,
     int maxDepth)
 {
-    private static readonly EnumerationOptions Options = new()
+    private static readonly EnumerationOptions FileOptions = new()
+    {
+        IgnoreInaccessible = true,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false,
+    };
+
+    private static readonly EnumerationOptions DirectoryOptions = new()
     {
         IgnoreInaccessible = true,
         RecurseSubdirectories = false,
@@ -24,6 +31,7 @@ internal sealed class WildcardWalk(
 
     private readonly List<string> found = [];
     private bool capped;
+    private int links;
 
     /// <summary>
     /// Walks the folder and returns what it matched.
@@ -39,16 +47,24 @@ internal sealed class WildcardWalk(
         }
 
         found.Sort(StringComparer.Ordinal);
-        return new WildcardMatches(found, Capped: false);
+        return new WildcardMatches(found, Capped: false, Links: links);
     }
 
     private bool Walk(string directory, int depth)
     {
-        foreach (string file in Directory.EnumerateFiles(directory, "*", Options))
+        // The files are enumerated with their attributes, so that a matching symbolic link is counted and not read; a link is never
+        // followed, so a link loop cannot make the walk go on.
+        foreach (FileInfo file in new DirectoryInfo(directory).EnumerateFiles("*", FileOptions))
         {
-            string path = JoinPath(directory, Path.GetFileName(file));
+            string path = JoinPath(directory, file.Name);
             if (!IsMatch(path))
             {
+                continue;
+            }
+
+            if (file.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                links++;
                 continue;
             }
 
@@ -66,7 +82,7 @@ internal sealed class WildcardWalk(
             return true;
         }
 
-        foreach (string subdirectory in Directory.EnumerateDirectories(directory, "*", Options))
+        foreach (string subdirectory in Directory.EnumerateDirectories(directory, "*", DirectoryOptions))
         {
             if (!Walk(subdirectory, depth + 1))
             {
