@@ -49,7 +49,7 @@ internal static class EvidenceBuilder
     /// <param name="sites">The sites that read a property.</param>
     /// <param name="projects">The projects whose evaluation reached the construct.</param>
     /// <param name="edges">The edges that the construct keeps or adds.</param>
-    /// <param name="moreSites">True when the caller already cut the sites at the cap, so that more existed.</param>
+    /// <param name="siteCount">The exact number of distinct sites, when the caller cut the list before it; null when the list is complete.</param>
     /// <returns>The element.</returns>
     public static FindingEvidence Build(
         EvidenceKind kind,
@@ -61,7 +61,7 @@ internal static class EvidenceBuilder
         IEnumerable<EvidenceSite> sites,
         IEnumerable<string> projects,
         IEnumerable<EvidenceEdge> edges,
-        bool moreSites = false)
+        int? siteCount = null)
     {
         List<string> names = [.. properties.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         List<EvidenceSite> siteList = [.. sites.Distinct().Order(SiteOrder)];
@@ -69,7 +69,8 @@ internal static class EvidenceBuilder
         // picked without sorting the whole list.
         List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal)];
         List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
-        bool truncated = moreSites || names.Count > MaxProperties || siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
+        int exactSites = siteCount ?? siteList.Count;
+        bool truncated = names.Count > MaxProperties || exactSites > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
         return new FindingEvidence(
             Kind: kind,
             File: file,
@@ -78,6 +79,7 @@ internal static class EvidenceBuilder
             Function: function,
             Dimension: dimension,
             Sites: [.. siteList.Take(MaxSites)],
+            SiteCount: exactSites,
             Projects: [.. projectList.Order(StringComparer.Ordinal).Take(MaxProjects)],
             ProjectCount: projectList.Count,
             Edges: [.. edgeList.Take(MaxEdges)],

@@ -79,7 +79,7 @@ public sealed class EvidenceFactTests : IDisposable
 
         ReferenceFact edge = (references.Facts ?? []).Single(fact => fact.Construct == UnresolvedReferenceKind.OperatingSystemEdge);
         edge.Target.ShouldBe("src/A/Win.csproj");
-        edge.DimensionName.ShouldBe("os");
+        edge.DimensionName.ShouldBe("operatingSystem");
         edge.DimensionValues.ShouldBe(["windows"]);
     }
 

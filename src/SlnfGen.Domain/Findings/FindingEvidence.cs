@@ -11,6 +11,7 @@ namespace SlnfGen.Domain.Findings;
 /// <param name="Function">The function that is not supported, or null.</param>
 /// <param name="Dimension">The dimension the construct depends on, or null.</param>
 /// <param name="Sites">The sites that read a property, sorted, at most the site cap.</param>
+/// <param name="SiteCount">The exact number of sites, which is zero when the construct has none.</param>
 /// <param name="Projects">The projects whose evaluation reached the construct, sorted, at most the project cap.</param>
 /// <param name="ProjectCount">The exact number of projects that reached the construct.</param>
 /// <param name="Edges">The edges that the construct keeps or adds, sorted, at most the edge cap.</param>
@@ -24,6 +25,7 @@ public sealed record FindingEvidence(
     string? Function,
     EvidenceDimension? Dimension,
     IReadOnlyList<EvidenceSite> Sites,
+    int SiteCount,
     IReadOnlyList<string> Projects,
     int ProjectCount,
     IReadOnlyList<EvidenceEdge> Edges,

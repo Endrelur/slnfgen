@@ -116,7 +116,7 @@ internal static class SolutionFindings
                 line: 0,
                 properties: [],
                 function: null,
-                dimension: new EvidenceDimension("os", [.. systems]),
+                dimension: new EvidenceDimension(EvidenceDimension.OperatingSystem, [.. systems]),
                 sites: [],
                 projects: [project.Value],
                 edges: [new EvidenceEdge(From: project.Value, To: target)])]);

@@ -28,6 +28,7 @@ public sealed class EvidenceCapTests
 
         FindingEvidence element = gen007.Evidence!.Single();
         element.Sites.Count.ShouldBe(50);
+        element.SiteCount.ShouldBe(51);
         element.Truncated.ShouldBeTrue();
         element.Sites[0].ShouldBe(new EvidenceSite("src/A/A.csproj", 1));
     }

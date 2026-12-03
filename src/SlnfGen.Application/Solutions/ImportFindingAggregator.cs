@@ -208,7 +208,7 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             sites: sites.Sites,
             projects: sites.Projects.Items,
             edges: [],
-            moreSites: sites.Overflow);
+            siteCount: sites.SiteCount);
     }
 
     private static EvidenceKind KindOf(UnresolvedReferenceKind kind, bool isFunction)
@@ -257,22 +257,24 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
     /// </summary>
     private sealed class PropertySites
     {
+        private readonly HashSet<EvidenceSite> seen = [];
         private readonly SortedSet<EvidenceSite> kept = new(SiteComparer);
 
+        /// <summary>
+        /// Gets the first sites in file and line order, at most the site cap. The rest are counted, not kept.
+        /// </summary>
         public IReadOnlyCollection<EvidenceSite> Sites => kept;
+
+        /// <summary>
+        /// Gets the number of distinct sites, exact however many there are.
+        /// </summary>
+        public int SiteCount => seen.Count;
 
         public ProjectList Projects { get; } = new();
 
-        private bool overflow;
-
-        /// <summary>
-        /// Gets a value that tells whether a site was left out because the cap was reached.
-        /// </summary>
-        public bool Overflow => overflow;
-
         public void Add(EvidenceSite site)
         {
-            if (kept.Contains(site))
+            if (!seen.Add(site))
             {
                 return;
             }
@@ -280,11 +282,8 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             if (kept.Count < EvidenceBuilder.MaxSites)
             {
                 kept.Add(site);
-                return;
             }
-
-            overflow = true;
-            if (SiteComparer.Compare(site, kept.Max) < 0)
+            else if (SiteComparer.Compare(site, kept.Max) < 0)
             {
                 kept.Remove(kept.Max!);
                 kept.Add(site);

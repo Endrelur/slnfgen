@@ -58,6 +58,7 @@ public sealed class EvidenceEndToEndTests : IDisposable
         repoRoot["projectCount"]!.GetValue<int>().ShouldBe(1);
         repoRoot["truncated"]!.GetValue<bool>().ShouldBeFalse();
         ItemText(repoRoot, "sites").ShouldBe("[{\"file\":\"src/A/A.csproj\",\"line\":3}]");
+        repoRoot["siteCount"]!.GetValue<int>().ShouldBe(1);
         ItemText(repoRoot, "projects").ShouldBe("[\"src/A/A.csproj\"]");
         // The unfilled fields are written as null, not left out: function and dimension.
         repoRoot.ContainsKey("function").ShouldBeTrue();
@@ -237,7 +238,7 @@ public sealed class EvidenceEndToEndTests : IDisposable
         JsonObject element = evidence[0]!.AsObject();
         element["kind"]!.GetValue<string>().ShouldBe("operatingSystemEdge");
         ItemText(element, "edges").ShouldBe("[{\"from\":\"src/A/A.csproj\",\"to\":\"src/B/B.csproj\"}]");
-        ItemText(element, "dimension").ShouldBe("{\"name\":\"os\",\"values\":[\"windows\"]}");
+        ItemText(element, "dimension").ShouldBe("{\"name\":\"operatingSystem\",\"values\":[\"windows\"]}");
     }
 
     [Fact]

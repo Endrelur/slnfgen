@@ -1,4 +1,5 @@
 using SlnfGen.Contracts.Projects;
+using SlnfGen.Domain.Findings;
 using SlnfGen.Domain.Projects;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -331,7 +332,7 @@ internal sealed class EvaluationWalk(
                 Line: 0,
                 Names: [],
                 Target: target,
-                DimensionName: "os",
+                DimensionName: EvidenceDimension.OperatingSystem,
                 DimensionValues: named));
         }
     }

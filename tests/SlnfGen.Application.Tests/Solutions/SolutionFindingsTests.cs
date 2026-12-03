@@ -127,5 +127,6 @@ public sealed class SolutionFindingsTests
         finding.Severity.ShouldBe(Severity.Info);
         finding.Message.ShouldContain("Reference 'Unix/Unix.csproj' in 'App/App.csproj' is kept: it exists only under linux, osx");
         finding.Hint.ShouldNotBeNull().ShouldContain("operatingSystems");
+        finding.Evidence.ShouldNotBeNull().Single().Dimension.ShouldNotBeNull().Name.ShouldBe("operatingSystem");
     }
 }

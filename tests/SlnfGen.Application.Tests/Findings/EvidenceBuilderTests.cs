@@ -121,6 +121,7 @@ public sealed class EvidenceBuilderTests
             Function: null,
             Dimension: null,
             Sites: [],
+            SiteCount: 0,
             Projects: [],
             ProjectCount: 0,
             Edges: [],

@@ -160,8 +160,9 @@ Each element of `evidence` has these fields. A field that does not apply is `nul
 | `line` | integer | The line of the construct, or `0` when it is not known. |
 | `properties` | array of strings | The property names that the construct reads, sorted; at most 50 (then `truncated` is `true`). |
 | `function` | string or `null` | The function that is not supported. It is set only for `unsupportedFunction`. |
-| `dimension` | object or `null` | `{ "name", "values" }`. It is set only for `operatingSystemEdge`, where `values` are the operating systems that add the edge, sorted. |
+| `dimension` | object or `null` | `{ "name", "values" }`. It is set only for `operatingSystemEdge`, where `name` is `operatingSystem` and `values` are the operating systems that add the edge, sorted. In this version `operatingSystem` is the only dimension name. |
 | `sites` | array of `{ "file", "line" }` | The places that read a property. At most 50, sorted by file and then line. |
+| `siteCount` | integer | The exact number of sites, so that a cut list can be told from a complete one. |
 | `projects` | array of strings | The projects whose evaluation reached the construct. At most 20: the 20 that sort first in ordinal order. |
 | `projectCount` | integer | The exact number of projects that reached the construct. |
 | `edges` | array of `{ "from", "to" }` | The edges that the construct keeps or adds. At most 50, sorted by `from` and then `to`. |
@@ -189,13 +190,13 @@ Windows:
       "properties": [],
       "function": null,
       "dimension": {
-        "name": "os",
+        "name": "operatingSystem",
         "values": [
           "windows"
         ]
       },
-      "under": [],
       "sites": [],
+      "siteCount": 0,
       "projects": [
         "App/App.csproj"
       ],
