@@ -10,10 +10,12 @@ namespace SlnfGen.Domain.Findings;
 /// <param name="Hint">An optional suggestion for fixing the finding.</param>
 /// <param name="Details">The items behind a summary message, shown in full at verbose output and in JSON.</param>
 /// <param name="Evidence">The facts behind the finding, for the JSON output only, or null when the finding carries none.</param>
+/// <param name="EvidenceOmitted">The number of facts that the output leaves out, after the element cap; zero when none were left out.</param>
 public sealed record Finding(
     string Id,
     Severity Severity,
     string Message,
     string? Hint = null,
     IReadOnlyList<string>? Details = null,
-    IReadOnlyList<FindingEvidence>? Evidence = null);
+    IReadOnlyList<FindingEvidence>? Evidence = null,
+    int EvidenceOmitted = 0);

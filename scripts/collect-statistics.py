@@ -282,7 +282,8 @@ def evidence_of(findings, solution_dir, checkout):
         if not isinstance(elements, list):
             continue
         for element in elements:
-            if not isinstance(element, dict):
+            # A marker of the element cap ({"kind": "truncated", "omitted": N}) is not a fact, so it is skipped.
+            if not isinstance(element, dict) or element.get("kind") == "truncated":
                 continue
             file_paths = paths([element.get("file")])
             index.files.update(file_paths)

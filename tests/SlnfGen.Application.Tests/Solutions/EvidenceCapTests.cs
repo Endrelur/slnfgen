@@ -102,11 +102,14 @@ public sealed class EvidenceCapTests
             aggregator.Add(Undecided("src/A/A.csproj", line, "reason"), Source);
         }
 
-        IReadOnlyList<FindingEvidence> elements = Summaries(aggregator).Single(finding => string.Equals(finding.Id, "GEN006", StringComparison.Ordinal)).Evidence!;
+        Finding finding = Summaries(aggregator).Single(item => string.Equals(item.Id, "GEN006", StringComparison.Ordinal));
+        IReadOnlyList<FindingEvidence> elements = finding.Evidence!;
 
         elements.Count.ShouldBe(200);
         elements.Select(element => element.Line).ShouldBe(Enumerable.Range(1, 200));
-        elements[^1].Truncated.ShouldBeTrue();
+        // The element cap is a count of what was left out, not a flag on the last element: that element's lists were not cut.
+        finding.EvidenceOmitted.ShouldBe(100);
+        elements[^1].Truncated.ShouldBeFalse();
     }
 
     private static List<Finding> Summaries(ImportFindingAggregator aggregator)

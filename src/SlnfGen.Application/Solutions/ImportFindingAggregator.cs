@@ -130,13 +130,16 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
     private Finding UndecidedFileFinding(List<UnresolvedReference> items)
     {
         List<UnresolvedReference> sorted = [.. items.OrderBy(item => item.Line).ThenBy(item => item.Reason, StringComparer.Ordinal)];
-        IReadOnlyList<FindingEvidence> evidence = collectEvidence ? EvidenceBuilder.Finish(sorted.Select(ElementOf)) : [];
+        (IReadOnlyList<FindingEvidence> Elements, int Omitted) evidence = collectEvidence
+            ? EvidenceBuilder.Finish(sorted.Select(ElementOf))
+            : ([], 0);
         if (items.Count == 1)
         {
             Finding single = SolutionFindings.ImportWarning(items[0]);
             return single with
             {
-                Evidence = evidence,
+                Evidence = evidence.Elements,
+                EvidenceOmitted = evidence.Omitted,
             };
         }
 
@@ -150,20 +153,24 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             Details = [.. sorted.Select(item => item.Line > 0
                 ? $"line {item.Line}: {TrimPeriod(item.Reason)}"
                 : TrimPeriod(item.Reason))],
-            Evidence = evidence,
+            Evidence = evidence.Elements,
+            EvidenceOmitted = evidence.Omitted,
         };
     }
 
     private Finding UndefinedPropertiesFinding()
     {
         List<string> names = [.. undefinedProperties.Keys.OrderBy(name => name, StringComparer.Ordinal)];
-        IReadOnlyList<FindingEvidence> evidence = collectEvidence ? EvidenceBuilder.Finish(names.Select(PropertyElement)) : [];
+        (IReadOnlyList<FindingEvidence> Elements, int Omitted) evidence = collectEvidence
+            ? EvidenceBuilder.Finish(names.Select(PropertyElement))
+            : ([], 0);
         if (names.Count == 1)
         {
             Finding single = SolutionFindings.ImportWarning(undefinedProperties[names[0]]);
             return single with
             {
-                Evidence = evidence,
+                Evidence = evidence.Elements,
+                EvidenceOmitted = evidence.Omitted,
             };
         }
 
@@ -174,7 +181,8 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
         {
             Message = $"{names.Count} properties are not defined, so they count as empty: {shown}{more}.",
             Details = [.. names.Select(name => $"{name}: {undefinedProperties[name].Reason}")],
-            Evidence = evidence,
+            Evidence = evidence.Elements,
+            EvidenceOmitted = evidence.Omitted,
         };
     }
 

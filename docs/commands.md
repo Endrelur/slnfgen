@@ -167,9 +167,13 @@ Each element of `evidence` has these fields. A field that does not apply is `nul
 | `projectCount` | integer | The exact number of projects that reached the construct. |
 | `edges` | array of `{ "from", "to" }` | The edges that the construct keeps or adds. At most 50, sorted by `from` and then `to`. |
 | `edgeCount` | integer | The exact number of edges. |
-| `truncated` | boolean | `true` when one of the lists was cut at its cap. On a finding with more than 200 elements, only the first 200 are kept, and the last of them is marked `true`. |
+| `truncated` | boolean | `true` when one of this element's lists (`properties`, `sites`, `projects` or `edges`) was cut at its cap. It says nothing about the finding. |
 
-The elements of one finding are sorted by file, then line, then kind, and there are at most 200 of them. The sites of a property
+The elements of one finding are sorted by file, then line, then kind, and there are at most 200 of them. When a finding has more,
+its `evidence` array ends with one marker object, `{ "kind": "truncated", "omitted": N }`, where `N` is the exact number of
+elements that are not shown. The marker is not a fact: it has no `file`, and a consumer reads it by its `kind` and skips it.
+
+The sites of a property
 (GEN007) are the places that read it, and each property is one element. The evidence is collected only for `--format json`, so a text
 run does not pay for it.
 

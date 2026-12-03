@@ -68,9 +68,10 @@ public sealed class EvidenceBuilderTests
             elements.Add(Element(line, EvidenceKind.UndefinedProperty));
         }
 
-        IReadOnlyList<FindingEvidence> kept = EvidenceBuilder.Finish(elements);
+        (IReadOnlyList<FindingEvidence> kept, int omitted) = EvidenceBuilder.Finish(elements);
 
         kept.Count.ShouldBe(200);
+        omitted.ShouldBe(0);
         kept[^1].Truncated.ShouldBeFalse();
     }
 
@@ -84,7 +85,7 @@ public sealed class EvidenceBuilderTests
             Element(7, EvidenceKind.OperatingSystemEdge),
         };
 
-        IReadOnlyList<FindingEvidence> ordered = EvidenceBuilder.Finish(elements);
+        (IReadOnlyList<FindingEvidence> ordered, _) = EvidenceBuilder.Finish(elements);
 
         ordered.Select(element => element.Kind).ShouldBe([EvidenceKind.OperatingSystemEdge, EvidenceKind.UndefinedProperty]);
     }

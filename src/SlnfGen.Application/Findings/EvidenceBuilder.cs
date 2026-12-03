@@ -88,25 +88,16 @@ internal static class EvidenceBuilder
     }
 
     /// <summary>
-    /// Orders the elements of a finding by file, line and kind, and keeps at most the element cap. When elements are cut, the last
-    /// kept element is marked truncated.
+    /// Orders the elements of a finding by file, line and kind, and keeps at most the element cap. The number of elements
+    /// that are left out is returned as a count, so that the output can say how many were not shown.
     /// </summary>
     /// <param name="elements">The elements, in any order.</param>
-    /// <returns>The elements of the finding.</returns>
-    public static IReadOnlyList<FindingEvidence> Finish(IEnumerable<FindingEvidence> elements)
+    /// <returns>The kept elements, and the number of elements that were left out.</returns>
+    public static (IReadOnlyList<FindingEvidence> Elements, int Omitted) Finish(IEnumerable<FindingEvidence> elements)
     {
         List<FindingEvidence> sorted = [.. elements.Distinct().Order(ElementOrder)];
-        if (sorted.Count <= MaxElements)
-        {
-            return sorted;
-        }
-
-        List<FindingEvidence> kept = [.. sorted.Take(MaxElements)];
-        kept[^1] = kept[^1] with
-        {
-            Truncated = true,
-        };
-        return kept;
+        int omitted = Math.Max(0, sorted.Count - MaxElements);
+        return ([.. sorted.Take(MaxElements)], omitted);
     }
 
     private static int CompareSites(EvidenceSite left, EvidenceSite right)

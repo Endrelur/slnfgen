@@ -1207,8 +1207,8 @@ class EvidenceRunTests(unittest.TestCase):
 
 
 def evidence_element(kind, file=None, sites=(), projects=(), edges=()):
-    return {"kind": kind, "file": file, "line": 0, "properties": [], "function": None, "dimension": None, "under": [],
-            "sites": [{"file": name, "line": 1} for name in sites], "projects": list(projects),
+    return {"kind": kind, "file": file, "line": 0, "properties": [], "function": None, "dimension": None,
+            "sites": [{"file": name, "line": 1} for name in sites], "siteCount": len(sites), "projects": list(projects),
             "projectCount": len(projects), "edges": [{"from": a, "to": b} for a, b in edges],
             "edgeCount": len(edges), "truncated": False}
 
@@ -1325,6 +1325,20 @@ class EvidenceRuleTests(unittest.TestCase):
             index = collect.evidence_of([evidence_finding(evidence_element("undecidedCondition", file="..\\A\\A.csproj"))],
                                         solution_dir, root)
             self.assertIn("A/A.csproj", index.files)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_the_truncation_marker_after_the_elements_is_not_a_fact(self):
+        # The output ends a finding with {"kind": "truncated", "omitted": N} when elements were left out: it is not an
+        # element, so it adds no file, project or site to the index, and the elements before it are read as usual.
+        marker = {"kind": "truncated", "omitted": 5}
+        root = tempfile.mkdtemp(prefix="marker-")
+        try:
+            index = collect.evidence_of([evidence_finding(evidence_element("undecidedCondition", file="src/A/A.csproj"), marker)],
+                                        root, root)
+            self.assertEqual({"src/A/A.csproj"}, index.files)
+            self.assertEqual(set(), index.undefined_projects)
+            self.assertEqual(set(), index.undefined_sites)
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
