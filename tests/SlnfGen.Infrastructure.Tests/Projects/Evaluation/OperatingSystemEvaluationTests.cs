@@ -128,6 +128,7 @@ public sealed class OperatingSystemEvaluationTests : IDisposable
     public void ListedSystems_AreTheOnlyOnesEvaluated_AndAnEdgeOfEachIsNotReported()
     {
         // operatingSystems: [linux, osx] evaluates two systems. Unix is in both, so it is not an edge of only some of them; Win is not evaluated.
+        // The two systems decide every condition alike, so osx shares the linux evaluation and runs no pass of its own.
         WriteProject(
             string.Empty,
             "<ProjectReference Include=\"Win.csproj\" Condition=\"$([MSBuild]::IsOSPlatform('Windows'))\" />\n"
@@ -138,7 +139,8 @@ public sealed class OperatingSystemEvaluationTests : IDisposable
 
         Edges(references).ShouldBeSamePathsAs(["src/A/Unix.csproj"]);
         OperatingSystemReasons(references).ShouldBeEmpty();
-        run.PassCount.ShouldBe(2);
+        run.PassCount.ShouldBe(1);
+        run.Dimensions.Of(EvaluationDimension.SharedOperatingSystem).ShouldBe(1);
     }
 
     [Fact]

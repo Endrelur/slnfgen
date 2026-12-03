@@ -34,18 +34,50 @@ internal sealed class ProjectEvaluator(
         ChainRelevance chain = run.Chains.For(run.ChainKeys.For(body, source, run, globals), run);
         EvaluationPasses passes = new(run, solutionDirectory, solutionProjects, document, source, body, chain, globals);
         IReadOnlyList<string> systems = DimensionValues.SystemsOf(configuredProperties);
+        IReadOnlyList<string> otherSystems = run.SharesSystems && systems.Count > 1 ? [.. systems.Skip(1)] : [];
         ProjectState first = passes.Evaluate(
             passes.FirstScope(),
             DimensionValues.FirstEvaluation(configuredProperties, systems[0]),
             scope => DimensionUse.KeepsMarks(scope, configuredProperties),
+            otherSystems,
             out ProjectScope scope);
         var use = DimensionUse.Of(scope.Names, configuredProperties);
-        if (!use.Any || (!use.Configuration && !use.Platform && !use.OperatingSystem && !FrameworkDimension.IsCrossTargeting(first.Properties)))
+        if (IsComplete(use, first, otherSystems.Count))
         {
             return Collect(first, project);
         }
 
         return new EvaluationWalk(run, passes, solutionDirectory, configuredProperties, use, source, scope, systems).Run(first, project);
+    }
+
+    /// <summary>
+    /// Tells whether the first evaluation gives the project's references on its own: no dimension is enumerated, or only the
+    /// operating systems, and the other systems took the first evaluation as it is, so they add no edge, finding or GEN010.
+    /// </summary>
+    private bool IsComplete(DimensionUse use, ProjectState first, int otherSystems)
+    {
+        if (!use.Any)
+        {
+            return true;
+        }
+
+        if (use.Configuration || use.Platform || FrameworkDimension.IsCrossTargeting(first.Properties))
+        {
+            return false;
+        }
+
+        if (!use.OperatingSystem)
+        {
+            return true;
+        }
+
+        if (first.Views is not { SharesEverything: true })
+        {
+            return false;
+        }
+
+        run.Dimensions.Count(EvaluationDimension.SharedOperatingSystem, otherSystems);
+        return true;
     }
 
     private ProjectReferences Collect(ProjectState state, ProjectPath project)

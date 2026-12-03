@@ -4,19 +4,39 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
 /// Collects what the evaluation of one project could not decide: the undefined properties, the references in the project file
-/// that are skipped, and the constructs and files that the evaluator notes. The findings keep the order of the evaluation.
+/// that are skipped, and the constructs and files that the evaluator notes. The findings keep the order of the evaluation. The
+/// diagnostics of another operating system, in an evaluation that the systems share, are the first system's until a statement
+/// records something else for it; only then do they keep findings of their own.
 /// </summary>
 /// <param name="solutionDirectory">The folder that the reported paths are relative to.</param>
 /// <param name="cache">The findings of the run, so that a finding that many projects share is made once.</param>
-internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, FindingCache cache)
+/// <param name="leader">The diagnostics of the first operating system, for the diagnostics of another one, or null.</param>
+internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, FindingCache cache, EvaluationDiagnostics? leader = null)
 {
     private readonly List<UnresolvedReference> findings = [];
     private readonly List<string> undefinedNames = [];
+    private List<EvaluationDiagnostics>? followers;
+
+    // The diagnostics of another system hold only what one statement recorded, until they differ from the leader's.
+    private bool separate = leader is null;
+    private int leaderFindings;
+    private int leaderUndefined;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether what is recorded stays here, rather than also going to the diagnostics of the
+    /// other operating systems: while a statement whose inputs differ by system is evaluated, or once the systems no longer
+    /// share the evaluation.
+    /// </summary>
+    public bool Muted
+    {
+        get;
+        set;
+    }
 
     /// <summary>
     /// Gets the findings, in the order they were made.
     /// </summary>
-    public IReadOnlyList<UnresolvedReference> Findings => findings;
+    public IReadOnlyList<UnresolvedReference> Findings => separate ? findings : leader!.findings;
 
     /// <summary>
     /// Records a property that is used but not defined. It counts as empty, and each name is recorded once per project.
@@ -30,6 +50,53 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         {
             findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
         }
+
+        if (followers is not null && !Muted)
+        {
+            foreach (EvaluationDiagnostics follower in followers)
+            {
+                follower.Undefined(name, file, line);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Starts a statement that another operating system evaluates on its own, before the first system evaluates it.
+    /// </summary>
+    public void BeginStatement()
+    {
+        if (!separate)
+        {
+            findings.Clear();
+            undefinedNames.Clear();
+            leaderFindings = leader!.findings.Count;
+            leaderUndefined = leader.undefinedNames.Count;
+        }
+    }
+
+    /// <summary>
+    /// Ends a statement that another operating system evaluated on its own, after the first system evaluated it. When the two
+    /// recorded the same, the diagnostics stay the first system's; otherwise they keep their own from now on.
+    /// </summary>
+    public void EndStatement()
+    {
+        if (separate)
+        {
+            return;
+        }
+
+        if (SameTail(findings, leader!.findings, leaderFindings) && SameNames(undefinedNames, leader.undefinedNames, leaderUndefined))
+        {
+            findings.Clear();
+            undefinedNames.Clear();
+            return;
+        }
+
+        findings.InsertRange(0, leader.findings.Take(leaderFindings));
+        undefinedNames.InsertRange(0, leader.undefinedNames.Take(leaderUndefined));
+        separate = true;
+        leader.followers ??= [];
+        leader.followers.Add(this);
     }
 
     /// <summary>
@@ -41,7 +108,7 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     /// <param name="line">The line of the element.</param>
     public void Reference(UnresolvedReferenceKind kind, string text, string reason, int line)
     {
-        findings.Add(new UnresolvedReference(Include: text, Reason: reason, Kind: kind, Line: line));
+        Add(new UnresolvedReference(Include: text, Reason: reason, Kind: kind, Line: line));
     }
 
     /// <summary>
@@ -62,7 +129,7 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         string first = "",
         string second = "")
     {
-        findings.Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
+        Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
     }
 
     /// <summary>
@@ -75,15 +142,79 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         return cache.Display(solutionDirectory, fullPath);
     }
 
-    private bool IsFirstUndefined(string name)
+    private static bool SameTail(List<UnresolvedReference> own, List<UnresolvedReference> shared, int start)
     {
-        // A project reads a few dozen undefined names at most, so a list is smaller and as fast as a set.
-        foreach (string known in undefinedNames)
+        if (own.Count != shared.Count - start)
         {
-            if (string.Equals(known, name, StringComparison.OrdinalIgnoreCase))
+            return false;
+        }
+
+        for (int index = 0; index < own.Count; index++)
+        {
+            if (!own[index].Equals(shared[start + index]))
             {
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    private static bool SameNames(List<string> own, List<string> shared, int start)
+    {
+        if (own.Count != shared.Count - start)
+        {
+            return false;
+        }
+
+        for (int index = 0; index < own.Count; index++)
+        {
+            if (!string.Equals(own[index], shared[start + index], StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Contains(List<string> names, int count, string name)
+    {
+        for (int index = 0; index < count; index++)
+        {
+            if (string.Equals(names[index], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void Add(UnresolvedReference finding)
+    {
+        findings.Add(finding);
+        if (followers is not null && !Muted)
+        {
+            foreach (EvaluationDiagnostics follower in followers)
+            {
+                follower.Add(finding);
+            }
+        }
+    }
+
+    private bool IsFirstUndefined(string name)
+    {
+        // A project reads a few dozen undefined names at most, so a list is smaller and as fast as a set. The diagnostics of
+        // another system that are still the leader's have seen the names that the leader had seen when the statement began.
+        if (!separate && Contains(leader!.undefinedNames, leaderUndefined, name))
+        {
+            return false;
+        }
+
+        if (Contains(undefinedNames, undefinedNames.Count, name))
+        {
+            return false;
         }
 
         undefinedNames.Add(name);

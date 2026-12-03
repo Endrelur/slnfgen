@@ -26,4 +26,14 @@ internal sealed class DimensionCounts
     {
         Interlocked.Increment(ref counts[(int)dimension]);
     }
+
+    /// <summary>
+    /// Counts several evaluations of a dimension.
+    /// </summary>
+    /// <param name="dimension">The dimension.</param>
+    /// <param name="evaluations">The number of evaluations.</param>
+    public void Count(EvaluationDimension dimension, int evaluations)
+    {
+        Interlocked.Add(ref counts[(int)dimension], evaluations);
+    }
 }

@@ -15,6 +15,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </remarks>
 internal sealed class PropertyPass(ProjectState state)
 {
+    private readonly PropertyAssignment assignment = new(state);
     private const int MaxDepth = 16;
     private const int MaxImports = 64;
     private const int MaxImportElements = 1_000;
@@ -46,7 +47,7 @@ internal sealed class PropertyPass(ProjectState state)
             switch (statement)
             {
                 case PropertyStatement property:
-                    Assign(property, file, ambient);
+                    assignment.Assign(property, file, ambient);
                     break;
                 case BlockStatement { Kind: BlockKind.Items } items:
                     state.DeferredItems.Add(new DeferredItem(items, file, ambient));
@@ -64,34 +65,6 @@ internal sealed class PropertyPass(ProjectState state)
                     state.DeferredItems.Add(new DeferredItem(item, file, ambient));
                     break;
             }
-        }
-    }
-
-    private void Assign(PropertyStatement property, SourceFile file, Verdict ambient)
-    {
-        var condition = Verdict.And(ambient, state.ConditionOf(property.ConditionText, file, file.Directory, property.Line));
-        if (condition.IsFalse)
-        {
-            return;
-        }
-
-        ValueOutcome value;
-        if (condition.IsUnknown)
-        {
-            NoteUnknownCondition(file, property.Line, "the condition on property '{0}' could not be decided: {1}", property.Name, condition.Reason);
-            value = ValueOutcome.Unknown(condition.Reason);
-        }
-        else
-        {
-            value = state.Expand(property.ValueText, file, property.Line);
-        }
-
-        // The marked text is taken before the assignment, so that a value that reads its own property sees the old mark.
-        string? marked = value.IsKnown ? state.MarkedTextOf(property.ValueText, file, property.Line) : null;
-        state.Properties.Assign(property.Name, value);
-        if (marked is not null)
-        {
-            state.Properties.Mark(property.Name, marked);
         }
     }
 
@@ -201,6 +174,7 @@ internal sealed class PropertyPass(ProjectState state)
 
     private void TriggerDirectoryBuild(DirectoryBuildKind kind, Verdict ambient, int level)
     {
+        state.Views?.CheckDirectReads();
         if (kind == DirectoryBuildKind.Props ? state.PropsDone : state.TargetsDone)
         {
             return;

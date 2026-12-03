@@ -18,9 +18,11 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
     /// Adds the references and the findings of one evaluation.
     /// </summary>
     /// <param name="state">The state at the end of the evaluation.</param>
+    /// <param name="findings">The findings of the evaluation: the state's own, or those of another operating system that shares
+    /// the state.</param>
     /// <param name="isOuter">True for the outer evaluation of a multi-target project, which does not report TargetFramework as
     /// undefined.</param>
-    public void Add(ProjectState state, bool isOuter)
+    public void Add(ProjectState state, IReadOnlyList<UnresolvedReference> findings, bool isOuter)
     {
         foreach (ProjectPath target in state.References.Targets)
         {
@@ -28,7 +30,7 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
         }
 
         Dictionary<UnresolvedReference, int> counted = [];
-        foreach (UnresolvedReference finding in state.Diagnostics.Findings)
+        foreach (UnresolvedReference finding in findings)
         {
             if (!isOuter || !FrameworkDimension.IsUndefinedFramework(finding))
             {

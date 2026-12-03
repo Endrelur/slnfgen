@@ -52,12 +52,15 @@ internal sealed class EvaluationPasses(
     /// <param name="properties">The global properties of the evaluation: the configured ones, and the dimension values.</param>
     /// <param name="keepsMarks">True when the evaluation records the marked texts of the values that read an undefined
     /// property.</param>
+    /// <param name="otherSystems">The operating systems that share the evaluation when the scope reads the operating system,
+    /// or none.</param>
     /// <param name="last">The scope of the last pass, whose names a further evaluation of the project can start with.</param>
     /// <returns>The state at the end of the evaluation.</returns>
     public ProjectState Evaluate(
         ProjectScope first,
         IReadOnlyDictionary<string, string> properties,
         Func<ProjectScope, bool> keepsMarks,
+        IReadOnlyList<string> otherSystems,
         out ProjectScope last)
     {
         ProjectScope scope = first;
@@ -73,6 +76,11 @@ internal sealed class EvaluationPasses(
                 body,
                 solutionProjects,
                 keepsMarks: keepsMarks(scope));
+            if (otherSystems.Count > 0 && scope.Names.Contains(OperatingSystems.ReadName))
+            {
+                state.ShareSystems(otherSystems, properties);
+            }
+
             NoteExternalImports(state);
             state.ImportChain.Add(source.FullPath);
             IReadOnlyList<Statement> slice = new StatementSlicer(scope.Names, body, run).Slice(document.Body);
@@ -81,6 +89,7 @@ internal sealed class EvaluationPasses(
             {
                 NoteUnreadMisses(scope, state);
                 new ItemPass(state).Run();
+                state.Views?.CheckDirectReads();
                 last = scope;
                 return state;
             }

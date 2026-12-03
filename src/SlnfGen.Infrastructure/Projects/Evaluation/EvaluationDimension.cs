@@ -24,4 +24,10 @@ internal enum EvaluationDimension
     /// The operating system: one outer evaluation per operating system, with the internal global property of the system, and $(OS) derived from it.
     /// </summary>
     OperatingSystem,
+
+    /// <summary>
+    /// An evaluation of an operating system that the evaluation of the first system answers: its inputs differ from the first
+    /// system's only where the outcome is the same, so it costs no pass.
+    /// </summary>
+    SharedOperatingSystem,
 }

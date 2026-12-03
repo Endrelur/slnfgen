@@ -14,6 +14,7 @@ internal sealed class EvaluationRun
     private readonly Lock solutionGate = new();
     private int parsedCount;
     private int passCount;
+    private int systemViewEvaluations;
     private int treeGatherings;
     private string? solutionDirectory;
 
@@ -61,6 +62,17 @@ internal sealed class EvaluationRun
         get;
         init;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the evaluation of the first operating system answers the others when their inputs
+    /// differ only where the outcome is the same. A product run always shares; a test turns it off to compare with a run that
+    /// evaluates each system on its own.
+    /// </summary>
+    internal bool SharesSystems
+    {
+        get;
+        init;
+    } = true;
 
     /// <summary>
     /// Gets the remembered evaluations of the run.
@@ -161,6 +173,22 @@ internal sealed class EvaluationRun
     /// that its relevant names do not account for and starts again.
     /// </summary>
     public int PassCount => Volatile.Read(ref passCount);
+
+    /// <summary>
+    /// Gets the number of conditions and values that were evaluated for an operating system other than the first, in an
+    /// evaluation that the systems share, rather than taken from an earlier evaluation. It grows with the statements whose
+    /// inputs differ by system, not with the projects.
+    /// </summary>
+    public int SystemViewEvaluations => Memo.ViewEvaluations + Volatile.Read(ref systemViewEvaluations);
+
+    /// <summary>
+    /// Counts one condition or value of a project body that was evaluated for an operating system other than the first; those
+    /// of imported files are counted by the memo.
+    /// </summary>
+    public void CountSystemViewEvaluation()
+    {
+        Interlocked.Increment(ref systemViewEvaluations);
+    }
 
     /// <summary>
     /// Gets the number of evaluations of this run for the values of each dimension.
