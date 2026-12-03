@@ -147,7 +147,7 @@ The operating-system functions are `MSBuild::IsOSPlatform(name)`, `MSBuild::IsOS
 - An edge that is Unknown in any evaluation is kept and reported, as today.
 - Findings: the `FindingCache` key (`NoteKey`, `FindingCache.cs:53` and `:101`: solution folder, kind, file, line, message, arguments) already makes the same construct one finding across projects; it does the same across evaluations. A construct that is undecided only under some dimension values gets those values in its evidence (`under`).
 - GEN007 is not reported for `TargetFramework` in the outer evaluation of a multi-target project, because MSBuild leaves it empty there too; it is reported for `Configuration` and `Platform` only when the dimension is fixed to an empty value.
-- An edge that some but not all operating systems add is listed once in GEN010 (information), with the systems in the evidence. Edges that only some configurations, platforms or frameworks add are not reported: MSBuild's union has them.
+- An edge that some but not all operating systems add is reported once, as one GEN010 (information) per edge: the project that holds the reference and its target, with the systems that add it in the evidence. A GEN010 count is a count of edges; one edge can explain several extra projects, because every start whose closure reaches the edge gains its target. Edges that only some configurations, platforms or frameworks add are not reported: MSBuild's union has them.
 
 ### Budget
 

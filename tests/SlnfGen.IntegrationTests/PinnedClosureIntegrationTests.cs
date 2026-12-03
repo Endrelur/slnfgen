@@ -9,7 +9,8 @@ namespace SlnfGen.IntegrationTests;
 /// Checks the five pinned repositories (sdk, roslyn, aspnetcore, garnet and iot) against the reference closure of the union oracle
 /// (accuracy-gaps T2, scenario 70). Every project of each solution is a start. The current build writes one filter per start, with
 /// its dependencies. Against the 0.2.0 closures committed under Golden/closures-0.2.0, no start loses a member that the reference
-/// closure has, and every member that a start gains is in the reference closure of that start.
+/// closure has, and every member that a start gains is in the reference closure of that start or is explained by a GEN010 edge (an edge that
+/// exists only under some operating systems): its project is in the start's closure, and the member is the edge's target or is in its closure.
 /// </summary>
 [Trait("Category", "Integration")]
 [Trait("Repo", "pinned")]
@@ -71,7 +72,8 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
         Dictionary<string, string> properties = PropertiesOf(pin, folder);
         using var workspace = new TempWorkspace();
 
-        Dictionary<string, HashSet<string>> current = FilterClosures.Of(solution, golden.Projects, properties, workspace.FullPath);
+        FilterClosureRun run = FilterClosures.Of(solution, golden.Projects, properties, workspace.FullPath);
+        Dictionary<string, HashSet<string>> current = run.Closures;
 
         // The oracle takes the project types of msbuild_closure.py (its scope, which T9 widens); other entries have no ground truth.
         IReadOnlyList<string> oracleStarts = [.. golden.Projects.Where(IsOracleProject)];
@@ -85,11 +87,11 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
             [UnionSpec],
             allowIncomplete: true);
 
-        ClosureComparison comparison = Compare(golden, current, reference);
+        ClosureComparison comparison = Compare(golden, current, reference, run.OperatingSystemEdges);
         output.WriteLine($"{name}: {golden.Projects.Count} starts ({comparison.OutOfScope} out of the oracle's scope, "
             + $"{comparison.NotEvaluatedStarts.Count} in scope without a reference: {string.Join(", ", comparison.NotEvaluatedStarts)}), "
             + $"0.2.0 members {comparison.GoldenMembers}, "
-            + $"now {comparison.CurrentMembers}, gained {comparison.Gained}, gained and not in the reference {comparison.Unexplained.Count}, "
+            + $"now {comparison.CurrentMembers}, gained {comparison.Gained}, gained and not explained {comparison.Unexplained.Count}, "
             + $"lost and in the reference {comparison.Lost.Count}");
         IReadOnlyList<string> expectedUnevaluated = KnownUnevaluated.TryGetValue(name, out string[]? known) ? known : [];
         comparison.NotEvaluatedStarts.Order(StringComparer.Ordinal).ToList().ShouldBe(
@@ -105,7 +107,8 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
     private static ClosureComparison Compare(
         PinnedGolden golden,
         Dictionary<string, HashSet<string>> current,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> reference)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> reference,
+        IReadOnlyList<OperatingSystemEdge> edges)
     {
         var comparison = new ClosureComparison();
         foreach (int index in golden.Closures.Keys.Order())
@@ -136,7 +139,7 @@ public sealed class PinnedClosureIntegrationTests(ITestOutputHelper output)
             foreach (string member in now.Where(member => !before.Contains(member)))
             {
                 comparison.Gained++;
-                if (!want.Contains(member))
+                if (!GainExplanation.IsExplained(start, member, want, current, edges))
                 {
                     comparison.Unexplained.Add($"{start} gains {member}");
                 }
