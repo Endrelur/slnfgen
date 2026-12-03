@@ -23,10 +23,10 @@ internal static class FilterTableBuilder
         foreach (FilterOutcome filter in filters)
         {
             table.AddRow(
-                TextFormatting.Escape(filter.FilterName),
+                TextFormatting.EscapeLine(filter.FilterName),
                 FormattableString.Invariant($"{filter.ProjectCount}"),
                 StatusMarkup(filter),
-                TextFormatting.Escape(filter.OutputPath));
+                TextFormatting.EscapeLine(filter.OutputPath));
         }
 
         return table;

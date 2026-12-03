@@ -23,7 +23,7 @@ internal sealed class TextFailureRenderer(IAnsiConsole console) : IFailureRender
         console.MarkupLine($"[red]Error:[/] {TextFormatting.Escape(error.Message)}");
         if (error.Path is not null)
         {
-            console.MarkupLine($"[dim]Path:[/] {TextFormatting.Escape(error.Path)}");
+            console.MarkupLine($"[dim]Path:[/] {TextFormatting.EscapeLine(error.Path)}");
         }
     }
 }

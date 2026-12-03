@@ -32,6 +32,18 @@ internal static class TextFormatting
         return Markup.Escape(HasControlCharacter(text) ? ReplaceControlCharacters(text) : text);
     }
 
+    /// <summary>
+    /// Makes a value safe to print as one line of terminal markup, as <see cref="Escape"/> does, and also shows a newline and a
+    /// carriage return as the visible escapes \n and \r, so that a file name in a finding cannot start a line of its own.
+    /// </summary>
+    /// <param name="text">The text to print on one line.</param>
+    /// <returns>The text with line breaks shown, control characters replaced and markup escaped.</returns>
+    public static string EscapeLine(string text)
+    {
+        bool breaks = text.Contains('\n', StringComparison.Ordinal) || text.Contains('\r', StringComparison.Ordinal);
+        return Escape(breaks ? text.Replace("\n", "\\n", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal) : text);
+    }
+
     private static bool HasControlCharacter(string text)
     {
         foreach (char character in text)
