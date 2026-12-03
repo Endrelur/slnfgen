@@ -25,9 +25,10 @@ internal static class SolutionFindings
     /// <returns>The finding GEN008.</returns>
     public static Finding WebSiteEntry(SolutionWebSite site, string solutionFile)
     {
+        string address = WebAddress.Shown(site.Address);
         string subject = string.IsNullOrEmpty(site.Name)
-            ? $"Solution entry '{site.Address}' is a web site"
-            : $"Solution entry '{site.Name}' is a web site ('{site.Address}')";
+            ? $"Solution entry '{address}' is a web site"
+            : $"Solution entry '{site.Name}' is a web site ('{address}')";
         return new Finding(
             Id: "GEN008",
             Severity: Severity.Info,

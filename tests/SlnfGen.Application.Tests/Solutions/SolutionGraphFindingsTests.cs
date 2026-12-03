@@ -91,6 +91,37 @@ public sealed class SolutionGraphFindingsTests
         Load().Findings.ShouldBeFinding("GEN008", Severity.Info, "http://localhost:3961");
     }
 
+    [Theory]
+    [InlineData("http://admin:hunter2@host:8080/app?token=QUERYSECRET#fragsecret", "http://host:8080/app")]
+    [InlineData("https://ghp_tokensecret@github.com/x/", "https://github.com/x/")]
+    [InlineData("http://u:p@ss@host/", "http://host/")]
+    [InlineData("HTTP://host?token=QUERYSECRET", "HTTP://host")]
+    public void Load_WebSiteEntryWithCredentialsOrQuery_PrintsSchemeHostAndPathOnly(string address, string shown)
+    {
+        // Security review F11: the user info, the query and the fragment of a web site address are never printed.
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: null, address: address));
+
+        Finding finding = Load().Findings.Single(item => string.Equals(item.Id, "GEN008", StringComparison.Ordinal));
+
+        finding.Message.ShouldContain($"'{shown}'");
+        foreach (string secret in new[] { "admin", "hunter2", "QUERYSECRET", "fragsecret", "tokensecret", "p@ss", "u:" })
+        {
+            finding.Message.ShouldNotContain(secret);
+        }
+    }
+
+    [Fact]
+    public void Load_WebSiteEntryWithAVeryLongAddress_IsShortened()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: null, address: "http://" + new string('h', 200_000) + "/"));
+
+        Load().Findings.Single(item => string.Equals(item.Id, "GEN008", StringComparison.Ordinal)).Message.Length.ShouldBeLessThan(400);
+    }
+
     private SolutionGraphSet Load()
     {
         return ResultAssertions.ValueOf(SolutionGraphLoading.Load(bench, 1, CancellationToken.None, SolutionPath));

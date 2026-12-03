@@ -76,6 +76,24 @@ public sealed class WebSiteEntryTests : IDisposable
         model.WebSites.ShouldBe([new SolutionWebSite(Name: null, Address: WebSiteAddress)]);
     }
 
+    [Fact]
+    public void ReadSlnx_HttpEntryThatUriRejects_IsStillAWebSite()
+    {
+        // Security review F11: an address with an unescaped @ in its password, or a host longer than the URI parser takes, failed Uri parsing and fell
+        // through to a project path, so GEN003 printed the credentials and the run exited 4. Any http:// or https:// entry is a site.
+        string longHost = "http://" + new string('h', 4000) + "/";
+        string solutionPath = directory.WriteText("App.slnx", SlnxWith(
+            "  <Project Path=\"src/App/App.csproj\" />",
+            "  <Project Path=\"http://u:p@ss@host/\" />",
+            $"  <Project Path=\"{longHost}\" />",
+            "  <Project Path=\"HTTPS://x/\" />"));
+
+        SolutionModel model = ResultAssertions.ValueOf(new SolutionReader().Read(solutionPath));
+
+        ProjectTextsOf(model).ShouldBe(["src/App/App.csproj"]);
+        model.WebSites.Count.ShouldBe(3);
+    }
+
     private static List<string> ProjectTextsOf(SolutionModel model)
     {
         return model.Projects.Select(project => project.Value).ToList();

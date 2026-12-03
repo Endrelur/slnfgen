@@ -41,19 +41,15 @@ internal static class SolutionProjectList
     }
 
     /// <summary>
-    /// Tells whether an entry is an address of a web site. The scheme must be http or https and the address must have its
-    /// "://" separator, so that a relative path that has a colon in a folder name is still a project.
+    /// Tells whether an entry is an address of a web site: it starts with http:// or https://, in any case. The "://" separator
+    /// keeps a relative path that has a colon in a folder name a project. An address that the URI parser rejects, such as one with
+    /// an unescaped @ in its password, is still a site, so that it is never read as a project path and printed in full.
     /// </summary>
     /// <param name="path">The Path of the entry as the solution writes it.</param>
     /// <returns>True when the entry is a web address.</returns>
     private static bool IsWebSite(string path)
     {
-        if (!Uri.TryCreate(path, UriKind.Absolute, out Uri? address))
-        {
-            return false;
-        }
-
-        bool isWebScheme = address.Scheme is "http" or "https";
-        return isWebScheme && path.StartsWith(address.Scheme + "://", StringComparison.OrdinalIgnoreCase);
+        return path.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
     }
 }
