@@ -1,3 +1,6 @@
+using SlnfGen.Domain.Results;
+using SlnfGen.Infrastructure.ErrorMapping;
+
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
@@ -16,6 +19,7 @@ internal sealed class WildcardWalk(
     int maxDepth,
     WalkBudget budget)
 {
+    private const string FolderDescription = "Folder";
     private const string UnreadableReason = "reaches a folder that cannot be read, such as a path that is too long";
 
     private static readonly EnumerationOptions FileOptions = new()
@@ -69,16 +73,16 @@ internal sealed class WildcardWalk(
             return false;
         }
 
-        try
+        // A path that is too long, or a folder that went away, ends the walk: what it matched so far may be only part.
+        var failure = new BoundaryFailure(ErrorCode.ProjectUnreadable, directory, FolderDescription);
+        Result<bool> walked = BoundaryGuard.Run(failure, () => WalkFolder(directory, depth));
+        if (walked.TryGetValue(out bool completed))
         {
-            return WalkFolder(directory, depth);
+            return completed;
         }
-        catch (IOException)
-        {
-            // A path that is too long, or a folder that went away, ends the walk: what it matched so far may be only part.
-            stopReason = UnreadableReason;
-            return false;
-        }
+
+        stopReason ??= UnreadableReason;
+        return false;
     }
 
     private string? ReasonToStop(int depth)
