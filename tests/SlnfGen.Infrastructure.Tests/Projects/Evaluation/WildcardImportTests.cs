@@ -322,14 +322,16 @@ public sealed class WildcardImportTests : IDisposable
         // The checklist of the security adversary: a file outside the solution that a wildcard reaches is read like a literal import, and
         // when it fails, the finding says only that it could not be read in the generic words, not its size or its kind.
         outsideFolder.WriteText("outside.props", PlainFile(string.Empty));
-        SpecialFiles.CreateSparseFile(Path.Combine(outsideFolder.FullPath, "big.props"), 11L * 1024 * 1024);
+        // The size is 11 MB in bytes, an eight-digit number that a temporary path cannot contain by chance (the path may hold "11").
+        const long size = 11L * 1024 * 1024;
+        SpecialFiles.CreateSparseFile(Path.Combine(outsideFolder.FullPath, "big.props"), size);
         solution.WriteText("Wild/Wild.csproj", SdkProject($"<Import Project=\"{outsideFolder.FullPath}/*.props\" />"));
 
         ProjectReferences references = Read(solution, "Wild/Wild.csproj");
 
         UnresolvedReference finding = Findings(references, UnresolvedReferenceKind.ImportUnreadable).ShouldHaveSingleItem();
         finding.Reason.ShouldNotContain("bytes");
-        finding.Reason.ShouldNotContain("11");
+        finding.Reason.ShouldNotContain(size.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

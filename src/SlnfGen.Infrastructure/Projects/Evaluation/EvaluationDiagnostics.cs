@@ -177,20 +177,35 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
 
     private static bool SameTail(List<UnresolvedReference> own, List<UnresolvedReference> shared, int start)
     {
-        if (own.Count != shared.Count - start)
+        // Facts are evidence only: a read that the other system also made must not make the two statements differ, or the
+        // statement stops being shared and is evaluated again. The findings are compared as before.
+        int ownIndex = 0;
+        int sharedIndex = start;
+        while (true)
         {
-            return false;
-        }
+            while (ownIndex < own.Count && own[ownIndex].Kind == UnresolvedReferenceKind.Fact)
+            {
+                ownIndex++;
+            }
 
-        for (int index = 0; index < own.Count; index++)
-        {
-            if (!own[index].Equals(shared[start + index]))
+            while (sharedIndex < shared.Count && shared[sharedIndex].Kind == UnresolvedReferenceKind.Fact)
+            {
+                sharedIndex++;
+            }
+
+            if (ownIndex == own.Count || sharedIndex == shared.Count)
+            {
+                return ownIndex == own.Count && sharedIndex == shared.Count;
+            }
+
+            if (!own[ownIndex].Equals(shared[sharedIndex]))
             {
                 return false;
             }
-        }
 
-        return true;
+            ownIndex++;
+            sharedIndex++;
+        }
     }
 
     private static bool SameNames(List<string> own, List<string> shared, int start)
