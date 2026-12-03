@@ -240,6 +240,11 @@ the day of these runs, measured the tree at 5fec983 (before the evidence work) a
 times the stored ones and cannot be compared with them. Allocation can: the lean build is 1.07 times the stored sdk allocation, 1.04
 times the roslyn one and 1.16 times the aspnetcore one, and the evidence-on aspnetcore run is 1.24 times it.
 
+**Targets not met.** The allocation target is 1.20 times the stored 0.2.0 baseline. The evidence-on aspnetcore run is 1.24 times it
+(68.13 MB against 55.03 MB), so that target is not met; the lean build is 1.16 times it and does meet it. The wall figures above are
+compared with commit 5fec983, measured on the same day, not with the stored baseline: the stored 222.0 ms and the 401.5 ms measured
+that day for the same tree cannot be compared.
+
 ### End to end, framework-dependent build (measured by the maintainer, 2026-12-03)
 
 Framework-dependent `Release` build, `generate` with the four standard filters, fresh process per run, 15 runs on a

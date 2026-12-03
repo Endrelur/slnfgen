@@ -177,6 +177,10 @@ The sites of a property
 (GEN007) are the places that read it, and each property is one element. The evidence is collected only for `--format json`, so a text
 run does not pay for it.
 
+**Stability.** From 0.3.0, an existing evidence field keeps its name and its meaning. New kinds, dimension names and fields may be
+added in a later release. A consumer must ignore a kind, a dimension name or a field that it does not know, and must skip an element
+without a `file`, such as the truncation marker.
+
 This is the real output for one GEN010 finding, from a small example solution in which one project references another only under
 Windows:
 

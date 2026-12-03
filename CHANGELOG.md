@@ -35,10 +35,11 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 - Named item lists: an item with a name, such as `<Wanted Include="..." />`, is read by a `ProjectReference Include="@(Wanted)"`,
   also when the list is declared in the project file and read by an imported file. `Remove` of a named list is applied.
 - Conditions can use more functions: the string functions `Trim`, `TrimStart`, `TrimEnd`, `ToLower`, `ToUpper`,
-  `StartsWith`, `EndsWith` and `Contains`, `System.IO.Path::GetDirectoryName`, the operating-system functions (`IsOSPlatform`,
+  `System.IO.Path::GetDirectoryName`, the operating-system functions (`IsOSPlatform`,
   `IsOSUnixLike`, `OperatingSystem.IsWindows()` and the rest), and the framework functions `GetTargetFrameworkIdentifier`,
   `GetTargetFrameworkVersion`, `GetTargetPlatformIdentifier` and `IsTargetFrameworkCompatible`. A function that is not supported,
-  such as `RuntimeInformation.OSArchitecture`, is reported as `GEN006` of kind `unsupportedFunction`.
+  such as `RuntimeInformation.OSArchitecture`, is reported as `GEN006` of kind `unsupportedFunction`. (`StartsWith`, `EndsWith` and
+  `Contains` were already in 0.2.0.)
 
 ### Changed
 
@@ -48,6 +49,14 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 - `GEN006` reports a condition that a function or a syntax keeps undecided, and an import that cannot be read, with the reasons in
   [the troubleshooting guide](docs/troubleshooting.md#gen006-reasons). A reference that a decided condition makes false is no longer
   in the closure; 0.2.0 kept it, under a condition it could not decide, with `GEN006`.
+- A web site entry in a message, such as `GEN008`, shows its scheme, host, port and path only. Its user info, query and fragment
+  are never printed.
+- A property under `properties` whose name starts with `SlnfGen.` or `SlnfGen:`, in any case, is refused with exit code 2. slnfgen
+  sets its own values under these names, so a user value would change how a project is evaluated.
+- With `--format json`, an internal error writes one JSON error document, with the key `error`, on standard output, and no text
+  error. The text error is printed only for text output.
+- A wildcard import that matches files outside the solution folder and cannot read one of them reports the pattern and the
+  number of matched files, not their names.
 - The closures of some repositories are larger, and a few extras are gone. The closure is `generate`'s output, so run
   `slnfgen generate` and commit the result; `generate --check` fails until you do.
 - Cost. The evaluation adds time and allocation to every run. End to end, on a framework-dependent `Release` build compared with 0.2.0
@@ -71,6 +80,9 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 - An SDK is read only with `msbuildSdks` `read` set to `true`. Otherwise its undefined properties are reported as `GEN007` and
   `GEN009`.
 - The ReadyToRun build was not measured for this release. See [docs/performance.md](docs/performance.md#not-measured).
+- The memory target for the evaluation is not met: with the evidence on, the aspnetcore allocation is 1.24 times the stored 0.2.0
+  figure, against a target of 1.20. The lean build is 1.16 times it. See
+  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions).
 
 
 ## [0.2.0] - 2026-12-02

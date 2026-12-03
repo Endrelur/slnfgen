@@ -35,7 +35,7 @@ The config file says which projects each solution filter lists.
 |---|---|---|---|---|
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
-| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. Names that start with `SlnfGen.` are reserved for slnfgen and are refused (exit code 2). |
+| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. Names that start with `SlnfGen.` or `SlnfGen:` (in any case) are reserved for slnfgen and are refused (exit code 2). |
 | `followImports` | boolean | no | `true` | Whether `ProjectReference` items in imported files are followed, as MSBuild evaluates them. `false` keeps the 0.1.x graph: the references are not followed and each file is reported as `GEN005`. See [Imported files](#imported-files). |
 | `operatingSystems` | array of strings | no | all three | The operating systems whose conditions are evaluated: `windows`, `linux` and `osx`. See [Operating systems](#operating-systems). |
 | `msbuildSdks` | object | no | off | Reads the SDKs that `global.json` pins in `msbuild-sdks` from the NuGet package folder. See [msbuildSdks](#msbuildsdks). |
