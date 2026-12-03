@@ -158,7 +158,7 @@ Each element of `evidence` has these fields. A field that does not apply is `nul
 | `kind` | string | The kind of construct: `undecidedCondition`, `unsupportedFunction`, `unsupportedConstruct`, `undefinedProperty`, `unreadImport`, `importLimit`, `wildcardLimit`, `dimensionLimit`, `operatingSystemEdge`, `solutionEntry`, `sdkNotRead` or `unreadableProject`. |
 | `file` | string | The file that holds the construct. A path inside the solution folder is relative to it. A file outside it is shown with `..` segments, and its evidence gives no size, kind or reason. |
 | `line` | integer | The line of the construct, or `0` when it is not known. |
-| `properties` | array of strings | The property names that the construct reads, sorted. |
+| `properties` | array of strings | The property names that the construct reads, sorted; at most 50 (then `truncated` is `true`). |
 | `function` | string or `null` | The function that is not supported. It is set only for `unsupportedFunction`. |
 | `dimension` | object or `null` | `{ "name", "values" }`. It is set only for `operatingSystemEdge`, where `values` are the operating systems that add the edge, sorted. |
 | `under` | array of strings | The dimension values under which the construct is undecided, as `name=value`. It is always `[]` in this version. |

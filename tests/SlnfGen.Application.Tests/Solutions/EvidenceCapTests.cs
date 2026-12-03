@@ -32,6 +32,32 @@ public sealed class EvidenceCapTests
         element.Sites[0].ShouldBe(new EvidenceSite("src/A/A.csproj", 1));
     }
 
+    [Theory]
+    [InlineData(50, false)]
+    [InlineData(51, true)]
+    [InlineData(20_000, true)]
+    public void Properties_AreCappedAtFiftyAndSaysTruncated(int count, bool truncated)
+    {
+        // Security review F7: a condition that reads 20,000 properties gave 20,000 names in each element. The list is cut like the
+        // sites, sorted, with the truncated flag; no count field is added, so the shape of the evidence does not change.
+        string[] names = [.. Enumerable.Range(0, count).Select(index => $"P{index:D5}")];
+
+        FindingEvidence element = SlnfGen.Application.Findings.EvidenceBuilder.Build(
+            kind: EvidenceKind.UndecidedCondition,
+            file: "src/A/A.csproj",
+            line: 1,
+            properties: names.Reverse(),
+            function: null,
+            dimension: null,
+            sites: [],
+            projects: [],
+            edges: []);
+
+        element.Properties.Count.ShouldBe(Math.Min(count, SlnfGen.Application.Findings.EvidenceBuilder.MaxProperties));
+        element.Properties[0].ShouldBe("P00000");
+        element.Truncated.ShouldBe(truncated);
+    }
+
     [Fact]
     public void Projects_AreCappedAtTwentyWithTheExactCount()
     {

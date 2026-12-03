@@ -14,6 +14,11 @@ internal static class EvidenceBuilder
     public const int MaxSites = 50;
 
     /// <summary>
+    /// The most property names in one element, as many as sites: a construct that reads more is cut, sorted, with the truncated flag.
+    /// </summary>
+    public const int MaxProperties = 50;
+
+    /// <summary>
     /// The most projects that an element lists.
     /// </summary>
     public const int MaxProjects = 20;
@@ -64,12 +69,12 @@ internal static class EvidenceBuilder
         // picked without sorting the whole list.
         List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal)];
         List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
-        bool truncated = moreSites || siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
+        bool truncated = moreSites || names.Count > MaxProperties || siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
         return new FindingEvidence(
             Kind: kind,
             File: file,
             Line: line,
-            Properties: names,
+            Properties: [.. names.Take(MaxProperties)],
             Function: function,
             Dimension: dimension,
             Under: [],
