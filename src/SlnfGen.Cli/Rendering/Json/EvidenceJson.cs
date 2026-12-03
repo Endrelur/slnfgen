@@ -11,7 +11,6 @@ namespace SlnfGen.Cli.Rendering.Json;
 /// <param name="Properties">The property names that the construct reads, sorted.</param>
 /// <param name="Function">The function that is not supported, or null.</param>
 /// <param name="Dimension">The dimension the construct depends on, or null.</param>
-/// <param name="Under">The dimension values under which the construct is undecided, as name=value pairs.</param>
 /// <param name="Sites">The sites that read a property, at most 50.</param>
 /// <param name="Projects">The projects whose evaluation reached the construct, at most 20.</param>
 /// <param name="ProjectCount">The exact number of projects.</param>
@@ -25,7 +24,6 @@ internal sealed record EvidenceJson(
     IReadOnlyList<string> Properties,
     string? Function,
     DimensionJson? Dimension,
-    IReadOnlyList<string> Under,
     IReadOnlyList<SiteJson> Sites,
     IReadOnlyList<string> Projects,
     int ProjectCount,
@@ -47,7 +45,6 @@ internal sealed record EvidenceJson(
             Properties: evidence.Properties,
             Function: evidence.Function,
             Dimension: evidence.Dimension is null ? null : new DimensionJson(evidence.Dimension.Name, evidence.Dimension.Values),
-            Under: evidence.Under,
             Sites: [.. evidence.Sites.Select(site => new SiteJson(site.File, site.Line))],
             Projects: evidence.Projects,
             ProjectCount: evidence.ProjectCount,

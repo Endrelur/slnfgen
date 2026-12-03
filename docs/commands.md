@@ -161,7 +161,6 @@ Each element of `evidence` has these fields. A field that does not apply is `nul
 | `properties` | array of strings | The property names that the construct reads, sorted; at most 50 (then `truncated` is `true`). |
 | `function` | string or `null` | The function that is not supported. It is set only for `unsupportedFunction`. |
 | `dimension` | object or `null` | `{ "name", "values" }`. It is set only for `operatingSystemEdge`, where `values` are the operating systems that add the edge, sorted. |
-| `under` | array of strings | The dimension values under which the construct is undecided, as `name=value`. It is always `[]` in this version. |
 | `sites` | array of `{ "file", "line" }` | The places that read a property. At most 50, sorted by file and then line. |
 | `projects` | array of strings | The projects whose evaluation reached the construct. At most 20: the 20 that sort first in ordinal order. |
 | `projectCount` | integer | The exact number of projects that reached the construct. |

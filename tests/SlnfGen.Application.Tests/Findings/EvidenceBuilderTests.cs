@@ -120,7 +120,6 @@ public sealed class EvidenceBuilderTests
             Properties: [],
             Function: null,
             Dimension: null,
-            Under: [],
             Sites: [],
             Projects: [],
             ProjectCount: 0,

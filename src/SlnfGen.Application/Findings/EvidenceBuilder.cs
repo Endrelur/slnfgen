@@ -77,7 +77,6 @@ internal static class EvidenceBuilder
             Properties: [.. names.Take(MaxProperties)],
             Function: function,
             Dimension: dimension,
-            Under: [],
             Sites: [.. siteList.Take(MaxSites)],
             Projects: [.. projectList.Order(StringComparer.Ordinal).Take(MaxProjects)],
             ProjectCount: projectList.Count,
