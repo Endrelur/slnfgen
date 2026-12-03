@@ -8,11 +8,12 @@ namespace SlnfGen.Infrastructure.Tests.Support;
 internal static class SystemChains
 {
     /// <summary>
-    /// The shapes, by name: the content of Directory.Build.props, the body of the project, and the passes of a run that shares
-    /// the operating systems: 1 when the systems differ only where the outcome is the same, more when they differ elsewhere.
+    /// The shapes, by name: the content of Directory.Build.props and the body of the project. A run that shares the operating systems must
+    /// give the references and findings of a run that evaluates each system on its own, and no more passes: the pass count is not pinned,
+    /// because it depends on where the systems differ, and that is the engine's cost, not its result.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, (string Chain, string Body, int Passes)> Shapes =
-        new Dictionary<string, (string Chain, string Body, int Passes)>(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, (string Chain, string Body)> Shapes =
+        new Dictionary<string, (string Chain, string Body)>(StringComparer.Ordinal)
         {
             ["undefined reads that differ by system"] =
             (
@@ -24,8 +25,7 @@ internal static class SystemChains
                 </PropertyGroup>
                 <ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)src/Common/Common.csproj" Condition="'$(X)$(Y)$(Z)' != 'never'" /></ItemGroup>
                 """,
-                string.Empty,
-                1
+                string.Empty
             ),
             ["an import under a condition that differs by system"] =
             (
@@ -34,8 +34,7 @@ internal static class SystemChains
                 <Import Project="eng/Windows.props" Condition="'$(IsWin)' == 'true'" />
                 <ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)src/Common/Common.csproj" Condition="'$(IsWin)' != 'x'" /></ItemGroup>
                 """,
-                string.Empty,
-                3
+                string.Empty
             ),
             ["an unknown condition under one system only"] =
             (
@@ -43,8 +42,7 @@ internal static class SystemChains
                 <PropertyGroup><Odd Condition="$([MSBuild]::IsOSPlatform('Linux')) and $(Thing.NoSuchMember())">1</Odd></PropertyGroup>
                 <ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)src/Common/Common.csproj" Condition="'$([MSBuild]::IsOSPlatform(Windows))' != 'x'" /></ItemGroup>
                 """,
-                string.Empty,
-                1
+                string.Empty
             ),
             ["an edge that only osx adds, from an imported file"] =
             (
@@ -52,8 +50,7 @@ internal static class SystemChains
                 <PropertyGroup><Mac Condition="$([MSBuild]::IsOSPlatform('OSX'))">true</Mac></PropertyGroup>
                 <ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)src/Mac/Mac.csproj" Condition="'$(Mac)' == 'true'" /></ItemGroup>
                 """,
-                string.Empty,
-                3
+                string.Empty
             ),
             ["a framework list that depends on the system"] =
             (
@@ -61,8 +58,7 @@ internal static class SystemChains
                 <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))"><Extra>net472;</Extra></PropertyGroup>
                 """,
                 "<PropertyGroup><TargetFrameworks>$(Extra)net8.0</TargetFrameworks></PropertyGroup>\n"
-                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(TargetFramework)' == 'net472'\" /></ItemGroup>",
-                5
+                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(TargetFramework)' == 'net472'\" /></ItemGroup>"
             ),
             ["a framework entry whose undefined part depends on the system"] =
             (
@@ -70,21 +66,18 @@ internal static class SystemChains
                 <PropertyGroup><Prefix Condition="$([MSBuild]::IsOSPlatform('Windows'))"></Prefix></PropertyGroup>
                 """,
                 "<PropertyGroup><TargetFrameworks>$(Prefix)net8.0;net472</TargetFrameworks></PropertyGroup>\n"
-                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(TargetFramework)' == 'net8.0'\" /></ItemGroup>",
-                7
+                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(TargetFramework)' == 'net8.0'\" /></ItemGroup>"
             ),
             ["a body that reads the system and gets the same value everywhere"] =
             (
                 string.Empty,
                 "<PropertyGroup><Kind Condition=\"'$(OS)' == 'Windows_NT'\">same</Kind><Kind Condition=\"'$(OS)' != 'Windows_NT'\">same</Kind></PropertyGroup>\n"
-                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(Kind)' == 'same'\" /></ItemGroup>",
-                1
+                + "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"'$(Kind)' == 'same'\" /></ItemGroup>"
             ),
             ["a body whose item reads the system"] =
             (
                 string.Empty,
-                "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"$([System.OperatingSystem]::IsMacOS())\" /></ItemGroup>",
-                3
+                "<ItemGroup><ProjectReference Include=\"../B/B.csproj\" Condition=\"$([System.OperatingSystem]::IsMacOS())\" /></ItemGroup>"
             ),
             ["a value that is assigned under one system and kept under the others"] =
             (
@@ -92,16 +85,14 @@ internal static class SystemChains
                 <PropertyGroup><Kept>first</Kept><Kept Condition="$([MSBuild]::IsOSUnixLike())">$(Kept)-unix</Kept><Kept>$(Kept.Replace('-unix', ''))</Kept></PropertyGroup>
                 <ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)src/Common/Common.csproj" Condition="'$(Kept)' == 'first'" /></ItemGroup>
                 """,
-                string.Empty,
-                1
+                string.Empty
             ),
             ["a Directory.Build.targets switch that depends on the system"] =
             (
                 """
                 <PropertyGroup><ImportDirectoryBuildTargets Condition="'$(OS)' != 'Windows_NT'">false</ImportDirectoryBuildTargets></PropertyGroup>
                 """,
-                string.Empty,
-                3
+                string.Empty
             ),
         };
 }

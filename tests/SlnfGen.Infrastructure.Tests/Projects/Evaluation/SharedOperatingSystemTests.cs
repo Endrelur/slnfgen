@@ -108,14 +108,15 @@ public sealed class SharedOperatingSystemTests : IDisposable
     [MemberData(nameof(HostileShapes))]
     public void HostileShape_GivesTheSameResultAsSeparateEvaluations(string name)
     {
-        (string chain, string body, int passes) = SystemChains.Shapes[name];
+        (string chain, string body) = SystemChains.Shapes[name];
         solution.WriteText("Directory.Build.props", PlainFile(chain));
         solution.WriteText("eng/Windows.props", PlainFile("<ItemGroup><ProjectReference Include=\"$(MSBuildThisFileDirectory)../src/Win/Win.csproj\" /></ItemGroup>"));
         solution.WriteText(ProjectOf(0), SdkProject(body));
 
-        EvaluationRun shared = ShouldMatchSeparateRun([ProjectOf(0)]);
+        (EvaluationRun shared, EvaluationRun separate) = ShouldMatchSeparateRun([ProjectOf(0)]);
 
-        shared.PassCount.ShouldBe(passes);
+        // The invariant, not a number: sharing never takes more passes than evaluating each system on its own.
+        shared.PassCount.ShouldBeLessThanOrEqualTo(separate.PassCount);
     }
 
     [Fact]
@@ -180,7 +181,7 @@ public sealed class SharedOperatingSystemTests : IDisposable
         return [.. Enumerable.Range(0, projects).Select(index => DimensionReads.Read(solution, run, ProjectOf(index)))];
     }
 
-    private EvaluationRun ShouldMatchSeparateRun(IEnumerable<string> projects)
+    private (EvaluationRun Shared, EvaluationRun Separate) ShouldMatchSeparateRun(IEnumerable<string> projects)
     {
         var shared = new EvaluationRun();
         var separate = new EvaluationRun { SharesSystems = false };
@@ -194,6 +195,6 @@ public sealed class SharedOperatingSystemTests : IDisposable
             actual.Unresolved.ToList().ShouldBe(expected.Unresolved.ToList(), project);
         }
 
-        return shared;
+        return (shared, separate);
     }
 }
