@@ -17,7 +17,7 @@ public sealed class GraphCheckLoadFailureTests
         var loadError = new Finding("DOC030", Severity.Error, "The graph could not be built.");
         var solution = new DoctorSolution(
             SolutionPath: GenerateScenario.SolutionPath,
-            Model: Result.Success(new SolutionModel(GenerateScenario.SolutionPath, "/repo/src", [])),
+            Model: Result.Success(new SolutionModel(GenerateScenario.SolutionPath, "/repo/src", [], [])),
             Graph: null,
             LoadFindings: [loadError],
             Filters: []);

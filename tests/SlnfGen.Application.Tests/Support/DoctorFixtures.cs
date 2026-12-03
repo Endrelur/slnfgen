@@ -81,7 +81,7 @@ internal static class DoctorFixtures
     /// <returns>The solution.</returns>
     public static DoctorSolution SolutionHolding(DoctorFilter filter)
     {
-        var model = new SolutionModel(GenerateScenario.SolutionPath, "/repo/src", []);
+        var model = new SolutionModel(GenerateScenario.SolutionPath, "/repo/src", [], []);
         return new DoctorSolution(
             SolutionPath: GenerateScenario.SolutionPath,
             Model: Result.Success(model),

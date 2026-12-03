@@ -67,6 +67,30 @@ public sealed class SolutionGraphFindingsTests
         graph.DependenciesOf(GraphQueries.IdOf(graph, BrokenPath)).ToArray().ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Load_WebSiteEntry_ReportsInformationGen008NamingTheEntryAndItsAddress()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: "Umbraco.Web.UI.Client", address: "http://localhost:3961"));
+
+        Load().Findings.ShouldBeFinding(
+            "GEN008",
+            Severity.Info,
+            "Umbraco.Web.UI.Client",
+            "http://localhost:3961");
+    }
+
+    [Fact]
+    public void Load_WebSiteEntryWithoutName_ReportsGen008NamingTheAddress()
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: null, address: "http://localhost:3961"));
+
+        Load().Findings.ShouldBeFinding("GEN008", Severity.Info, "http://localhost:3961");
+    }
+
     private SolutionGraphSet Load()
     {
         return ResultAssertions.ValueOf(SolutionGraphLoading.Load(bench, 1, CancellationToken.None, SolutionPath));
