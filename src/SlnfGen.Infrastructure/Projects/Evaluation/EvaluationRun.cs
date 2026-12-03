@@ -1,7 +1,5 @@
 using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
-using SlnfGen.Infrastructure.ErrorMapping;
-using SlnfGen.Infrastructure.Files;
 using System.Collections.Concurrent;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
@@ -12,8 +10,6 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </summary>
 internal sealed class EvaluationRun
 {
-    private const string ImportedFileDescription = "Imported file";
-
     private readonly ConcurrentDictionary<string, Lazy<Result<ProjectDocument>>> documents = new(ImportPaths.Comparer);
     private readonly Lock solutionGate = new();
     private int parsedCount;
@@ -222,15 +218,6 @@ internal sealed class EvaluationRun
     private Result<ProjectDocument> Parse(string fullPath)
     {
         Interlocked.Increment(ref parsedCount);
-        string? folder = SolutionFolder();
-        BoundaryFailure failure = folder is null
-            ? new BoundaryFailure(ErrorCode.ProjectUnreadable, fullPath, ImportedFileDescription)
-            : ImportPaths.FailureFor(fullPath, folder);
-        Result<ProjectDocument> read = BoundedFileReader.Read(
-            fullPath,
-            FileSizeLimits.ImportedFileBytes,
-            failure,
-            stream => DocumentParser.Read(stream, fullPath, isProject: false, names: XmlNames));
-        return folder is null ? read : ImportPaths.OnRealPlace(read, failure, folder);
+        return ImportedFileParser.Read(fullPath, SolutionFolder(), XmlNames);
     }
 }
