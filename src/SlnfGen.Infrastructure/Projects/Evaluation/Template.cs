@@ -64,6 +64,11 @@ internal sealed class Template(string raw, IReadOnlyList<TemplateSegment> segmen
             names.Add(call.Property);
         }
 
+        if (call.Receiver is not null)
+        {
+            names.AddRange(call.Receiver.ReadNames);
+        }
+
         foreach (Template argument in call.Arguments)
         {
             names.AddRange(argument.ReadNames);

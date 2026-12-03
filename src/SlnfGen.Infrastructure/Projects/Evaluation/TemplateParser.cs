@@ -11,6 +11,7 @@ internal static class TemplateParser
     private const char At = '@';
     private const char Percent = '%';
     private const char OpenParen = '(';
+    private const string OpenParenText = "(";
     private const char CloseParen = ')';
     private const char Quote = '\'';
     private const char Comma = ',';
@@ -192,10 +193,9 @@ internal static class TemplateParser
             return StaticCallOf(inner);
         }
 
-        int dot = inner.IndexOf('.', StringComparison.Ordinal);
-        if (dot >= 0)
+        if (inner.Contains('.', StringComparison.Ordinal))
         {
-            return PropertyCallOf(inner, dot);
+            return PropertyCallOf(inner);
         }
 
         return IsName(inner) ? new PropertySegment(inner) : new UnsupportedSegment($"'{inner}' is not a supported reference");
@@ -204,30 +204,91 @@ internal static class TemplateParser
     private static TemplateSegment StaticCallOf(string inner)
     {
         int separator = inner.IndexOf(ClassSeparator, StringComparison.Ordinal);
-        int open = separator < 0 ? -1 : inner.IndexOf(OpenParen, separator);
-        if (separator < 0 || open < 0 || !inner.EndsWith(CloseParen))
+        if (separator < 0)
         {
             return new UnsupportedSegment($"'{inner}' is not a supported function");
         }
 
         string className = inner[1..separator];
-        string method = inner[(separator + ClassSeparator.Length)..open];
-        List<Template> arguments = ParseArguments(inner[(open + 1)..^1]);
+        string rest = inner[(separator + ClassSeparator.Length)..];
+        if (!rest.Contains(OpenParenText, StringComparison.Ordinal))
+        {
+            // A static member without parentheses, such as OSPlatform::Windows. Only the evaluator knows which members exist.
+            return IsName(rest) ? new CallSegment(new FunctionCall(className, Property: null, rest, [], IsMember: true)) : new UnsupportedSegment($"'{inner}' is not a supported function");
+        }
+
+        int open = rest.IndexOf(OpenParenText, StringComparison.Ordinal);
+        if (!rest.EndsWith(CloseParen))
+        {
+            return new UnsupportedSegment($"'{inner}' is not a supported function");
+        }
+
+        string method = rest[..open];
+        List<Template> arguments = ParseArguments(rest[(open + 1)..^1]);
         return new CallSegment(new FunctionCall(className, Property: null, method, arguments));
     }
 
-    private static TemplateSegment PropertyCallOf(string inner, int dot)
+    /// <summary>
+    /// Reads a call on a property, or a chain of calls: X.TrimEnd('/').ToLowerInvariant() calls ToLowerInvariant on the value of
+    /// X.TrimEnd('/'), which is read as a template of its own.
+    /// </summary>
+    private static TemplateSegment PropertyCallOf(string inner)
     {
-        int open = inner.IndexOf(OpenParen, dot);
-        if (open < 0 || !inner.EndsWith(CloseParen))
+        int dot = LastTopLevelDot(inner);
+        if (dot < 0)
         {
             return new UnsupportedSegment($"'{inner}' is not a supported reference");
         }
 
-        string property = inner[..dot];
-        string method = inner[(dot + 1)..open];
-        List<Template> arguments = ParseArguments(inner[(open + 1)..^1]);
-        return new CallSegment(new FunctionCall(ClassName: null, property, method, arguments));
+        string receiverText = inner[..dot];
+        string call = inner[(dot + 1)..];
+        int open = call.IndexOf(OpenParenText, StringComparison.Ordinal);
+        if (open < 0 || !call.EndsWith(CloseParen))
+        {
+            return new UnsupportedSegment($"'{inner}' is not a supported reference");
+        }
+
+        string method = call[..open];
+        List<Template> arguments = ParseArguments(call[(open + 1)..^1]);
+        if (receiverText.Contains(OpenParenText, StringComparison.Ordinal))
+        {
+            Template receiver = Parse("$(" + receiverText + ")");
+            return new CallSegment(new FunctionCall(ClassName: null, Property: null, method, arguments, receiver));
+        }
+
+        return new CallSegment(new FunctionCall(ClassName: null, receiverText, method, arguments));
+    }
+
+    /// <summary>
+    /// Finds the last dot that is outside parentheses and quotes, which separates the last call from its receiver.
+    /// </summary>
+    private static int LastTopLevelDot(string text)
+    {
+        int depth = 0;
+        bool quoted = false;
+        int last = -1;
+        for (int index = 0; index < text.Length; index++)
+        {
+            char current = text[index];
+            if (current == Quote)
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && current == OpenParen)
+            {
+                depth++;
+            }
+            else if (!quoted && current == CloseParen)
+            {
+                depth--;
+            }
+            else if (!quoted && depth == 0 && current == '.')
+            {
+                last = index;
+            }
+        }
+
+        return last;
     }
 
     private static bool IsName(string text)
