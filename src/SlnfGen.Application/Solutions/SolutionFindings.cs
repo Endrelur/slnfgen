@@ -44,6 +44,23 @@ internal static class SolutionFindings
             Hint: HintOf(reference.Kind));
     }
 
+    /// <summary>
+    /// Creates the information for an edge that exists only under some operating systems: GEN010. The edge is kept, because the union of
+    /// the operating systems has it, and the message names the systems that add it.
+    /// </summary>
+    /// <param name="project">The project that holds the reference.</param>
+    /// <param name="reference">The edge, with the systems that add it as its reason.</param>
+    /// <returns>The finding.</returns>
+    public static Finding OperatingSystemEdgeIn(ProjectPath project, UnresolvedReference reference)
+    {
+        return new Finding(
+            Id: "GEN010",
+            Severity: Severity.Info,
+            Message: $"Reference '{ReferenceText.Shorten(reference.Include)}' in '{ReferenceText.Shorten(project.Value)}' is kept: "
+                + $"it {reference.Reason}, and the other operating systems do not add it.",
+            Hint: "Set 'operatingSystems' in the configuration to evaluate only the operating system that the build runs on.");
+    }
+
     private static string MessageOf(string subject, UnresolvedReference reference)
     {
         // A conditioned reference is kept, so the message must not say that it was not resolved.

@@ -4,18 +4,11 @@ using SlnfGen.Domain.Projects;
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Walks the evaluations of a project whose slice reads a dimension, as a solution build does: one outer evaluation for each
-/// combination of configuration and platform, and, in the outer evaluation of a multi-target project, one inner evaluation for
-/// each framework. The references are the union of the evaluations. The walk stops before the evaluation that would be the 65th,
-/// and one finding names the dimensions.
+/// Evaluates a project once per combination of its enumerated dimensions and unions the references. The order is the operating system,
+/// then the configuration, then the platform; each outer evaluation is followed by one inner evaluation per target framework entry.
+/// The count is exact: an outer evaluation costs 1, plus the entries of its framework list, and the limit is checked before each one.
+/// An edge that some but not every operating system adds is reported once, as GEN010 (information).
 /// </summary>
-/// <param name="run">The run, which counts the evaluations per dimension.</param>
-/// <param name="passes">The passes of the project.</param>
-/// <param name="solutionDirectory">The folder of the solution, which the references are relative to.</param>
-/// <param name="configured">The properties that the configuration sets.</param>
-/// <param name="use">The dimensions that the slice reads.</param>
-/// <param name="source">The project file.</param>
-/// <param name="scope">The scope of the first evaluation, which the next evaluations start from.</param>
 internal sealed class EvaluationWalk(
     EvaluationRun run,
     EvaluationPasses passes,
@@ -31,6 +24,7 @@ internal sealed class EvaluationWalk(
     private const string LimitMessage =
         "the project needs more evaluations for its dimensions ({0}) than the limit of {1}; the first {1} are evaluated and the rest are not";
 
+    private readonly string firstSystem = DimensionValues.FirstOperatingSystem(configured);
     private readonly string firstConfiguration = ValueOf(configured, DimensionValues.ConfigurationProperty, DimensionValues.FirstConfiguration);
     private readonly string firstPlatform = ValueOf(configured, DimensionValues.PlatformProperty, DimensionValues.FirstPlatform);
     private readonly Func<ProjectScope, bool> keepsMarks = pass => DimensionUse.KeepsMarks(pass, configured);
@@ -39,16 +33,51 @@ internal sealed class EvaluationWalk(
     // The first evaluation of the project is counted before the walk starts, whether or not the walk reuses it.
     private int evaluations = 1;
 
-    /// <summary>
-    /// Walks the evaluations of the project from its first evaluation, which the walk reuses when its values are one of the
-    /// combinations.
-    /// </summary>
-    /// <param name="first">The first evaluation, with the first values of the dimensions.</param>
-    /// <param name="project">The project, relative to the solution.</param>
-    /// <returns>The references of the project.</returns>
     public ProjectReferences Run(ProjectState first, ProjectPath project)
     {
         ReferenceUnion union = new(run, solutionDirectory);
+        Dictionary<string, HashSet<string>>? edges = use.OperatingSystem ? [] : null;
+        if (!WalkSystems(union, first, edges))
+        {
+            union.Add(LimitFinding());
+        }
+
+        if (edges is not null)
+        {
+            AddOperatingSystemEdges(union, edges);
+        }
+
+        return union.Build(project);
+    }
+
+    private static string ValueOf(IReadOnlyDictionary<string, string> configuredValues, string name, string fallback)
+    {
+        return configuredValues.TryGetValue(name, out string? value) ? value : fallback;
+    }
+
+    private bool WalkSystems(ReferenceUnion union, ProjectState first, Dictionary<string, HashSet<string>>? edges)
+    {
+        IReadOnlyList<string> systems = use.OperatingSystem ? OperatingSystems.All : [firstSystem];
+        foreach (string system in systems)
+        {
+            HashSet<string>? systemEdges = null;
+            if (edges is not null)
+            {
+                systemEdges = new HashSet<string>(StringComparer.Ordinal);
+                edges[system] = systemEdges;
+            }
+
+            if (!WalkSystem(union, first, system, systemEdges))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool WalkSystem(ReferenceUnion union, ProjectState first, string system, HashSet<string>? systemEdges)
+    {
         IReadOnlyList<string> configurations = use.Configuration
             ? DimensionValues.ValuesOf(first.Properties, DimensionValues.ConfigurationsProperty, DimensionValues.DefaultConfigurations, firstConfiguration)
             : [firstConfiguration];
@@ -59,49 +88,53 @@ internal sealed class EvaluationWalk(
         {
             foreach (string platform in platforms)
             {
-                if (!AddCombination(union, first, configuration, platform))
+                if (!AddCombination(union, first, system, configuration, platform, systemEdges))
                 {
-                    union.Add(LimitFinding());
-                    return union.Build(project);
+                    return false;
                 }
             }
         }
 
-        return union.Build(project);
+        return true;
     }
 
-    private static string ValueOf(IReadOnlyDictionary<string, string> configured, string name, string fallback)
-    {
-        return configured.TryGetValue(name, out string? value) ? value : fallback;
-    }
-
-    /// <summary>
-    /// Adds the references of one outer evaluation and of its framework evaluations. Returns false when the limit stops the walk.
-    /// </summary>
-    private bool AddCombination(ReferenceUnion union, ProjectState first, string configuration, string platform)
+    private bool AddCombination(
+        ReferenceUnion union,
+        ProjectState first,
+        string system,
+        string configuration,
+        string platform,
+        HashSet<string>? systemEdges)
     {
         ProjectState outer = first;
-        if (!IsFirst(configuration, platform))
+        if (!IsFirst(system, configuration, platform))
         {
             if (!Reserve())
             {
                 return false;
             }
 
-            CountOuter(configuration, platform);
+            CountOuter(system, configuration, platform);
             outer = passes.Evaluate(
                 current.Again(),
-                DimensionValues.Combination(configured, configuration, platform, framework: null),
+                DimensionValues.Combination(configured, system, configuration, platform, framework: null),
                 keepsMarks,
                 out current);
         }
 
+        RecordEdges(systemEdges, outer);
         bool crossTargeting = FrameworkDimension.IsCrossTargeting(outer.Properties);
         union.Add(outer, crossTargeting);
-        return !(use.Framework && crossTargeting) || AddFrameworks(union, outer, configuration, platform);
+        return !(use.Framework && crossTargeting) || AddFrameworks(union, outer, system, configuration, platform, systemEdges);
     }
 
-    private bool AddFrameworks(ReferenceUnion union, ProjectState outer, string configuration, string platform)
+    private bool AddFrameworks(
+        ReferenceUnion union,
+        ProjectState outer,
+        string system,
+        string configuration,
+        string platform,
+        HashSet<string>? systemEdges)
     {
         foreach (string framework in FrameworkDimension.EntriesOf(outer.Properties))
         {
@@ -113,23 +146,64 @@ internal sealed class EvaluationWalk(
             run.Dimensions.Count(EvaluationDimension.TargetFramework);
             ProjectState inner = passes.Evaluate(
                 current.Again(),
-                DimensionValues.Combination(configured, configuration, platform, framework),
+                DimensionValues.Combination(configured, system, configuration, platform, framework),
                 static _ => false,
                 out current);
+            RecordEdges(systemEdges, inner);
             union.Add(inner, isOuter: false);
         }
 
         return true;
     }
 
-    private bool IsFirst(string configuration, string platform)
+    private void RecordEdges(HashSet<string>? systemEdges, ProjectState state)
     {
-        return string.Equals(configuration, firstConfiguration, StringComparison.OrdinalIgnoreCase)
+        if (systemEdges is null)
+        {
+            return;
+        }
+
+        foreach (ProjectPath target in state.References.Targets)
+        {
+            systemEdges.Add(run.RelativePaths.Of(solutionDirectory, target).Value);
+        }
+    }
+
+    /// <summary>
+    /// Adds one GEN010 per edge that some, but not every, operating system adds: the edge is kept, and the systems that add it are named.
+    /// </summary>
+    private static void AddOperatingSystemEdges(ReferenceUnion union, Dictionary<string, HashSet<string>> edges)
+    {
+        IEnumerable<string> targets = edges.Values.SelectMany(set => set).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        foreach (string target in targets)
+        {
+            List<string> systems = [.. OperatingSystems.All.Where(system => edges.TryGetValue(system, out HashSet<string>? set) && set.Contains(target))];
+            if (systems.Count == 0 || systems.Count == edges.Count)
+            {
+                continue;
+            }
+
+            union.Add(new UnresolvedReference(
+                target,
+                $"exists only under {string.Join(", ", systems)}",
+                UnresolvedReferenceKind.OperatingSystemEdge));
+        }
+    }
+
+    private bool IsFirst(string system, string configuration, string platform)
+    {
+        return string.Equals(system, firstSystem, StringComparison.Ordinal)
+            && string.Equals(configuration, firstConfiguration, StringComparison.OrdinalIgnoreCase)
             && string.Equals(platform, firstPlatform, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void CountOuter(string configuration, string platform)
+    private void CountOuter(string system, string configuration, string platform)
     {
+        if (use.OperatingSystem && !string.Equals(system, firstSystem, StringComparison.Ordinal))
+        {
+            run.Dimensions.Count(EvaluationDimension.OperatingSystem);
+        }
+
         if (use.Configuration && !string.Equals(configuration, firstConfiguration, StringComparison.OrdinalIgnoreCase))
         {
             run.Dimensions.Count(EvaluationDimension.Configuration);

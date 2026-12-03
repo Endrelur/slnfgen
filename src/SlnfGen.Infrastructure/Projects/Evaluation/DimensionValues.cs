@@ -28,6 +28,12 @@ internal static class DimensionValues
     public const string PlatformsProperty = "Platforms";
 
     /// <summary>
+    /// The internal global property that holds the operating system of an evaluation: windows, linux or osx. It is not written in a
+    /// project file, and a configured value fixes the operating system.
+    /// </summary>
+    public const string OperatingSystemProperty = "SlnfGen.OperatingSystem";
+
+    /// <summary>
     /// The configuration that the first evaluation of a project uses when the configuration does not set it.
     /// </summary>
     public const string FirstConfiguration = "Debug";
@@ -56,24 +62,37 @@ internal static class DimensionValues
     /// <returns>The global properties.</returns>
     public static IReadOnlyDictionary<string, string> FirstEvaluation(IReadOnlyDictionary<string, string> configured)
     {
-        return Combination(configured, FirstConfiguration, FirstPlatform, framework: null);
+        return Combination(configured, FirstOperatingSystem(configured), FirstConfiguration, FirstPlatform, framework: null);
+    }
+
+    /// <summary>
+    /// Gives the operating system of the first evaluation: the configured one, or windows.
+    /// </summary>
+    /// <param name="configured">The configured properties.</param>
+    /// <returns>The operating system.</returns>
+    public static string FirstOperatingSystem(IReadOnlyDictionary<string, string> configured)
+    {
+        return configured.TryGetValue(OperatingSystemProperty, out string? system) ? system : OperatingSystems.Windows;
     }
 
     /// <summary>
     /// Gets the global properties of one evaluation of a combination of dimension values.
     /// </summary>
     /// <param name="configured">The properties that the configuration sets; they keep their values.</param>
+    /// <param name="system">The operating system of the evaluation, as windows, linux or osx.</param>
     /// <param name="configuration">The configuration value.</param>
     /// <param name="platform">The platform value.</param>
     /// <param name="framework">The target framework, or null for an evaluation without one.</param>
     /// <returns>The global properties.</returns>
     public static IReadOnlyDictionary<string, string> Combination(
         IReadOnlyDictionary<string, string> configured,
+        string system,
         string configuration,
         string platform,
         string? framework)
     {
         Dictionary<string, string> properties = new(configured, StringComparer.OrdinalIgnoreCase);
+        SetUnlessConfigured(properties, configured, OperatingSystemProperty, system);
         SetUnlessConfigured(properties, configured, ConfigurationProperty, configuration);
         SetUnlessConfigured(properties, configured, PlatformProperty, platform);
         if (framework is not null)

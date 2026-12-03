@@ -102,6 +102,12 @@ internal sealed class SolutionGraphAssembler(
     /// <param name="unresolved">The reference, as the reader reports it.</param>
     private void AddUnresolvedFinding(ProjectPath source, UnresolvedReference unresolved)
     {
+        if (unresolved.Kind == UnresolvedReferenceKind.OperatingSystemEdge)
+        {
+            findings.Add(SolutionFindings.OperatingSystemEdgeIn(source, unresolved));
+            return;
+        }
+
         if (!SolutionFindings.IsImportWarning(unresolved.Kind))
         {
             findings.Add(SolutionFindings.UnresolvedReferenceIn(source, unresolved));

@@ -142,7 +142,7 @@ public sealed class ConditionEvaluationTests : IDisposable
     public void UnknownCondition_KeepsTheEdgeAndReportsTheFunction()
     {
         solution.WriteText(ProjectPath, SdkProject("""
-            <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+            <ItemGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))">
               <ProjectReference Include="Kept.csproj" />
             </ItemGroup>
             """));
@@ -152,7 +152,7 @@ public sealed class ConditionEvaluationTests : IDisposable
         Edges(references).ShouldBeSamePathsAs(["src/A/Kept.csproj"]);
         List<UnresolvedReference> notes = Findings(references, UnresolvedReferenceKind.UnknownCondition);
         notes.ShouldNotBeEmpty();
-        notes.All(note => note.Reason.Contains("IsOSPlatform", StringComparison.Ordinal)).ShouldBeTrue();
+        notes.All(note => note.Reason.Contains("VersionGreaterThanOrEquals", StringComparison.Ordinal)).ShouldBeTrue();
     }
 
     [Fact]

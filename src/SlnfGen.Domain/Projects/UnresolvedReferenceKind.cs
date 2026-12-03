@@ -103,4 +103,9 @@ public enum UnresolvedReferenceKind
     /// not evaluated.
     /// </summary>
     DimensionLimit,
+
+    /// <summary>
+    /// An edge that exists only under some operating systems: it is kept, and GEN010 names the systems that add it.
+    /// </summary>
+    OperatingSystemEdge,
 }

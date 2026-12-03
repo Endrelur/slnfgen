@@ -55,7 +55,7 @@ public sealed class EvaluationFindingTests : IDisposable
     {
         solution.WriteText(ProjectPath, SdkProject("""
             <ItemGroup>
-              <ProjectReference Include="Kept.csproj" Condition="$([MSBuild]::IsOSPlatform('Linux'))" />
+              <ProjectReference Include="Kept.csproj" Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))" />
             </ItemGroup>
             """));
 

@@ -15,4 +15,10 @@ internal sealed record FunctionCall(
     string Method,
     IReadOnlyList<Template> Arguments,
     Template? Receiver = null,
-    bool IsMember = false);
+    bool IsMember = false)
+{
+    /// <summary>
+    /// Gets a value that tells whether the call is an operating-system function, which makes the operating-system dimension enumerated.
+    /// </summary>
+    public bool ReadsOperatingSystem => OperatingSystemFunctions.Reads(this);
+}

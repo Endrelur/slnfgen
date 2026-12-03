@@ -8,12 +8,13 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="Configuration">True when the slice reads Configuration, which is then enumerated.</param>
 /// <param name="Platform">True when the slice reads Platform, which is then enumerated.</param>
 /// <param name="Framework">True when the slice reads the target framework or a name derived from it.</param>
-internal readonly record struct DimensionUse(bool Configuration, bool Platform, bool Framework)
+/// <param name="OperatingSystem">True when the slice reads $(OS) or calls an operating-system function, and the configuration does not fix the system.</param>
+internal readonly record struct DimensionUse(bool Configuration, bool Platform, bool Framework, bool OperatingSystem)
 {
     /// <summary>
     /// Gets whether the slice reads any dimension.
     /// </summary>
-    public bool Any => Configuration || Platform || Framework;
+    public bool Any => Configuration || Platform || Framework || OperatingSystem;
 
     /// <summary>
     /// Decides which dimensions the slice reads, from the relevant names of the slice.
@@ -26,7 +27,8 @@ internal readonly record struct DimensionUse(bool Configuration, bool Platform, 
         return new DimensionUse(
             Configuration: IsRead(names, configured, DimensionValues.ConfigurationProperty),
             Platform: IsRead(names, configured, DimensionValues.PlatformProperty),
-            Framework: FrameworkDimension.IsRead(names, configured));
+            Framework: FrameworkDimension.IsRead(names, configured),
+            OperatingSystem: !configured.ContainsKey(DimensionValues.OperatingSystemProperty) && names.Contains(OperatingSystems.ReadName));
     }
 
     /// <summary>
@@ -61,6 +63,11 @@ internal readonly record struct DimensionUse(bool Configuration, bool Platform, 
         if (Framework)
         {
             names.Add(nameof(EvaluationDimension.TargetFramework));
+        }
+
+        if (OperatingSystem)
+        {
+            names.Add(nameof(EvaluationDimension.OperatingSystem));
         }
 
         return string.Join(", ", names);

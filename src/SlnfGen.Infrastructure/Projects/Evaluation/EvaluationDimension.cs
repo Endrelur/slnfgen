@@ -19,4 +19,9 @@ internal enum EvaluationDimension
     /// The target framework: one inner evaluation per entry of TargetFrameworks, with TargetFramework as a global property.
     /// </summary>
     TargetFramework,
+
+    /// <summary>
+    /// The operating system: one outer evaluation per operating system, with the internal global property of the system, and $(OS) derived from it.
+    /// </summary>
+    OperatingSystem,
 }

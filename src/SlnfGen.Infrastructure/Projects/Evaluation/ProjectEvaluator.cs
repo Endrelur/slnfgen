@@ -39,7 +39,7 @@ internal sealed class ProjectEvaluator(
             scope => DimensionUse.KeepsMarks(scope, configuredProperties),
             out ProjectScope scope);
         var use = DimensionUse.Of(scope.Names, configuredProperties);
-        if (!use.Any || (!use.Configuration && !use.Platform && !FrameworkDimension.IsCrossTargeting(first.Properties)))
+        if (!use.Any || (!use.Configuration && !use.Platform && !use.OperatingSystem && !FrameworkDimension.IsCrossTargeting(first.Properties)))
         {
             return Collect(first, project);
         }

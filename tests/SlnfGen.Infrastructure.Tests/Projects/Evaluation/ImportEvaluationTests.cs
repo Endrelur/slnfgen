@@ -149,7 +149,7 @@ public sealed class ImportEvaluationTests : IDisposable
     public void ImportWithUnknownCondition_IsFollowedAndReported()
     {
         solution.WriteText("src/A/Shared.props", PlainFile("<ItemGroup><ProjectReference Include=\"Shared.csproj\" /></ItemGroup>"));
-        solution.WriteText(ProjectPath, SdkProject("<Import Project=\"Shared.props\" Condition=\"$([MSBuild]::IsOSPlatform('Linux'))\" />"));
+        solution.WriteText(ProjectPath, SdkProject("<Import Project=\"Shared.props\" Condition=\"$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))\" />"));
 
         ProjectReferences references = Read(solution, ProjectPath);
 

@@ -66,6 +66,11 @@ internal static class FunctionExpander
             return failure;
         }
 
+        if (call.ReadsOperatingSystem)
+        {
+            return OperatingSystemFunctions.Invoke(expander, call, arguments);
+        }
+
         if (IsNamed(call.ClassName!, MSBuildClass))
         {
             return InvokeMSBuild(expander, call.Method, arguments, file);

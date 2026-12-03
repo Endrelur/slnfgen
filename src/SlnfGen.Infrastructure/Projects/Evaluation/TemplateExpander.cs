@@ -93,6 +93,11 @@ internal sealed class TemplateExpander(
             return ValueOutcome.Known(reserved);
         }
 
+        if (TryOperatingSystemVariable(name, out ValueOutcome system))
+        {
+            return system;
+        }
+
         if (environment.TryGet(name, out ValueOutcome value))
         {
             if (environment.KeepsMarks && environment.TryGetMarked(name, out _))
@@ -120,6 +125,7 @@ internal sealed class TemplateExpander(
         foreach (string name in template.ReadNames)
         {
             if (!ReservedProperties.TryValueOf(name, file, project, out _)
+                && !TryOperatingSystemVariable(name, out _)
                 && (!environment.TryGet(name, out _) || environment.TryGetMarked(name, out _)))
             {
                 return true;
@@ -187,6 +193,11 @@ internal sealed class TemplateExpander(
             return ValueOutcome.Known(reserved);
         }
 
+        if (TryOperatingSystemVariable(name, out ValueOutcome system))
+        {
+            return system;
+        }
+
         return environment.TryGet(name, out ValueOutcome value) ? value : UndefinedMark;
     }
 
@@ -207,6 +218,24 @@ internal sealed class TemplateExpander(
         List<string> names = recording ?? [];
         recording = null;
         return names;
+    }
+
+    /// <summary>
+    /// Gives $(OS) for the operating system of the evaluation: Windows_NT on Windows, Unix elsewhere. It is undefined while the
+    /// evaluation has no operating system, which only a statement outside the dimension can see.
+    /// </summary>
+    private bool TryOperatingSystemVariable(string name, out ValueOutcome value)
+    {
+        if (!name.Equals(OperatingSystems.ReadName, StringComparison.OrdinalIgnoreCase)
+            || !environment.TryGet(DimensionValues.OperatingSystemProperty, out ValueOutcome system)
+            || !system.IsKnown)
+        {
+            value = UndefinedMark;
+            return false;
+        }
+
+        value = ValueOutcome.Known(OperatingSystems.VariableOf(system.Text!));
+        return true;
     }
 
     private ValueOutcome PieceOf(TemplateSegment segment, SourceFile file, int line)
