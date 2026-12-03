@@ -61,6 +61,12 @@ BAD_CASES = {
     "22-fewer-than-seven-runs": "runs[1].results[0].timing.single.runs",
     "23-collected-on-not-a-date": "runs[1].collectedOn",
     "24-explained-do-not-sum-to-missed": "runs[1].results[0].accuracy.samples[0].unexplained",
+    "25-attribution-not-known": "runs[1].attribution",
+    "26-message-run-with-unexplained-extras": "runs[1].results[0].accuracy.unexplainedExtras",
+    "27-evidence-run-without-unexplained-extras": "runs[1].results[0].accuracy.unexplainedExtras",
+    "28-evidence-aggregate-not-sum-of-samples": "runs[1].results[0].accuracy.unexplainedExtras",
+    "29-evidence-sample-extras-above-extra-count": "runs[1].results[0].accuracy.samples[0].unexplainedExtra",
+    "30-message-sample-with-unexplained-extra": "runs[1].results[0].accuracy.samples[0].unexplainedExtra",
 }
 
 
@@ -143,6 +149,20 @@ class ValidationTests(unittest.TestCase):
         data = copy.deepcopy(self.data)
         mutate(data)
         return self.renderer.validate_statistics(data, self.pins)
+
+    def test_an_evidence_run_with_its_extra_fields_is_valid(self):
+        def make_evidence(data):
+            run = data["runs"][-1]
+            run["attribution"] = "evidence"
+            for result in run["results"]:
+                result["accuracy"]["unexplainedExtras"] = 0
+                for sample in result["accuracy"]["samples"]:
+                    sample["unexplainedExtra"] = 0 if sample["valid"] else None
+        self.assertEqual([], self.problems_after(make_evidence))
+
+    def test_an_absent_attribution_is_a_message_run_and_keeps_the_extras_out(self):
+        self.assertNotIn("attribution", self.data["runs"][-1])
+        self.assertEqual([], self.problems_after(lambda data: None))
 
     def assert_problem_at(self, problems, json_path):
         matching = [problem for problem in problems if problem.startswith(json_path + ":")]
@@ -500,6 +520,29 @@ class RoundTripTests(unittest.TestCase):
         images = root / "img"
         try:
             self.assertEqual(0, workspace.collect().returncode)
+            common = ["--data", str(workspace.data), "--fixtures", str(workspace.fixtures),
+                      "--images", str(images), "--document", str(document)]
+            status, output = run_renderer(*common)
+            self.assertEqual(0, status, output)
+            status, output = run_renderer("--check", *common)
+            self.assertEqual(0, status, output)
+        finally:
+            workspace.close()
+
+    def test_the_evidence_run_of_the_collector_renders_and_checks(self):
+        sys.path.insert(0, str(TESTS_DIR))
+        try:
+            from test_collect_statistics import Workspace, evidence_scenario
+        finally:
+            sys.path.pop(0)
+        workspace = Workspace(scenario=evidence_scenario())
+        root = Path(workspace.root)
+        document = root / "benchmarks.md"
+        shutil.copyfile(BENCHMARKS_INPUT, document)
+        images = root / "img"
+        try:
+            self.assertEqual(0, workspace.collect().returncode)
+            self.assertEqual("evidence", workspace.run_result()["attribution"])
             common = ["--data", str(workspace.data), "--fixtures", str(workspace.fixtures),
                       "--images", str(images), "--document", str(document)]
             status, output = run_renderer(*common)

@@ -29,7 +29,8 @@ Schema, schemaVersion 2. Every object allows only the fields listed here; a fiel
                 repository of the pins
   run:          collectedOn (a real date), tool {version, commit, buildConfiguration, runtime, binarySha256}, collector
                 {script, commit}, machine (any of os, cpu, cores, threads, memoryGiB, dotnetSdk), oracle {script, sha256,
-                msbuild, configurations}, provenance {warmUpRuns, recordedRuns, howToRepeat}, results
+                msbuild, configurations}, provenance {warmUpRuns, recordedRuns, howToRepeat}, an optional attribution
+                (message or evidence; absent means message), results
   result:       {name, commit, dotnetSdk, globalJson, evaluatedShare (0.8 or more), findingCounts,
                 unreadableImportFindings (the GEN006 findings that name an import file which is missing or unreadable),
                 truncatedUndefinedProperties (the GEN007 names that the run hides: the K of 'and K more'),
@@ -37,7 +38,9 @@ Schema, schemaVersion 2. Every object allows only the fields listed here; a fiel
   timing:       single, parallelAuto and parallel4, each {medianMs, minMs, maxMs, runs (7 or more), runsMs, command} with
                 0 <= minMs <= medianMs <= maxMs and the summary values equal to the median, minimum and maximum of runsMs
   accuracy:     the counts of the run and the samples; the counts of a valid sample are whole numbers, those of an invalid
-                sample are null; the totals are the sums over the valid samples
+                sample are null; the totals are the sums over the valid samples. In an evidence run, unexplainedExtras and
+                each sample's unexplainedExtra are required (at most the extra and platformExtra counts of the sample); in
+                a message run they must be absent.
 """
 import argparse
 import datetime
@@ -84,6 +87,11 @@ COUNT_FIELDS = ("sampled", "validSamples", "incompleteSamples", "groundTruthProj
 SAMPLE_COUNT_FIELDS = ("truth", "found", "missed", "extra", "platformExtra", "scopeExtra",
                        "explainedLevel1", "explainedLevel2", "unexplained")
 SAMPLE_FIELDS = ("project", "valid") + SAMPLE_COUNT_FIELDS + ("complete",)
+# The fields of the evidence attribution (benchmark-statistics third amendment, scenarios 54 to 58): an evidence run has them,
+# a message run has none. A run without the attribution field is a message run.
+ATTRIBUTIONS = ("message", "evidence")
+EVIDENCE_COUNT_FIELD = "unexplainedExtras"
+EVIDENCE_SAMPLE_FIELD = "unexplainedExtra"
 # the sample count field -> the accuracy total that is the sum of it over the valid samples
 TOTAL_OF = {"truth": "groundTruthProjects", "found": "foundProjects", "missed": "missedProjects", "extra": "extraProjects",
             "platformExtra": "platformExtraProjects", "scopeExtra": "scopeExtraProjects",
@@ -253,8 +261,13 @@ def check_repositories(problems, repositories, pins):
 
 def check_run(problems, run, path, names):
     """Checks one run. Returns its version as a list of ints, or None when the version is not usable."""
-    if not check_object(problems, run, path, ("collectedOn", "tool", "collector", "machine", "oracle", "provenance", "results")):
+    if not check_object(problems, run, path, ("collectedOn", "tool", "collector", "machine", "oracle", "provenance", "results"),
+                        ("attribution",)):
         return None
+    attribution = run.get("attribution", "message")
+    if attribution not in ATTRIBUTIONS:
+        add_problem(problems, join_key(path, "attribution"), f"must be one of {', '.join(ATTRIBUTIONS)}")
+        attribution = "message"
     collected = run["collectedOn"]
     if not isinstance(collected, str) or not DATE_PATTERN.fullmatch(collected):
         add_problem(problems, join_key(path, "collectedOn"), "must be a date, YYYY-MM-DD")
@@ -279,7 +292,7 @@ def check_run(problems, run, path, names):
         return version
     seen = []
     for index, result in enumerate(results):
-        seen.append(check_result(problems, result, f"{path}.results[{index}]", names))
+        seen.append(check_result(problems, result, f"{path}.results[{index}]", names, attribution))
     if len(set(seen)) != len(seen):
         add_problem(problems, join_key(path, "results"), "repository names must be unique in a run")
     return version
@@ -323,7 +336,7 @@ def check_oracle(problems, oracle, path):
         add_problem(problems, join_key(path, "configurations"), "must be [\"Debug\", \"Release\"]")
 
 
-def check_result(problems, result, path, names):
+def check_result(problems, result, path, names, attribution="message"):
     """Checks one repository result of a run. Returns its name, or None."""
     if not check_object(problems, result, path, ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare",
                                                   "findingCounts", "unreadableImportFindings", "truncatedUndefinedProperties",
@@ -349,7 +362,7 @@ def check_result(problems, result, path, names):
     check_count(problems, result["truncatedUndefinedProperties"], join_key(path, "truncatedUndefinedProperties"))
     if "timing" in result:
         check_timing(problems, result["timing"], join_key(path, "timing"))
-    check_accuracy(problems, result["accuracy"], join_key(path, "accuracy"))
+    check_accuracy(problems, result["accuracy"], join_key(path, "accuracy"), attribution)
     return name
 
 
@@ -383,16 +396,19 @@ def check_mode(problems, mode, path):
             add_problem(problems, join_key(path, key), f"must equal the {key[:-2]} of runsMs ({expected:.3f})")
 
 
-def check_accuracy(problems, accuracy, path):
-    if not check_object(problems, accuracy, path, COUNT_FIELDS + ("samples",)):
+def check_accuracy(problems, accuracy, path, attribution="message"):
+    evidence = attribution == "evidence"
+    required = COUNT_FIELDS + ((EVIDENCE_COUNT_FIELD,) if evidence else ()) + ("samples",)
+    if not check_object(problems, accuracy, path, required):
         return
-    for field in COUNT_FIELDS:
+    for field in required[:-1]:
         check_count(problems, accuracy[field], join_key(path, field))
     samples = accuracy["samples"]
     if not isinstance(samples, list):
         add_problem(problems, join_key(path, "samples"), "must be a list")
         return
-    valid = [sample for index, sample in enumerate(samples) if check_sample(problems, sample, f"{path}.samples[{index}]")]
+    valid = [sample for index, sample in enumerate(samples)
+             if check_sample(problems, sample, f"{path}.samples[{index}]", attribution)]
     if is_whole(accuracy["sampled"]) and accuracy["sampled"] != len(samples):
         add_problem(problems, join_key(path, "sampled"), f"must equal the {len(samples)} samples listed")
     if is_whole(accuracy["validSamples"]) and accuracy["validSamples"] != len(valid):
@@ -404,6 +420,10 @@ def check_accuracy(problems, accuracy, path):
         total = sum(sample[field] for sample in valid if is_whole(sample[field]))
         if is_whole(accuracy[TOTAL_OF[field]]) and accuracy[TOTAL_OF[field]] != total:
             add_problem(problems, join_key(path, TOTAL_OF[field]), f"must be the sum over the valid samples ({total})")
+    if evidence and is_whole(accuracy[EVIDENCE_COUNT_FIELD]):
+        total = sum(sample[EVIDENCE_SAMPLE_FIELD] for sample in valid if is_whole(sample[EVIDENCE_SAMPLE_FIELD]))
+        if accuracy[EVIDENCE_COUNT_FIELD] != total:
+            add_problem(problems, join_key(path, EVIDENCE_COUNT_FIELD), f"must be the sum over the valid samples ({total})")
     complete_total = sum(1 for sample in valid if sample["complete"] is True)
     if is_whole(accuracy["completeFilters"]) and accuracy["completeFilters"] != complete_total:
         add_problem(problems, join_key(path, "completeFilters"), f"must be the {complete_total} complete valid samples")
@@ -415,20 +435,21 @@ def check_accuracy(problems, accuracy, path):
         add_problem(problems, join_key(path, "unexplainedRunLevelOnly"), "must not exceed unexplainedMisses")
 
 
-def check_sample(problems, sample, path):
+def check_sample(problems, sample, path, attribution="message"):
     """Checks one sample. Returns True when it is a valid sample."""
-    if not check_object(problems, sample, path, SAMPLE_FIELDS):
+    extra_fields = (EVIDENCE_SAMPLE_FIELD,) if attribution == "evidence" else ()
+    if not check_object(problems, sample, path, SAMPLE_FIELDS + extra_fields):
         return False
     check_text(problems, sample["project"], join_key(path, "project"))
     if not isinstance(sample["valid"], bool):
         add_problem(problems, join_key(path, "valid"), "must be true or false")
         return False
     if not sample["valid"]:
-        for field in SAMPLE_COUNT_FIELDS + ("complete",):
+        for field in SAMPLE_COUNT_FIELDS + ("complete",) + extra_fields:
             if sample[field] is not None:
                 add_problem(problems, join_key(path, field), "must be null for a sample that is not valid")
         return False
-    for field in SAMPLE_COUNT_FIELDS:
+    for field in SAMPLE_COUNT_FIELDS + extra_fields:
         check_count(problems, sample[field], join_key(path, field))
     if not isinstance(sample["complete"], bool):
         add_problem(problems, join_key(path, "complete"), "must be true or false for a valid sample")
@@ -445,6 +466,10 @@ def check_sample(problems, sample, path):
     if sample["complete"] != (sample["missed"] == 0 and sample["extra"] == 0):
         add_problem(problems, join_key(path, "complete"),
                     "must be true exactly when no project is missed and no error extra")
+    if extra_fields and is_whole(sample[EVIDENCE_SAMPLE_FIELD]) and \
+            sample[EVIDENCE_SAMPLE_FIELD] > sample["extra"] + sample["platformExtra"]:
+        add_problem(problems, join_key(path, EVIDENCE_SAMPLE_FIELD),
+                    "must not exceed the extra and platformExtra counts of the sample (the extras of the universe)")
     return True
 
 

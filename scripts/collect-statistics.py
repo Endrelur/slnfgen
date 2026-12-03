@@ -3,7 +3,9 @@
 
 It runs a slnfgen executable on every pinned repository of fixtures.json, and it runs the MSBuild oracle
 (scripts/msbuild_closure.py) on the same repository in Debug and in Release. It compares the filters with the truth, explains
-the misses, and times the timed repositories. The oracle results are cached outside the repository, so a new slnfgen alone
+the misses and extras, and times the timed repositories. A run is attributed by the GEN006 and GEN007 messages (slnfgen
+0.2.0) or by the `evidence` arrays of the findings (slnfgen 0.3.0); the first such finding of the run decides the mode, and a
+mixed report is refused. The oracle results are cached outside the repository, so a new slnfgen alone
 is cheap to measure. Nothing else writes numbers into the data file.
 
 Standard library only. The collector never writes inside a checkout, never fetches, restores or builds, and never edits a
@@ -78,6 +80,15 @@ GEN006_UNREADABLE = re.compile(r"^Imported file '([^']+)' could not be (?:access
 GEN007_ONE = re.compile(r"^Property '([^']+)' is not defined, so it counts as empty \(first used in '[^']+' \(line \d+\)\)\.?$")
 GEN007_TRUNCATED = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+), and (\d+) more\.?$")
 GEN007_LIST = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+?)\.?$")
+# How a run attributes its misses and extras (benchmark-statistics third amendment, scenarios 54 to 59). A run in
+# 'message' mode reads the GEN006 and GEN007 messages (levels 1 to 3, as in revision 3). A run in 'evidence' mode reads the
+# `evidence` arrays of slnfgen 0.3.0 (accuracy-gaps scenario 5). The run's mode is decided by its first finding of the ids
+# below that has the `evidence` key; every such finding of the run must agree.
+ATTRIBUTION_MESSAGE = "message"
+ATTRIBUTION_EVIDENCE = "evidence"
+ATTRIBUTION_FINDINGS = ("GEN006", "GEN007", "GEN010")
+# The kinds whose edges explain an extra project (accuracy-gaps scenario 5).
+EVIDENCE_EXTRA_KINDS = ("undecidedCondition", "unsupportedFunction", "unsupportedConstruct", "operatingSystemEdge")
 
 
 class CollectorRefusal(Exception):
@@ -94,13 +105,14 @@ class RepositoryFailure(Exception):
 
 class RunContext:
     """What the explanation and the platform rules need from one run: the universe, the oracle edges per configuration
-    (source -> list of (target, definedBy)), the files named by GEN006, the properties named by GEN007, whether a GEN007
-    finding exists, the imports named by unreadable-import findings, and a function that reads a repository file's text.
+    (source -> list of (target, definedBy)), the oracle closures per configuration (project -> frozenset), the files named
+    by GEN006, the properties named by GEN007, whether a GEN007 finding exists, the imports named by unreadable-import
+    findings, the evidence index (evidence mode only), and a function that reads a repository file's text.
 
     run_level_present is the run-level evidence of level 3: a GEN007 finding or an unreadable-import finding."""
 
     def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text, unreadable_imports=(),
-                 truncated_undefined=0):
+                 truncated_undefined=0, evidence=None, closures=None):
         self.universe = frozenset(universe)
         self.edges = edges
         self.gen006_files = frozenset(gen006_files)
@@ -109,10 +121,29 @@ class RunContext:
         self.read_text = read_text
         self.unreadable_imports = frozenset(unreadable_imports)
         self.truncated_undefined = truncated_undefined
+        self.evidence = evidence if evidence is not None else EvidenceIndex()
+        self.closures = closures or {}
 
     @property
     def run_level_present(self):
         return self.gen007_present or bool(self.unreadable_imports) or self.truncated_undefined > 0
+
+    def reach(self, configuration, project):
+        """The closure of a project in a configuration: the project itself when the oracle reports no closure for it."""
+        return self.closures.get(configuration, {}).get(project, frozenset([project]))
+
+
+class EvidenceIndex:
+    """The facts of the `evidence` arrays of one run, with every path as a repository path (accuracy-gaps design, 'Evidence
+    in the JSON output'): the file of any element (rule a), the sources of undefinedProperty elements and the files in their
+    sites (rule b), the files of unreadableProject elements (rule c), and the (from, to) edges of the extra kinds."""
+
+    def __init__(self):
+        self.files = set()
+        self.undefined_projects = set()
+        self.undefined_sites = set()
+        self.unreadable_projects = set()
+        self.extra_edges = set()
 
 
 # ---------------------------------------------------------------- pure rules
@@ -207,11 +238,99 @@ def explained_at_level_two(name, context):
     return True
 
 
-def classify_sample(start, closure_debug, closure_release, complete_debug, complete_release, filter_projects, context):
+def explain_by_evidence(missed, closures, filter_set, context):
+    """The level of a missed project under the evidence rule (accuracy-gaps scenario 5), or None.
+
+    An edge explains the miss when it lies on a reference path from the start to the project in some configuration: its
+    source is reached from the start and is in slnfgen's filter, and its target reaches the project (the edge need not end
+    at the project). Level 1 when the edge's defining file is named by an evidence element, or its source has an
+    unreadableProject element; level 2 when its source is in the projects, or its defining file in the sites, of an
+    undefinedProperty element. The best level over all such edges counts."""
+    level = None
+    evidence = context.evidence
+    for configuration in CONFIGURATIONS:
+        table = context.edges.get(configuration, {})
+        for source in sorted(closures[configuration] & filter_set):
+            for target, defined in table.get(source, []):
+                if missed not in context.reach(configuration, target):
+                    continue
+                if defined in evidence.files or source in evidence.unreadable_projects:
+                    return 1
+                if source in evidence.undefined_projects or defined in evidence.undefined_sites:
+                    level = 2
+    return level
+
+
+def extra_explained_by_evidence(extra, filter_set, context):
+    """An extra project is explained when an evidence edge of an undecided construct or an operating-system edge leads into
+    it from a project of slnfgen's filter (accuracy-gaps scenario 5)."""
+    return any(target == extra and source in filter_set for source, target in context.evidence.extra_edges)
+
+
+def evidence_of(findings, solution_dir, checkout):
+    """The evidence index of a run's findings. Every path is made a repository path from the solution folder, as the
+    messages' paths are. An element that is not an object is ignored, and so is a list that is not a list."""
+    index = EvidenceIndex()
+
+    def paths(values):
+        if not isinstance(values, list):
+            return []
+        return [repo_path(value, solution_dir, checkout) for value in values if isinstance(value, str) and value]
+
+    for finding in findings:
+        elements = finding.get("evidence", [])
+        if not isinstance(elements, list):
+            continue
+        for element in elements:
+            if not isinstance(element, dict):
+                continue
+            file_paths = paths([element.get("file")])
+            index.files.update(file_paths)
+            if element.get("kind") == "undefinedProperty":
+                index.undefined_projects.update(paths(element.get("projects")))
+                sites = element.get("sites")
+                if isinstance(sites, list):
+                    index.undefined_sites.update(paths([site.get("file") for site in sites if isinstance(site, dict)]))
+            if element.get("kind") == "unreadableProject":
+                index.unreadable_projects.update(file_paths)
+            if element.get("kind") in EVIDENCE_EXTRA_KINDS and isinstance(element.get("edges"), list):
+                for edge in element["edges"]:
+                    if isinstance(edge, dict):
+                        source, target = paths([edge.get("from")]), paths([edge.get("to")])
+                        if source and target:
+                            index.extra_edges.add((source[0], target[0]))
+    return index
+
+
+def decide_attribution(reports):
+    """The attribution of a run from its reports, in repository order: (name, findings) pairs. The first finding of
+    GEN006, GEN007 or GEN010 decides: evidence when it has the `evidence` key, message otherwise. Every such finding must
+    agree, or the report is mixed and the collection is refused (exit 2). None when no such finding exists."""
+    decided = None
+    first = ("", "")
+    for name, findings in reports:
+        for finding in findings:
+            if finding.get("id") not in ATTRIBUTION_FINDINGS:
+                continue
+            mode = ATTRIBUTION_EVIDENCE if "evidence" in finding else ATTRIBUTION_MESSAGE
+            if decided is None:
+                decided, first = mode, (finding.get("id"), name)
+            elif mode != decided:
+                raise CollectorRefusal(
+                    "mixed report: a %s finding of %s %s the 'evidence' key, but the run is in %s mode, set by the first "
+                    "attribution finding (%s of %s); the collector refuses a mixed report: %s" % (
+                        finding.get("id"), name, "has" if mode == ATTRIBUTION_EVIDENCE else "has no", decided,
+                        first[0], first[1], finding.get("message", "")))
+    return decided
+
+
+def classify_sample(start, closure_debug, closure_release, complete_debug, complete_release, filter_projects, context,
+                    attribution=ATTRIBUTION_MESSAGE):
     """One sample: the counts of the ground truth section. An incomplete closure makes the sample invalid, and every count
-    is then None."""
+    is then None. In evidence mode a miss is explained by the evidence rule, and each extra of the universe that no
+    evidence edge explains is counted as an unexplained extra."""
     if not (complete_debug and complete_release):
-        return {key: None for key in SAMPLE_KEYS} | {"project": start, "valid": False}
+        return {key: None for key in sample_keys(attribution)} | {"project": start, "valid": False}
     truth = truth_of(closure_debug, closure_release)
     filter_set = set(filter_projects)
     missed = truth - filter_set
@@ -221,15 +340,19 @@ def classify_sample(start, closure_debug, closure_release, complete_debug, compl
     platform = [name for name in in_universe if platform_extra(name, context)]
     error = [name for name in in_universe if name not in platform]
     level_one = level_two = unexplained = 0
+    closures = {"Debug": closure_debug, "Release": closure_release}
     for name in missed:
-        level = explain_miss(name, truth, context)
+        if attribution == ATTRIBUTION_EVIDENCE:
+            level = explain_by_evidence(name, closures, filter_set, context)
+        else:
+            level = explain_miss(name, truth, context)
         if level == 1:
             level_one += 1
         elif level == 2:
             level_two += 1
         else:
             unexplained += 1
-    return {
+    result = {
         "project": start,
         "valid": True,
         "truth": len(truth),
@@ -243,21 +366,31 @@ def classify_sample(start, closure_debug, closure_release, complete_debug, compl
         "explainedLevel2": level_two,
         "unexplained": unexplained,
     }
+    if attribution == ATTRIBUTION_EVIDENCE:
+        result["unexplainedExtra"] = sum(1 for name in in_universe
+                                         if not extra_explained_by_evidence(name, filter_set, context))
+    return result
 
 
 SAMPLE_KEYS = ("truth", "found", "missed", "extra", "platformExtra", "scopeExtra", "complete",
                "explainedLevel1", "explainedLevel2", "unexplained")
 
 
-def aggregate(samples, run_has_gen007):
-    """The accuracy block of one repository, from its samples. Only valid samples count towards the totals."""
+def sample_keys(attribution):
+    """The count keys of a sample: evidence mode adds the unexplained extras."""
+    return SAMPLE_KEYS + (("unexplainedExtra",) if attribution == ATTRIBUTION_EVIDENCE else ())
+
+
+def aggregate(samples, run_has_gen007, attribution=ATTRIBUTION_MESSAGE):
+    """The accuracy block of one repository, from its samples. Only valid samples count towards the totals. The unexplained
+    extras are in evidence mode only; a message-mode block has no such key."""
     valid = [sample for sample in samples if sample["valid"]]
 
     def total(field):
         return sum(sample[field] for sample in valid)
 
     unexplained = total("unexplained")
-    return collections.OrderedDict([
+    fields = [
         ("sampled", len(samples)),
         ("validSamples", len(valid)),
         ("incompleteSamples", len(samples) - len(valid)),
@@ -272,13 +405,17 @@ def aggregate(samples, run_has_gen007):
         ("explainedLevel2", total("explainedLevel2")),
         ("unexplainedMisses", unexplained),
         ("unexplainedRunLevelOnly", unexplained if run_has_gen007 else 0),
-        ("samples", [ordered_sample(sample) for sample in samples]),
-    ])
+    ]
+    if attribution == ATTRIBUTION_EVIDENCE:
+        fields.append(("unexplainedExtras", total("unexplainedExtra")))
+    fields.append(("samples", [ordered_sample(sample, attribution) for sample in samples]))
+    return collections.OrderedDict(fields)
 
 
-def ordered_sample(sample):
+def ordered_sample(sample, attribution=ATTRIBUTION_MESSAGE):
     order = ("project", "valid", "truth", "found", "missed", "extra", "platformExtra", "scopeExtra", "complete",
-             "explainedLevel1", "explainedLevel2", "unexplained")
+             "explainedLevel1", "explainedLevel2", "unexplained") + \
+        (("unexplainedExtra",) if attribution == ATTRIBUTION_EVIDENCE else ())
     return collections.OrderedDict((key, sample[key]) for key in order)
 
 
@@ -731,9 +868,10 @@ def read_filter_projects(path, solution_dir, checkout):
     return {repo_path(project, solution_dir, checkout) for project in document["solution"]["projects"]}
 
 
-def measure_accuracy(name, entry, checkout, settings):
-    """Runs the oracle in Debug and Release, the CLI once with one filter per sample, and classifies every sample.
-    Returns the result block, without timing."""
+def measure_repository(name, entry, checkout, settings):
+    """Runs the oracle in Debug and Release and the CLI once with one filter per sample. Nothing is classified here: the
+    attribution of the run is decided over every repository (decide_attribution), then each one is classified by
+    classify_repository. Returns the raw measurement."""
     cache = settings.cache
     if entry.get("generate") == "cache":
         checkout = make_sandbox(name, entry, checkout, settings)  # the oracle and the CLI never run on the checkout
@@ -777,31 +915,51 @@ def measure_accuracy(name, entry, checkout, settings):
             raise CollectorRefusal("the filter of %s does not contain the start itself; the pattern is wrong" % start)
 
     findings = report.get("findings", [])
-    context = build_context(universe, debug, release, findings, solution_dir, checkout)
-    samples = []
-    for start in starts:
-        closure_debug, complete_debug = closure_of(debug, start)
-        closure_release, complete_release = closure_of(release, start)
-        samples.append(classify_sample(start, closure_debug, closure_release, complete_debug, complete_release,
-                                       filter_sets[start], context))
-    accuracy = aggregate(samples, context.run_level_present)
     evaluated = evaluated_share(universe, debug)
     if evaluated < MINIMUM_EVALUATED_SHARE:
         raise CollectorRefusal("%s: only %.3f of the projects evaluate; a repository below %.1f is not in the corpus" % (
             name, evaluated, MINIMUM_EVALUATED_SHARE))
-    counts = collections.Counter(finding.get("id", "") for finding in findings)
     return {
         "name": name,
         "commit": entry["commit"],
+        "findings": findings,
+        "universe": universe,
+        "starts": starts,
+        "filterSets": filter_sets,
+        "solutionDir": solution_dir,
+        "checkout": checkout,
+        "debug": debug,
+        "release": release,
+        "evaluatedShare": round(evaluated, 3),
+    }
+
+
+def classify_repository(raw, attribution):
+    """The result block of one repository, classified under the run's attribution (message or evidence), from the raw
+    measurement of measure_repository. The universe and the MSBuild version come back under '_universe' and '_msbuild'."""
+    debug, release = raw["debug"], raw["release"]
+    context = build_context(raw["universe"], debug, release, raw["findings"], raw["solutionDir"], raw["checkout"])
+    samples = []
+    for start in raw["starts"]:
+        closure_debug, complete_debug = closure_of(debug, start)
+        closure_release, complete_release = closure_of(release, start)
+        samples.append(classify_sample(start, closure_debug, closure_release, complete_debug, complete_release,
+                                       raw["filterSets"][start], context, attribution))
+    accuracy = aggregate(samples, context.run_level_present, attribution)
+    findings = raw["findings"]
+    counts = collections.Counter(finding.get("id", "") for finding in findings)
+    return {
+        "name": raw["name"],
+        "commit": raw["commit"],
         "dotnetSdk": debug["tool"]["dotnet"],
         "globalJson": debug["tool"]["globalJson"],
-        "evaluatedShare": round(evaluated, 3),
+        "evaluatedShare": raw["evaluatedShare"],
         "findingCounts": {key: counts[key] for key in sorted(counts)},
         "unreadableImportFindings": sum(1 for finding in findings if finding.get("id") == "GEN006" and
                                         parse_message("GEN006", finding.get("message", ""))[0] == "UNREADABLE"),
         "truncatedUndefinedProperties": context.truncated_undefined,
         "accuracy": accuracy,
-        "_universe": universe,
+        "_universe": raw["universe"],
         "_msbuild": debug["tool"].get("msbuild"),
     }
 
@@ -821,11 +979,14 @@ def pattern_of(start, universe, solution_dir, checkout):
 
 def build_context(universe, debug, release, findings, solution_dir, checkout):
     edges = {}
+    closures = {}
     for configuration, oracle_output in (("Debug", debug), ("Release", release)):
         table = {}
         for source, rows in oracle_output.get("edges", {}).items():
             table[source] = [(row["to"], row["definedBy"]) for row in rows]
         edges[configuration] = table
+        closures[configuration] = {name: frozenset(record["closure"])
+                                   for name, record in oracle_output.get("closures", {}).items()}
     gen006, gen007, unreadable = set(), set(), set()
     truncated = 0
     for finding in findings:
@@ -851,7 +1012,8 @@ def build_context(universe, debug, release, findings, solution_dir, checkout):
         return cache[relative]
 
     return RunContext(universe, edges, gen006, gen007, any(f.get("id") == "GEN007" for f in findings), reader,
-                      unreadable_imports=unreadable, truncated_undefined=truncated)
+                      unreadable_imports=unreadable, truncated_undefined=truncated,
+                      evidence=evidence_of(findings, solution_dir, checkout), closures=closures)
 
 
 def evaluated_share(universe, debug):
@@ -989,8 +1151,10 @@ def collect_command(settings, args):
 
     repositories, results = [], []
     shared = {}
-    for name, entry in pins.items():
-        measured = measure_accuracy(name, entry, checkouts[name], settings)
+    raws = [(name, entry, measure_repository(name, entry, checkouts[name], settings)) for name, entry in pins.items()]
+    attribution = decide_attribution([(name, raw["findings"]) for name, _entry, raw in raws]) or ATTRIBUTION_MESSAGE
+    for name, entry, raw in raws:
+        measured = classify_repository(raw, attribution)
         universe = measured.pop("_universe")
         msbuild = measured.pop("_msbuild")
         shared.setdefault("msbuild", msbuild)
@@ -1028,6 +1192,7 @@ def collect_command(settings, args):
             ("recordedRuns", RECORDED_RUNS if settings.timing else 0),
             ("howToRepeat", "python3 %s %s" % (GENERATOR_NAME, " ".join(shlex.quote(item) for item in settings.argv))),
         ])),
+        ("attribution", attribution),
         ("results", results),
     ])
     runs = [existing for existing in data.get("runs", [])] + [run]
@@ -1089,12 +1254,19 @@ def verify_against(settings, args, data):
         entry = pins[name]
         stored = stored_results[name]
         checkout = check_checkout(name, entry, settings.checkouts)
-        measured = measure_accuracy(name, entry, checkout, settings)
+        raw = measure_repository(name, entry, checkout, settings)
+        stored_attribution = latest.get("attribution", ATTRIBUTION_MESSAGE)  # a run without the field is a message run
+        decided = decide_attribution([(name, raw["findings"])])
+        measured = classify_repository(raw, stored_attribution)
         measured.pop("_universe")
         measured.pop("_msbuild")
         if measured["dotnetSdk"] != stored["dotnetSdk"]:
             raise EnvironmentProblem("%s: the oracle reports SDK %s; the run stored %s" % (name, measured["dotnetSdk"], stored["dotnetSdk"]))
-        failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
+        if decided is not None and decided != stored_attribution:
+            failures += 1
+            print("%s attribution: stored %s, new %s" % (name, stored_attribution, decided))
+        else:
+            failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
         for key in ("unreadableImportFindings", "truncatedUndefinedProperties"):
             if measured[key] != stored.get(key):
                 failures += 1
