@@ -27,14 +27,20 @@ internal static class ItemListNames
     public static HashSet<string> Of(IReadOnlyList<DeferredItem> items)
     {
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-        List<ItemStatement>? readers = null;
         foreach (DeferredItem deferred in items)
         {
-            Collect(deferred.Statement, names, ref readers);
+            Collect(deferred.Statement, names, readers: null);
         }
 
-        if (readers is not null && names.Count > 0)
+        // Most projects read no list, so the items of named lists are looked at only when a reference reads one.
+        if (names.Count > 0)
         {
+            List<ItemStatement> readers = [];
+            foreach (DeferredItem deferred in items)
+            {
+                Collect(deferred.Statement, names, readers);
+            }
+
             Close(names, readers);
         }
 
@@ -94,45 +100,48 @@ internal static class ItemListNames
         }
     }
 
-    private static void Collect(Statement statement, HashSet<string> names, ref List<ItemStatement>? readers)
+    /// <summary>
+    /// Adds the lists that the references of a statement read; with a reader list, collects the items of named lists that
+    /// read a list instead.
+    /// </summary>
+    private static void Collect(Statement statement, HashSet<string> names, List<ItemStatement>? readers)
     {
         switch (statement)
         {
-            case ItemStatement { ItemName: null } item:
+            case ItemStatement { ItemName: null } item when readers is null:
                 // A Remove of a reference does not read lists (it is not decided when it names one), so only an Include does.
                 AddNamesOf(item.Action == ItemAction.Include ? item.ValueText : null, names);
                 AddNamesOf(item.ExcludeText, names);
                 break;
-            case ItemStatement item when ReadsAList(item):
-                readers ??= [];
+            case ItemStatement { ItemName: not null } item when readers is not null && ReadsAList(item):
                 readers.Add(item);
                 break;
             case BlockStatement block:
                 foreach (Statement child in block.Body)
                 {
-                    Collect(child, names, ref readers);
+                    Collect(child, names, readers);
                 }
 
                 break;
             case ChooseStatement choose:
-                CollectChoose(choose, names, ref readers);
+                CollectChoose(choose, names, readers);
                 break;
         }
     }
 
-    private static void CollectChoose(ChooseStatement choose, HashSet<string> names, ref List<ItemStatement>? readers)
+    private static void CollectChoose(ChooseStatement choose, HashSet<string> names, List<ItemStatement>? readers)
     {
         foreach (Branch when in choose.Whens)
         {
             foreach (Statement child in when.Body)
             {
-                Collect(child, names, ref readers);
+                Collect(child, names, readers);
             }
         }
 
         foreach (Statement child in choose.Otherwise ?? [])
         {
-            Collect(child, names, ref readers);
+            Collect(child, names, readers);
         }
     }
 
