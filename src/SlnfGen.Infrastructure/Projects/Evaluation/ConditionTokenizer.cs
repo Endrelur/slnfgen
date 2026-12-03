@@ -147,7 +147,7 @@ internal static class ConditionTokenizer
 
         string word = text[position..end];
         int afterWord = SkipSpaces(text, end);
-        if (afterWord < text.Length && text[afterWord] == OpenParenthesis)
+        if (afterWord < text.Length && text[afterWord] == OpenParenthesis && !IsOperatorWord(word))
         {
             return AddCall(text, word, afterWord, tokens, ref position);
         }
@@ -168,6 +168,14 @@ internal static class ConditionTokenizer
         tokens.Add(new ConditionToken(Kind: ConditionTokenKind.Call, Text: name, Argument: text[(openIndex + 1)..close]));
         position = close + 1;
         return true;
+    }
+
+    /// <summary>
+    /// Tells the operators and and or apart from a function name: "or (" is the operator followed by a parenthesis, not a call.
+    /// </summary>
+    private static bool IsOperatorWord(string word)
+    {
+        return word.Equals(AndWord, StringComparison.OrdinalIgnoreCase) || word.Equals(OrWord, StringComparison.OrdinalIgnoreCase);
     }
 
     private static ConditionTokenKind KindOfWord(string word)

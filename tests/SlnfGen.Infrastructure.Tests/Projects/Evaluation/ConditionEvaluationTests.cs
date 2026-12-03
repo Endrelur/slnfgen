@@ -166,6 +166,55 @@ public sealed class ConditionEvaluationTests : IDisposable
         references.Unresolved.Where(reference => reference.Kind != UnresolvedReferenceKind.UndefinedPropertyEmpty).ShouldBeEmpty();
     }
 
+    [Fact]
+    public void OrBeforeAParenthesis_IsAnOperator_AndTheTrueBranchKeepsTheEdge()
+    {
+        // Scenario 32: "or (" is the operator, not a call of a function named or. 0.2.0 read it as a call and reported the condition
+        // as not in the supported grammar (O4, OrchardCore Commons.props).
+        WriteProject(string.Empty, "<ProjectReference Include=\"X.csproj\" Condition=\"'a' == 'b' or ('x' == 'x')\" />");
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).ShouldBeSamePathsAs(["src/A/X.csproj"]);
+        references.Unresolved.Where(reference => reference.Kind != UnresolvedReferenceKind.UndefinedPropertyEmpty).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void OrWithoutASpaceBeforeAParenthesis_IsAnOperator_AndTheFalseBranchDropsTheEdge()
+    {
+        // Scenario 32, the second form: 'a' == 'b' or('x' == 'y') is false, and it is not in the grammar error either.
+        WriteProject(string.Empty, "<ProjectReference Include=\"Plain.csproj\" Condition=\"'a' == 'b' or('x' == 'y')\" />");
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).ShouldBeEmpty();
+        references.Unresolved.Where(reference => reference.Kind != UnresolvedReferenceKind.UndefinedPropertyEmpty).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AndBeforeAParenthesis_IsAConjunction()
+    {
+        // Scenario 32: x and (y) parses as a conjunction. The first operand is true, the second false, so the edge is dropped.
+        WriteProject(string.Empty, "<ProjectReference Include=\"Gone.csproj\" Condition=\"'x' == 'x' and ('y' == 'z')\" />\n"
+            + "<ProjectReference Include=\"Kept.csproj\" Condition=\"'x' == 'x' and('y' == 'y')\" />");
+
+        ProjectReferences references = Read(solution, ProjectPath);
+
+        Edges(references).ShouldBeSamePathsAs(["src/A/Kept.csproj"]);
+        references.Unresolved.Where(reference => reference.Kind != UnresolvedReferenceKind.UndefinedPropertyEmpty).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AWordOtherThanAndOr_BeforeAParenthesis_IsStillACall()
+    {
+        // Scenario 33: Exists (...) with a space is a call, so the file it names decides the edge.
+        solution.WriteText("src/A/Here.txt", string.Empty);
+        WriteProject(string.Empty, "<ProjectReference Include=\"Here.csproj\" Condition=\"Exists ('Here.txt')\" />\n"
+            + "<ProjectReference Include=\"Missing.csproj\" Condition=\"Exists ('Missing.txt')\" />");
+
+        Edges(Read(solution, ProjectPath)).ShouldBeSamePathsAs(["src/A/Here.csproj"]);
+    }
+
     private void WriteProject(string properties, string items)
     {
         string body = (properties.Length == 0 ? string.Empty : "<PropertyGroup>" + properties + "</PropertyGroup>\n")
