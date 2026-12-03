@@ -33,6 +33,16 @@
       ],
       "description": "Follow ProjectReference items that come from imported files such as Directory.Build.targets and explicit Import elements. Default true. false reports those references as GEN005 and does not follow them."
     },
+    "operatingSystems": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "string"
+      },
+      "description": "The operating systems whose conditions are evaluated: windows, linux and osx. Absent means all three. Each named system is one evaluation, and an edge that only some of them add is reported as GEN010."
+    },
     "filters": {
       "type": "array",
       "items": {

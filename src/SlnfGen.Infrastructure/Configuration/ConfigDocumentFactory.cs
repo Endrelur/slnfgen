@@ -22,6 +22,7 @@ internal static class ConfigDocumentFactory
             Solution = NullIfEmpty(config.Solution),
             Properties = new Dictionary<string, string>(config.Properties, StringComparer.Ordinal),
             FollowImports = config.FollowImports ? null : false,
+            OperatingSystems = config.OperatingSystems is null ? null : [.. config.OperatingSystems],
             Filters = config.Filters.Select(FilterFrom).ToList(),
         };
     }

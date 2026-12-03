@@ -11,8 +11,9 @@ namespace SlnfGen.Application.Solutions;
 internal sealed class ConfigPathResolver(SlnfGenConfig config)
 {
     private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
-    private readonly IReadOnlyDictionary<string, string> resolvedProperties =
-        PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties);
+    private readonly IReadOnlyDictionary<string, string> resolvedProperties = WithOperatingSystems(
+        PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties),
+        config.OperatingSystems);
 
     /// <summary>
     /// Gets the property values that project references substitute, with every path resolved against the folder of the
@@ -20,6 +21,22 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     /// created, because every solution of a run uses the same values.
     /// </summary>
     public IReadOnlyDictionary<string, string> ResolvedProperties => resolvedProperties;
+
+    private static IReadOnlyDictionary<string, string> WithOperatingSystems(
+        IReadOnlyDictionary<string, string> resolved,
+        IReadOnlyList<string>? operatingSystems)
+    {
+        if (operatingSystems is null)
+        {
+            return resolved;
+        }
+
+        Dictionary<string, string> withSystems = new(resolved, StringComparer.OrdinalIgnoreCase)
+        {
+            [SlnfGenConfig.OperatingSystemsProperty] = string.Join(';', operatingSystems),
+        };
+        return withSystems;
+    }
 
     /// <summary>
     /// Gets the full path of the solution a filter uses.

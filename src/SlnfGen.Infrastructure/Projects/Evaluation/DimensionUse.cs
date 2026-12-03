@@ -28,7 +28,7 @@ internal readonly record struct DimensionUse(bool Configuration, bool Platform, 
             Configuration: IsRead(names, configured, DimensionValues.ConfigurationProperty),
             Platform: IsRead(names, configured, DimensionValues.PlatformProperty),
             Framework: FrameworkDimension.IsRead(names, configured),
-            OperatingSystem: !configured.ContainsKey(DimensionValues.OperatingSystemProperty) && names.Contains(OperatingSystems.ReadName));
+            OperatingSystem: names.Contains(OperatingSystems.ReadName) && DimensionValues.SystemsOf(configured).Count > 1);
     }
 
     /// <summary>

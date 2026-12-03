@@ -16,7 +16,8 @@ internal sealed class EvaluationWalk(
     IReadOnlyDictionary<string, string> configured,
     DimensionUse use,
     SourceFile source,
-    ProjectScope scope)
+    ProjectScope scope,
+    IReadOnlyList<string> systems)
 {
     // A hostile or generated list could ask for any number of evaluations; the largest need measured on the corpus is 27.
     private const int MaxEvaluations = 64;
@@ -24,7 +25,7 @@ internal sealed class EvaluationWalk(
     private const string LimitMessage =
         "the project needs more evaluations for its dimensions ({0}) than the limit of {1}; the first {1} are evaluated and the rest are not";
 
-    private readonly string firstSystem = DimensionValues.FirstOperatingSystem(configured);
+    private readonly string firstSystem = systems[0];
     private readonly string firstConfiguration = ValueOf(configured, DimensionValues.ConfigurationProperty, DimensionValues.FirstConfiguration);
     private readonly string firstPlatform = ValueOf(configured, DimensionValues.PlatformProperty, DimensionValues.FirstPlatform);
     private readonly Func<ProjectScope, bool> keepsMarks = pass => DimensionUse.KeepsMarks(pass, configured);
@@ -44,7 +45,7 @@ internal sealed class EvaluationWalk(
 
         if (edges is not null)
         {
-            AddOperatingSystemEdges(union, edges);
+            AddOperatingSystemEdges(union, edges, systems);
         }
 
         return union.Build(project);
@@ -57,8 +58,8 @@ internal sealed class EvaluationWalk(
 
     private bool WalkSystems(ReferenceUnion union, ProjectState first, Dictionary<string, HashSet<string>>? edges)
     {
-        IReadOnlyList<string> systems = use.OperatingSystem ? OperatingSystems.All : [firstSystem];
-        foreach (string system in systems)
+        IReadOnlyList<string> walked = use.OperatingSystem ? systems : [firstSystem];
+        foreach (string system in walked)
         {
             HashSet<string>? systemEdges = null;
             if (edges is not null)
@@ -172,20 +173,20 @@ internal sealed class EvaluationWalk(
     /// <summary>
     /// Adds one GEN010 per edge that some, but not every, operating system adds: the edge is kept, and the systems that add it are named.
     /// </summary>
-    private static void AddOperatingSystemEdges(ReferenceUnion union, Dictionary<string, HashSet<string>> edges)
+    private static void AddOperatingSystemEdges(ReferenceUnion union, Dictionary<string, HashSet<string>> edges, IReadOnlyList<string> systems)
     {
         IEnumerable<string> targets = edges.Values.SelectMany(set => set).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         foreach (string target in targets)
         {
-            List<string> systems = [.. OperatingSystems.All.Where(system => edges.TryGetValue(system, out HashSet<string>? set) && set.Contains(target))];
-            if (systems.Count == 0 || systems.Count == edges.Count)
+            List<string> named = [.. systems.Where(system => edges.TryGetValue(system, out HashSet<string>? set) && set.Contains(target))];
+            if (named.Count == 0 || named.Count == edges.Count)
             {
                 continue;
             }
 
             union.Add(new UnresolvedReference(
                 target,
-                $"exists only under {string.Join(", ", systems)}",
+                $"exists only under {string.Join(", ", named)}",
                 UnresolvedReferenceKind.OperatingSystemEdge));
         }
     }

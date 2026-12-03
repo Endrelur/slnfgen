@@ -33,9 +33,10 @@ internal sealed class ProjectEvaluator(
         GlobalNames globals = run.ChainKeys.NamesOf(configuredProperties);
         ChainRelevance chain = run.Chains.For(run.ChainKeys.For(body, source, run, globals), run);
         EvaluationPasses passes = new(run, solutionDirectory, solutionProjects, document, source, body, chain, globals);
+        IReadOnlyList<string> systems = DimensionValues.SystemsOf(configuredProperties);
         ProjectState first = passes.Evaluate(
             passes.FirstScope(),
-            DimensionValues.FirstEvaluation(configuredProperties),
+            DimensionValues.FirstEvaluation(configuredProperties, systems[0]),
             scope => DimensionUse.KeepsMarks(scope, configuredProperties),
             out ProjectScope scope);
         var use = DimensionUse.Of(scope.Names, configuredProperties);
@@ -44,7 +45,7 @@ internal sealed class ProjectEvaluator(
             return Collect(first, project);
         }
 
-        return new EvaluationWalk(run, passes, solutionDirectory, configuredProperties, use, source, scope).Run(first, project);
+        return new EvaluationWalk(run, passes, solutionDirectory, configuredProperties, use, source, scope, systems).Run(first, project);
     }
 
     private ProjectReferences Collect(ProjectState state, ProjectPath project)

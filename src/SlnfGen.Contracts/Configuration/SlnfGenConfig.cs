@@ -13,9 +13,18 @@ namespace SlnfGen.Contracts.Configuration;
 /// <param name="Filters">The filters to generate, in the order they were written.</param>
 /// <param name="FollowImports">Whether project references in imported files are followed. True by default; false keeps the
 /// 0.1.x graph and reports the imported references as GEN005.</param>
+/// <param name="OperatingSystems">The operating systems to evaluate, as windows, linux and osx, in the order given; null evaluates all three.</param>
 public sealed record SlnfGenConfig(
     string ConfigDirectory,
     string Solution,
     IReadOnlyDictionary<string, string> Properties,
     IReadOnlyList<FilterSpec> Filters,
-    bool FollowImports = true);
+    bool FollowImports = true,
+    IReadOnlyList<string>? OperatingSystems = null)
+{
+    /// <summary>
+    /// The internal property that carries the operating systems into project evaluation, separated by semicolons. It is added to the
+    /// resolved properties only, never to the configuration file.
+    /// </summary>
+    public const string OperatingSystemsProperty = "SlnfGen.OperatingSystems";
+}

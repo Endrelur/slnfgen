@@ -1,4 +1,6 @@
 
+using SlnfGen.Contracts.Configuration;
+
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
@@ -34,6 +36,11 @@ internal static class DimensionValues
     public const string OperatingSystemProperty = "SlnfGen.OperatingSystem";
 
     /// <summary>
+    /// The configured operating systems, as SlnfGenConfig.OperatingSystemsProperty names them.
+    /// </summary>
+    public const string OperatingSystemsProperty = SlnfGenConfig.OperatingSystemsProperty;
+
+    /// <summary>
     /// The configuration that the first evaluation of a project uses when the configuration does not set it.
     /// </summary>
     public const string FirstConfiguration = "Debug";
@@ -59,20 +66,37 @@ internal static class DimensionValues
     /// as it does in a solution build.
     /// </summary>
     /// <param name="configured">The properties that the configuration sets.</param>
+    /// <param name="system">The operating system of the first evaluation: the first of the configured ones, or windows.</param>
     /// <returns>The global properties.</returns>
-    public static IReadOnlyDictionary<string, string> FirstEvaluation(IReadOnlyDictionary<string, string> configured)
+    public static IReadOnlyDictionary<string, string> FirstEvaluation(IReadOnlyDictionary<string, string> configured, string system)
     {
-        return Combination(configured, FirstOperatingSystem(configured), FirstConfiguration, FirstPlatform, framework: null);
+        return Combination(configured, system, FirstConfiguration, FirstPlatform, framework: null);
     }
 
     /// <summary>
-    /// Gives the operating system of the first evaluation: the configured one, or windows.
+    /// Gives the operating systems that the evaluation enumerates, in the order the configuration gives them; all three when it
+    /// gives none. The list is the static array when nothing is configured, so no project pays for the default.
     /// </summary>
     /// <param name="configured">The configured properties.</param>
-    /// <returns>The operating system.</returns>
-    public static string FirstOperatingSystem(IReadOnlyDictionary<string, string> configured)
+    /// <returns>The operating systems.</returns>
+    public static IReadOnlyList<string> SystemsOf(IReadOnlyDictionary<string, string> configured)
     {
-        return configured.TryGetValue(OperatingSystemProperty, out string? system) ? system : OperatingSystems.Windows;
+        if (!configured.TryGetValue(OperatingSystemsProperty, out string? text))
+        {
+            return OperatingSystems.All;
+        }
+
+        List<string> systems = [];
+        foreach (string part in text.Split(';'))
+        {
+            string name = part.Trim();
+            if (name.Length > 0 && !systems.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                systems.Add(name);
+            }
+        }
+
+        return systems;
     }
 
     /// <summary>

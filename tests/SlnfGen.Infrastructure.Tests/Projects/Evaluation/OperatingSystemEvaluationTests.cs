@@ -1,4 +1,5 @@
 using Shouldly;
+using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Infrastructure.Projects.Evaluation;
@@ -18,7 +19,7 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 public sealed class OperatingSystemEvaluationTests : IDisposable
 {
     private const string ProjectPath = "src/A/A.csproj";
-    private const string SystemProperty = "SlnfGen.OperatingSystem";
+    private const string SystemsProperty = SlnfGenConfig.OperatingSystemsProperty;
 
     private readonly TempDirectory solution = new();
 
@@ -104,7 +105,7 @@ public sealed class OperatingSystemEvaluationTests : IDisposable
     [Fact]
     public void ConfiguredSystem_FixesTheDimension_AndNoGen010IsReported()
     {
-        // Scenario 24, the engine part: with the system fixed to linux, the closure is the one of linux and nothing is reported.
+        // Scenario 24, the engine part: with operatingSystems set to linux, the closure is the one of linux and nothing is reported.
         WriteProject(
             string.Empty,
             "<ProjectReference Include=\"Paren.csproj\" Condition=\"'a' == 'a'\" />\n"
@@ -116,11 +117,28 @@ public sealed class OperatingSystemEvaluationTests : IDisposable
             solution,
             run,
             ProjectPath,
-            Properties((SystemProperty, "linux")));
+            Properties((SystemsProperty, "linux")));
 
         Edges(references).Order(StringComparer.Ordinal).ToList().ShouldBe(["src/A/Paren.csproj", "src/A/Unix.csproj"]);
         OperatingSystemReasons(references).ShouldBeEmpty();
         run.Dimensions.Of(EvaluationDimension.OperatingSystem).ShouldBe(0);
+    }
+
+    [Fact]
+    public void ListedSystems_AreTheOnlyOnesEvaluated_AndAnEdgeOfEachIsNotReported()
+    {
+        // operatingSystems: [linux, osx] evaluates two systems. Unix is in both, so it is not an edge of only some of them; Win is not evaluated.
+        WriteProject(
+            string.Empty,
+            "<ProjectReference Include=\"Win.csproj\" Condition=\"$([MSBuild]::IsOSPlatform('Windows'))\" />\n"
+            + "<ProjectReference Include=\"Unix.csproj\" Condition=\"!$([MSBuild]::IsOSPlatform('Windows'))\" />");
+        var run = new EvaluationRun();
+
+        ProjectReferences references = DimensionReads.Read(solution, run, ProjectPath, Properties((SystemsProperty, "linux;osx")));
+
+        Edges(references).ShouldBeSamePathsAs(["src/A/Unix.csproj"]);
+        OperatingSystemReasons(references).ShouldBeEmpty();
+        run.PassCount.ShouldBe(2);
     }
 
     [Fact]
