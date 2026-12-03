@@ -4,6 +4,72 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+Closures can grow again: run `slnfgen generate` and commit the result; `generate --check` fails until you do. The closure now
+includes the projects that a condition on the target framework, the configuration, the platform or the operating system selects,
+the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0 kept under conditions it could not decide are gone.
+
+### Added
+
+- The target framework, configuration, platform and operating system are evaluated. A project is evaluated for each value that its
+  statements read, and the references are the union over the values. Without a value in `properties`, the configurations are
+  `Debug` and `Release` and the platform is `AnyCPU`, as the SDK defines them. A value of `Configuration`, `Platform`,
+  `TargetFramework` or `TargetFrameworks` under `properties` fixes that dimension for every project.
+- A project is evaluated at most 64 times. When it needs more, one `GEN006` finding of kind `dimensionLimit` names the project, and
+  the rest are not evaluated.
+- `operatingSystems` in the configuration, with `windows`, `linux` and `osx` in any case. All three are evaluated when it is absent.
+  An edge that only some of the systems add is kept and reported once as `GEN010` (information).
+- `msbuildSdks` in the configuration, with `read` and `packageFolder`. With it off, which is the default, an SDK that
+  `global.json` pins in `msbuild-sdks` and that a project imports is reported as `GEN009` (warning), with the properties that the
+  SDK may define. With `"read": true`, the `Sdk.props` and `Sdk.targets` of the exact pinned version are read from the NuGet package
+  folder, with the limits of the other imports. Nothing is restored, downloaded, run or written. The folder is `packageFolder`, else
+  `NUGET_PACKAGES` when set, else `~/.nuget/packages`.
+- `GEN008` (information): a solution entry that is a web site, such as `http://localhost:3961`, is reported and not read. No filter lists it.
+- `GEN009` and `GEN010`, as above, and the `evidence` array of the JSON output for `GEN002`, `GEN003`, `GEN006` to `GEN010`. Each
+  element names the kind of construct, its file and line, the properties it reads, the projects that reach it and the edges it keeps.
+  Lists are capped at 50 sites, 20 projects, 50 edges and 200 elements per finding, and `truncated` says when a list was cut. The
+  text output is unchanged. See [the JSON output](docs/commands.md#evidence-in-json-findings).
+- Wildcards in an `Import` (`<Import Project="build\*.targets" />`) are expanded, in the order MSBuild imports the files. A
+  pattern that matches no file imports nothing.
+- Named item lists: an item with a name, such as `<Wanted Include="..." />`, is read by a `ProjectReference Include="@(Wanted)"`,
+  also when the list is declared in the project file and read by an imported file. `Remove` of a named list is applied.
+- Conditions can use more functions: the string functions `Trim`, `TrimStart`, `TrimEnd`, `ToLower`, `ToUpper`,
+  `StartsWith`, `EndsWith` and `Contains`, `System.IO.Path::GetDirectoryName`, the operating-system functions (`IsOSPlatform`,
+  `IsOSUnixLike`, `OperatingSystem.IsWindows()` and the rest), and the framework functions `GetTargetFrameworkIdentifier`,
+  `GetTargetFrameworkVersion`, `GetTargetPlatformIdentifier` and `IsTargetFrameworkCompatible`. A function that is not supported,
+  such as `RuntimeInformation.OSArchitecture`, is reported as `GEN006` of kind `unsupportedFunction`.
+
+### Changed
+
+- A solution entry that is a web site is no longer a project. `generate` exits with 0 and reports `GEN008`, where 0.2.0 exited with 4
+  and reported `GEN003` ("could not be read"). `doctor` exits with 0 and reports `GEN008`, where 0.2.0 exited with 3 and reported
+  `DOC021` and `GEN003`.
+- `GEN006` reports a condition that a function or a syntax keeps undecided, and an import that cannot be read, with the reasons in
+  [the troubleshooting guide](docs/troubleshooting.md#gen006-reasons). A reference that a decided condition makes false is no longer
+  in the closure; 0.2.0 kept it, under a condition it could not decide, with `GEN006`.
+- The closures of some repositories are larger, and a few extras are gone. The closure is `generate`'s output, so run
+  `slnfgen generate` and commit the result; `generate --check` fails until you do.
+- Cost. The evaluation adds time and allocation to every run. End to end, on a framework-dependent `Release` build compared with 0.2.0
+  built the same way (15 runs): sdk +5% to +7%, roslyn +5% to +7%, aspnetcore +12% on one worker (602 ms to 674 ms) and +4% to +7%
+  on four workers. In process, the allocation of a text run is 1.07 times the 0.2.0 baseline for sdk, 1.04 for roslyn and 1.16 for
+  aspnetcore. The ReadyToRun build was not measured for this release. The figures and their method are in
+  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions).
+
+### Fixed
+
+- `and (` and `or (` in a condition are operators. 0.2.0 read them as a function call that it could not decide, so a condition such as
+  `'$(X)' == 'x' and ('$(Y)' == 'y' or '$(Y)' == 'z')` kept its references with `GEN006`. It is now decided.
+- The `TargetFrameworkVersion` of a .NET Framework target framework is `v4.7.2` for `net472`. 0.2.0 gave `v4.72`, so a condition on
+  `v4.7.2` was false and the references under it were missed.
+
+### Known limits
+
+- Item transforms (`@()`, `%()`) and targets are not evaluated. A `Condition` that the evaluator cannot decide is reported as `GEN006`.
+- A value of `OS` under `properties` does not choose the operating system. Use `operatingSystems`.
+- An SDK is read only with `msbuildSdks` `read` set to `true`. Otherwise its undefined properties are reported as `GEN007` and
+  `GEN009`.
+- The ReadyToRun build was not measured for this release. See [docs/performance.md](docs/performance.md#not-measured).
+
+
 ## [0.2.0] - 2026-12-02
 
 Closures can grow: run `slnfgen generate` and commit the result; `generate --check` fails until you do. Project references that come from imported build files are followed, so `generate` includes the projects that MSBuild would reference.

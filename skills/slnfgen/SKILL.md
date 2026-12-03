@@ -71,6 +71,9 @@ Facts about the format:
 - Relative paths are relative to the config file. This includes a `properties` value that is a path.
 - `properties` gives text for `$(Name)` in project references, for example `"properties": { "RepoRoot": "." }`. A value is a path when it is `.`, `..`, starts with a separator or a drive letter, or contains `/` or `\`. A path is resolved against the config file folder. Any other value is text, used as written. `$(MSBuildThisFileDirectory)` is built in.
 - Comments and trailing commas are allowed.
+- `operatingSystems` names the systems whose conditions are evaluated: `windows`, `linux`, `osx`. All three by default. Each named system is one evaluation; an edge that only some of them add is reported as `GEN010`. An empty list or an unknown name is exit 2.
+- `msbuildSdks` is off by default. `{ "read": true, "packageFolder": "<folder>" }` reads the SDKs that `global.json` `msbuild-sdks` pins, from the NuGet package folder (default `NUGET_PACKAGES`, else `~/.nuget/packages`). Nothing is restored, downloaded or run. Without it, each pinned SDK is reported as `GEN009`.
+- A value for `Configuration`, `Platform`, `TargetFramework` or `TargetFrameworks` under `properties` fixes that dimension for every project. Without one, the union over `Debug` and `Release`, the platform values and the frameworks of the project is kept.
 - Unknown properties are errors. So is a property name that appears twice in one object.
 - `slnfgen schema` prints the full JSON Schema.
 
@@ -111,10 +114,12 @@ Each finding has an id, a severity and a hint. The lines look like `WARN  SEL002
 | SEL002 | warning | A selected project references a project that the filter excludes. The filter may not build. | Exclude the referencing project too, or stop excluding the referenced one. |
 | SEL003 | warning | Projects in the filter reference each other in a cycle. | Remove one reference from the cycle. |
 | GEN001 | warning | A project references a project that is not in the solution. | Add it to the solution, or accept the warning. |
-| GEN002 | warning (info for an `Import` or a wildcard that matches no file) | A reference was skipped, for example an undefined `$(Name)`, a `Condition`, an `Update`, or an `Import`. A wildcard that matches no file adds no project. | Use a literal path. For a property, add it to `properties`. An `Import` and a no-match wildcard are information only, shown with `-v`. |
+| GEN002 | warning (info for an `Import` or a wildcard that matches no file) | A reference was skipped, for example an empty `Include`, or an `Import`. A wildcard that matches no file adds no project. With `followImports` set to `false`, a `Condition` or an `Update` is reported too. | Use a literal path. An `Import` and a no-match wildcard are information only, shown with `-v`. For a property, see GEN007. |
 | GEN005 | warning | Only with `"followImports": false`: an imported file declares `ProjectReference` items that are not followed. | Remove `followImports: false`, or add the references to the project file. |
-| GEN006 | warning | Something on the slice could not be decided (a condition, an import, an item transform), or a wildcard matched more than 50,000 files. The reference is kept where it can be. | Set the value under `properties`, fix the import, or narrow the pattern. |
+| GEN006 | warning | Something that can change a `ProjectReference` could not be decided: a condition calls a function that slnfgen does not evaluate, an import cannot be read, or a limit stopped the evaluation (`dimensionLimit` at 64 evaluations per project, a wildcard of more than 50,000 files). The reference is kept where it can be. | Set the value under `properties`, fix the import, add the reference to the project file, or narrow the pattern. The reasons are in the troubleshooting guide. |
 | GEN007 | warning | A property that a reference depends on is not defined, so it counts as empty, as MSBuild does. | Set it under `properties` in the configuration. |
+| GEN009 | warning | A project imports an SDK that `global.json` `msbuild-sdks` pins, and the SDK's `Sdk.props` and `Sdk.targets` are not read (the option is off, or the package is not in the package folder). It names the undefined properties that the SDK may define. | Restore the repository once, and set `msbuildSdks` `read` to `true`; or set those properties under `properties`. |
+| GEN010 | info | A reference exists under some operating systems and not others; the edge is kept. It names the systems that add it. Shown in `generate` with `-v`. | Set `operatingSystems` to the system the build runs on, if the view should be one system. |
 | GEN003 | error | A project file cannot be read. Exit code 4. | Fix the XML of that project file. |
 | GEN008 | info | A solution entry is a web site (an `http` or `https` address), not a project file. It is not read and no filter lists it. | None needed. Exit code 0. |
 | GEN004 | warning | A `.slnf` cannot be read and is treated as missing. | Running `generate` replaces it. Keep a copy first if it matters. |
@@ -132,7 +137,7 @@ Lines marked `OK` need no action.
 
 Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSON document.
 
-- `generate`: `{ "filters": [ { "name", "outputPath", "projectCount", "change", "written", "added", "removed", "solutionPathChanged" } ], "findings": [ { "id", "severity", "message", "hint" } ], "hasDrift": bool }`. `change` is `new`, `changed` or `unchanged`.
+- `generate`: `{ "filters": [ { "name", "outputPath", "projectCount", "change", "written", "added", "removed", "solutionPathChanged" } ], "findings": [ { "id", "severity", "message", "hint", "details"?, "evidence"? } ], "hasDrift": bool }`. `change` is `new`, `changed` or `unchanged`. `evidence` is present for GEN002, GEN003, GEN006 to GEN010: each element has `kind`, `file`, `line`, `properties`, `function`, `dimension`, `sites`, `projects`, `edges` and their counts, capped at 50 sites, 20 projects and 50 edges per element and 200 elements per finding (see `docs/commands.md`).
 - `doctor`: `{ "findings": [ { "id", "severity", "message", "hint" } ], "hasErrors": bool }`. The document is an object, not an array.
 - `init`: `{ "configPath", "solutionPath" }`.
 - A command that fails with a use case error prints `{ "error": { "code", "message", "path" } }`. The codes are lower case, for example `confignotfound`, `solutionnotfound`, `outputwritefailed`.
@@ -148,6 +153,7 @@ Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSO
 - **Filters are not builds.** A filter lists projects. It does not build them. Run `doctor`, and check `SEL002`.
 - **Visual Studio and `.slnx`.** A `.slnf` that points at a `.slnx` is accepted by `dotnet sln <file>.slnf list`. Visual Studio's behaviour with it is not verified. Say so when reporting.
 - **Errors still write files.** `generate` writes the filters even when it returns 4. Check the exit code.
+- **Operating systems.** A `GEN010` means the edge exists on some systems only. The default keeps the union of windows, linux and osx. To see one system, set `operatingSystems`. Do not set `OS` under `properties`; it does not choose the system.
 - **Not published.** There is no `dotnet tool install slnfgen` yet. Build from the repository.
 
 ## Report back

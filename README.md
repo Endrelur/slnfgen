@@ -138,7 +138,7 @@ The config file is `slnfgen.json`. It names the solution, and it lists one or mo
 }
 ```
 
-Exclude always wins over include. Projects are matched by name, or by a path and a glob. A filter name is also its default file name, so it is a plain name: no `/`, `\`, `:`, control characters, and not a Windows device name such as `CON`. The full format is in [docs/configuration.md](docs/configuration.md).
+Exclude always wins over include. Projects are matched by name, or by a path and a glob. A filter name is also its default file name, so it is a plain name: no `/`, `\`, `:`, control characters, and not a Windows device name such as `CON`. The full format is in [docs/configuration.md](docs/configuration.md). The config also sets `followImports` (on by default), `operatingSystems` and `msbuildSdks`, which decide what is evaluated: see [dimensions](docs/configuration.md#dimensions), [operating systems](docs/configuration.md#operating-systems) and [msbuildSdks](docs/configuration.md#msbuildsdks).
 
 ## Commands
 
@@ -216,7 +216,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - The clone URL is the repository URL from `Directory.Build.props`. This branch was not pushed, so the quick start was checked against a local clone of the branch.
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
-- Project references from `Directory.Build.props` and `Directory.Build.targets` are followed (`followImports`). Conditions beyond the supported grammar, item transforms, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
+- Project references from imported build files (`Directory.Build.props`, `Directory.Build.targets`, and the literal and wildcard `Import` elements) are followed (`followImports`). Item transforms (`@()`, `%()`) and targets are not evaluated. A condition that the evaluator cannot decide is kept and reported as `GEN006`. Conditions on the configuration, the platform, the target framework and the operating system are evaluated over their values. `Update` items are not applied, and a named item list is applied with `Include` and `Remove`.
 - Windows has not been run by hand. The unit tests run on Windows in CI on every pull request, and that is the only Windows check so far. The integration tests and the fixture scripts do not run on Windows.
 - The tool is not published to NuGet. Install the GitHub release with the script in [docs/install.md](docs/install.md), or build from source.
 

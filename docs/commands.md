@@ -141,7 +141,78 @@ The word after the filter name is `unchanged`, `changed` or `new file`.
 - `change` is `new`, `changed` or `unchanged`.
 - `hasDrift` is true when a filter differed from disk before this run, even when the run then wrote the file.
 - `written` is `written`, `unchanged`, or `null` when nothing was written (for example with `--check`).
-- `findings` is a list of `{ "id", "severity", "message", "hint" }`. `severity` is `info`, `warning` or `error`. A summary finding (GEN006 per file, GEN007 per run) also has `"details"`, a list of strings with every item behind the summary. The key is left out for the other findings.
+- `findings` is a list of `{ "id", "severity", "message", "hint" }`, and it can also have `details` and `evidence`. `severity` is `info`, `warning` or `error`. The `details` array is written for a summary finding (see below), and the key is left out for the other findings. `evidence` is described in [Evidence in JSON findings](#evidence-in-json-findings).
+
+### Evidence in JSON findings
+
+Besides `id`, `severity`, `message` and `hint`, a finding can have two more keys in the JSON output. Text output shows neither.
+
+- `details` is a list of strings. It is present on a summary finding: a GEN006 per file with more than one construct, a GEN007 with more than one name, and a GEN009 that names properties. The key is left out for the other findings.
+- `evidence` is a list of the facts behind the finding. It is present, possibly as `[]`, for GEN002, GEN003, GEN006, GEN007, GEN008,
+  GEN009 and GEN010, and it is left out for the other ids.
+
+Each element of `evidence` has these fields. A field that does not apply is `null` or an empty list.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | string | The kind of construct: `undecidedCondition`, `unsupportedFunction`, `unsupportedConstruct`, `undefinedProperty`, `unreadImport`, `importLimit`, `wildcardLimit`, `dimensionLimit`, `operatingSystemEdge`, `solutionEntry`, `sdkNotRead` or `unreadableProject`. |
+| `file` | string | The file that holds the construct. A path inside the solution folder is relative to it. A file outside it is shown with `..` segments, and its evidence gives no size, kind or reason. |
+| `line` | integer | The line of the construct, or `0` when it is not known. |
+| `properties` | array of strings | The property names that the construct reads, sorted. |
+| `function` | string or `null` | The function that is not supported. It is set only for `unsupportedFunction`. |
+| `dimension` | object or `null` | `{ "name", "values" }`. It is set only for `operatingSystemEdge`, where `values` are the operating systems that add the edge, sorted. |
+| `under` | array of strings | The dimension values under which the construct is undecided, as `name=value`. It is always `[]` in this version. |
+| `sites` | array of `{ "file", "line" }` | The places that read a property. At most 50, sorted by file and then line. |
+| `projects` | array of strings | The projects whose evaluation reached the construct. At most 20: the 20 that sort first in ordinal order. |
+| `projectCount` | integer | The exact number of projects that reached the construct. |
+| `edges` | array of `{ "from", "to" }` | The edges that the construct keeps or adds. At most 50, sorted by `from` and then `to`. |
+| `edgeCount` | integer | The exact number of edges. |
+| `truncated` | boolean | `true` when one of the lists was cut at its cap. On a finding with more than 200 elements, only the first 200 are kept, and the last of them is marked `true`. |
+
+The elements of one finding are sorted by file, then line, then kind, and there are at most 200 of them. The sites of a property
+(GEN007) are the places that read it, and each property is one element. The evidence is collected only for `--format json`, so a text
+run does not pay for it.
+
+This is the real output for one GEN010 finding, from a small example solution in which one project references another only under
+Windows:
+
+```json
+{
+  "id": "GEN010",
+  "severity": "info",
+  "message": "Reference 'Win/Win.csproj' in 'App/App.csproj' is kept: it exists only under windows, and the other operating systems do not add it.",
+  "hint": "Set 'operatingSystems' in the configuration to evaluate only the operating system that the build runs on.",
+  "evidence": [
+    {
+      "kind": "operatingSystemEdge",
+      "file": "App/App.csproj",
+      "line": 0,
+      "properties": [],
+      "function": null,
+      "dimension": {
+        "name": "os",
+        "values": [
+          "windows"
+        ]
+      },
+      "under": [],
+      "sites": [],
+      "projects": [
+        "App/App.csproj"
+      ],
+      "projectCount": 1,
+      "edges": [
+        {
+          "from": "App/App.csproj",
+          "to": "Win/Win.csproj"
+        }
+      ],
+      "edgeCount": 1,
+      "truncated": false
+    }
+  ]
+}
+```
 
 ## doctor
 

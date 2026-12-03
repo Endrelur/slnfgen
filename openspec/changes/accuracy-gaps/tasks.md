@@ -13,7 +13,9 @@ Rules for every task: write the failing test first and see it fail for the reaso
 
 Unit checks below use `dotnet test tests/SlnfGen.Infrastructure.Tests -- --filter-not-trait "Category=Integration" --ignore-exit-code 8` (or the Application or Cli test project); integration checks use `dotnet test src/SlnfGen.slnx -- --filter-trait "Category=Integration" --ignore-exit-code 8` with the fixtures fetched by `scripts/fetch-fixtures.sh`; script checks use `bash scripts/tests/run.sh`. The regression guard is the `Integration` performance group (`tests/SlnfGen.IntegrationTests/Performance/`, method in `docs/performance.md`, "Regression guard").
 
-## T0: oracle union mode, reference check and counts (partly done)
+## T0: oracle union mode, reference check and counts (done)
+
+Status: done. a7e9234 (union oracle), c0b52fd (notes). The corpus baseline is the `benchmark-statistics` T3 run, as this task says.
 
 - Done: `scripts/msbuild_closure.py --union NAME=V1,V2` with the combinations per edge and the usage errors (scenario 66), committed in a7e9234 with three script tests; `bash scripts/tests/run.sh` gave 130 passed at that commit.
 - Done: a solution build sees `Configuration` from the first statement (design O15), with the limits stated in the design.
@@ -28,7 +30,9 @@ Unit checks below use `dotnet test tests/SlnfGen.Infrastructure.Tests -- --filte
 - dotnet/extensions with `RepoRoot` set, 120 pairs: 51 from the `AotCompatibility.TestApp` start and 67 generator plus 2 analyzer pairs through `ProjectReference Include="@(AnalyzerReference)"` in `eng/MSBuild/Analyzers.targets:75-81` (T7).
 - Check: the note exists and its causes are mapped to tasks. Done.
 
-## T1: dimension engine and target frameworks (G1), next task
+## T1: dimension engine and target frameworks (G1)
+
+Status: done. 0158ffe (target-framework dimension), 5ba4d0d (pinned evaluation counts), 402d232 (imported-file parse moved out of `EvaluationRun`). The `net472` version defect found by the T3 table is fixed in b0b7f7e.
 
 Writer: SlowSmart (see "Envelope"). Branch `feat/accuracy-gaps`, after c0b52fd.
 
@@ -71,17 +75,23 @@ Done: the scenarios above green; the guard within the budget with the numbers in
 
 ## T2: Configuration, Platform and the SDK defaults (G2)
 
+Status: done. 15423fc (dimensions), a2179e2, d3f5940, 11410a4, 8052357 (scenario 70 integration pins).
+
 - `Configuration` and `Platform` dimensions with `Configurations` and `Platforms` (list relevance as in T1); `_DirectoryBuildPropsFile` and `_DirectoryBuildTargetsFile`; precedence of configured values.
 - Check: unit tests for scenarios 15 to 19, 29 to 31, 81 (for `Configurations` and `Platforms`) and 86 (as written); integration test 70 for the five pins.
 - Done: jellyfin and orleans shapes green in unit tests; scenario 30 measured with `allstarts.py`.
 
 ## T3: operating systems, the tokenizer and the functions (G3, G7)
 
+Status: done. 6d48d84 (operating-system dimension and GEN010), f4eb14a (`operatingSystems`), 56fab30 (GEN010 message), b0b7f7e (functions, `net472` version), 2db5cd1 (`and (` and `or (`), 2dca32b (`IsTargetFrameworkCompatible`), 517ab1c, fb460ce, dda0355, f8a4e86, 0a37614, 7a51e5e, 7c94b61; merge 6d5d3fe brought in `feat/accuracy-solutions`.
+
 - The operating-system dimension, `$(OS)`, the operating-system functions including the `OSPlatform` type-argument form, `operatingSystems` in the config and the schema, GEN010; the tokenizer fix for `and (` and `or (`; the target-framework functions, `IsTargetFrameworkCompatible` included in the detection of the target-framework dimension; the string and path functions.
 - Check: unit tests for scenarios 21 to 27, 32 to 37, 83, 87 and 88; the table tests for 34, 35 and 87 with values produced by `dotnet msbuild` once and recorded; schema freshness test.
 - Done: scenarios green; the regression guard within the budget; the SkiaSharp count on all three systems recorded.
 
 ## T4: evidence in the JSON output
+
+Status: done. 68b85bf, 92b5d0a, 5f91787, b6d2208, 05d16e9, 3d046d4.
 
 - The `evidence` array on the findings named in the design, its fields, caps and order; `details` unchanged.
 - The collector's attribution rule (scenario 5) in the `benchmark-statistics` collector, as the extra rule that its spec reserves for this change (level 1 for GEN007); how it relates to the collector's levels is aligned with the lead before the code.
@@ -90,11 +100,15 @@ Done: the scenarios above green; the guard within the budget with the numbers in
 
 ## T5: web site entries in solutions (G5)
 
+Status: done. fde24ae.
+
 - URL entries removed in `SolutionProjectList.From` (`src/SlnfGen.Infrastructure/Solutions/SolutionProjectList.cs:18-26`), GEN008, no DOC021, exit code unaffected; docs in `docs/troubleshooting.md`.
 - Check: CLI tests for scenarios 49 to 52.
 - Done: the O5 repository and Umbraco's `umbraco.sln` (read-only clone) exit 0 with GEN008.
 
 ## T6: wildcard imports (G6)
+
+Status: done. d643f82, 34a9f3e, aa1591b, b1f7a4c.
 
 - Expansion with the existing expander and cache, the order, the self and chain skip, the limits, the link count.
 - Check: unit tests for scenarios 53 to 60; an oracle script test for the order (54) and the empty match (55).
@@ -102,11 +116,15 @@ Done: the scenarios above green; the guard within the budget with the numbers in
 
 ## T7: named item lists (G9, G10)
 
+Status: done. 3abbb8f, 66d3376, 773d09c, bdb3d0a, f76f6f8, 8246e2f; the measurements are in `notes-t7.md` (8995c8b).
+
 - `Remove` and `Update` of a named list kept by the parser (`DocumentParser.cs:184-197`) and applied; `ProjectReference Include="@(Name)"` for a list of any item type declared in any file of the slice, including a list declared in the project body and read by a target-time import (`ItemListNames.cs:57`, `ItemPass.cs:27-34`, `:161-201`); transforms stay Unknown.
 - Check: unit tests for scenarios 39 to 42 and 89 to 91; scenario 94 with `allstarts.py` on the probe's extensions sandbox.
 - Done: the O8, O9 and O13 repositories equal the oracle; the extensions numbers with `RepoRoot` set recorded.
 
 ## T8: SDKs from `msbuild-sdks` (G4, the approved option)
+
+Status: done. af15730, 8423a2c, 4298522, ccc1874, fb6c186, 5fec983; the measurements are in `notes-t8.md`.
 
 - GEN009 always; the opt-in `msbuildSdks` reader.
 - Expected effect, stated before the code: with the option off (the default), dotnet/winforms' 11 pairs that depend on `NetCurrent`, `NetPrevious`, `NetMinimum` and `NetFrameworkMinimum` (Arcade's `tools/TargetFrameworkDefaults.props`, imported by its `sdk/Sdk.props:21`) stay missed, GEN009 names `Microsoft.DotNet.Arcade.Sdk` and the pinned version, and GEN007 names the four properties (scenario 92). With the opt-in reader on and the version in the package folder, they are expected to be found (scenario 93; a hypothesis until this task measures it).
@@ -115,11 +133,15 @@ Done: the scenarios above green; the guard within the budget with the numbers in
 
 ## T9: oracle scope (G8)
 
+Status: done. 1fe1d01.
+
 - Every file entry of the solution evaluated; URL entries and folders skipped.
 - Check: script test for scenario 67; dotnet/winforms all-starts extras recomputed; the baseline of `benchmark-statistics` T3 recomputed with the fixed oracle if it was taken before (the table states both).
 - Done: `bash scripts/tests/run.sh` exits 0.
 
 ## T10: documentation and changelog
+
+Status: done. The documentation and the `[Unreleased]` changelog describe the shipped behaviour; the commit is the last one of this branch.
 
 - `docs/troubleshooting.md` (GEN008, GEN009, GEN010, new GEN006 reasons), `docs/configuration.md` (`operatingSystems`, `msbuildSdks`, when `Configuration` belongs in `properties`), `docs/architecture.md` (dimensions), `docs/performance.md` (scenarios 75 and 76), `README.md`, `skills/slnfgen/SKILL.md`, `CHANGELOG.md` (scenario 73).
 - Check: documentation tests; `scripts/lint-workflows.sh` if workflows change.
