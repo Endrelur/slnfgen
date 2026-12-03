@@ -18,7 +18,7 @@ internal static class ReferenceChecks
         // The oracle counts import references as unresolved, which is the 0.1.x behaviour: the check runs with followImports false.
         using var scenario = RepositoryScenario.Open(repositoryName, followImports: false);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
         IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
 
         kinds[ReferenceCategory.Unclassified].ShouldBe(0, "every GEN002 message must belong to a known kind");
@@ -58,7 +58,7 @@ internal static class ReferenceChecks
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
 
         report.CountFindings("GEN003").ShouldBe(oracle.UnparseableProjects);
         report.CountFindings("SEL003").ShouldBe(oracle.Cycles);

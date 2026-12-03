@@ -18,7 +18,7 @@ internal static class CountChecks
         GenerateReport report = scenario.ReadGenerateReport();
         var solution = SolutionProjects.Read(scenario.SolutionPath);
 
-        report.ProjectCountOf("everything").ShouldBe(scenario.Pin.Expectations.Oracle.ProjectsInSolution);
+        report.ProjectCountOf("everything").ShouldBe(scenario.Pin.RequireExpectations().Oracle.ProjectsInSolution);
         report.ProjectCountOf("everything").ShouldBe(solution.ListedCount);
     }
 
@@ -30,7 +30,7 @@ internal static class CountChecks
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
-        IReadOnlyDictionary<string, int> expected = scenario.Pin.Expectations.Observed.Filters;
+        IReadOnlyDictionary<string, int> expected = scenario.Pin.RequireExpectations().Observed.Filters;
 
         var actual = report.Filters.ToDictionary(
             filter => filter.Name,
@@ -47,7 +47,7 @@ internal static class CountChecks
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
-        IReadOnlyDictionary<string, int> expected = scenario.Pin.Expectations.Observed.Findings;
+        IReadOnlyDictionary<string, int> expected = scenario.Pin.RequireExpectations().Observed.Findings;
 
         var actual = expected.Keys.ToDictionary(id => id, report.CountFindings, StringComparer.Ordinal);
         actual.ShouldBe(new Dictionary<string, int>(expected, StringComparer.Ordinal));
@@ -61,7 +61,7 @@ internal static class CountChecks
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
 
         report.ProjectCountOf("no-tests").ShouldBe(oracle.NoTests);
         report.ProjectCountOf("one-without-deps").ShouldBe(oracle.WithoutDependencies);
@@ -78,7 +78,7 @@ internal static class CountChecks
         // T3 replaces the oracle with MSBuild's evaluation, which follows them.
         using var scenario = RepositoryScenario.Open(repositoryName, followImports: false);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
 
         report.ProjectCountOf("one-with-deps").ShouldBe(oracle.WithDependencies);
         report.CountFindings("GEN001").ShouldBe(oracle.OutsideSolutionReferences);

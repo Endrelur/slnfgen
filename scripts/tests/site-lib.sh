@@ -24,6 +24,24 @@ find_python() {
     return 1
 }
 
+# Changes the byte at an offset of a file to a different value, so that the file's digest always changes. A fixed
+# replacement value does not: when the byte already has that value, the file stays the same and a test that expects a
+# checksum failure passes the update instead (this happened on macOS, where byte 100 of the archive was already 0xFF).
+change_byte_at() {
+    local path="$1"
+    local offset="$2"
+    local original
+    local replacement
+    original="$(dd if="$path" bs=1 skip="$offset" count=1 2> /dev/null | od -An -tu1 | tr -d ' \n')"
+    if [ -z "$original" ]; then
+        echo "change_byte_at: $path has no byte at offset $offset" >&2
+        return 1
+    fi
+    replacement=$(((original + 1) % 256))
+    # shellcheck disable=SC2059  # the octal escape is the point of this format string.
+    printf "\\$(printf '%03o' "$replacement")" | dd of="$path" bs=1 seek="$offset" conv=notrunc 2> /dev/null
+}
+
 # Prints the SHA-256 digest of a file, with whichever tool the system has.
 digest_of() {
     if command -v sha256sum > /dev/null 2>&1; then

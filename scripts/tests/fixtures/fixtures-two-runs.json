@@ -1,0 +1,31 @@
+{
+  "alpha": {
+    "url": "https://github.com/example/alpha",
+    "commit": "7940da197387fa6e4d2b4768a9d80114947fed17",
+    "solution": "x",
+    "properties": {},
+    "purposes": [
+      "integration",
+      "corpus",
+      "timing"
+    ]
+  },
+  "beta": {
+    "url": "https://github.com/example/beta",
+    "commit": "ea6dbac73ee4e0b8f26485453ff5e8098958863f",
+    "solution": "x",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ]
+  },
+  "gamma": {
+    "url": "https://github.com/example/gamma",
+    "commit": "e163945c07f1bead29ec7102bef4e021ca5d9f17",
+    "solution": "x",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ]
+  }
+}

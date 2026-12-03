@@ -57,7 +57,7 @@ internal static class RunChecks
 
         CliRun doctor = scenario.RunWithConfig("doctor", "--format", "json", "--no-animation");
 
-        doctor.ExitCode.ShouldBe(scenario.Pin.Expectations.DoctorExitCode, "the exit code recorded in fixtures.json");
+        doctor.ExitCode.ShouldBe(scenario.Pin.RequireExpectations().DoctorExitCode, "the exit code recorded in fixtures.json");
         DoctorReport report = JsonReport.Read<DoctorReport>(doctor.StandardOutput);
         (doctor.ExitCode == ToolExitCodes.DoctorErrors).ShouldBe(report.HasErrors);
     }

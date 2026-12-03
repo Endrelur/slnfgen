@@ -4,6 +4,12 @@
     "commit": "52d793a9acaa36814dc55f9c071d3da4f1abe23c",
     "solution": "sdk.slnx",
     "properties": {},
+    "purposes": [
+      "integration",
+      "corpus",
+      "timing"
+    ],
+    "note": "Integration fixture and timed repository (the .NET SDK, Arcade-free solution).",
     "expectations": {
       "observed": {
         "filters": {
@@ -62,6 +68,12 @@
     "commit": "e164690274becbc5c503382ad1897efc21012bf2",
     "solution": "Roslyn.slnx",
     "properties": {},
+    "purposes": [
+      "integration",
+      "corpus",
+      "timing"
+    ],
+    "note": "Integration fixture and timed repository (the Roslyn compiler).",
     "expectations": {
       "observed": {
         "filters": {
@@ -122,6 +134,12 @@
     "properties": {
       "RepoRoot": "."
     },
+    "purposes": [
+      "integration",
+      "corpus",
+      "timing"
+    ],
+    "note": "Integration fixture and timed repository; RepoRoot is set as the pin always did.",
     "expectations": {
       "observed": {
         "filters": {
@@ -173,13 +191,75 @@
       "machine": "Debug build (the configuration dotnet test runs); AMD Ryzen 7 2700X, 8 cores / 16 threads, 30 GiB RAM, Ubuntu 26.04, Linux 7.0.0-44-generic, .NET SDK 10.0.403, runtime Microsoft.NETCore.App 10.0.14, x64; process-wide allocation, four workers",
       "allocatedBytes": 54982328,
       "wallMilliseconds": 153.4
+    },
+    "oracle": {
+      "stubMissingImports": true
     }
+  },
+  "iot": {
+    "url": "https://github.com/dotnet/iot",
+    "commit": "b9c9bb5ac2d32fe5626c08c8b9ec493fbd3296e5",
+    "solution": "iot-all.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus",
+      "timing"
+    ],
+    "note": "Timed repository with no single solution; the solution is generated in the checkout (scan repository).",
+    "expectations": {
+      "observed": {
+        "filters": {
+          "everything": 359,
+          "no-tests": 317,
+          "one-with-deps": 143,
+          "one-without-deps": 1
+        },
+        "findings": {
+          "GEN001": 0,
+          "GEN002": 0,
+          "GEN003": 0,
+          "GEN005": 0,
+          "GEN006": 3,
+          "SEL001": 1,
+          "SEL002": 0,
+          "SEL003": 0,
+          "GEN007": 1
+        }
+      },
+      "oracle": {
+        "projectsInSolution": 359,
+        "noTests": 317,
+        "withDependencies": 1,
+        "withoutDependencies": 1,
+        "outsideSolutionReferences": 1,
+        "excludedReferencesFromKept": 0,
+        "cycles": 0,
+        "unparseableProjects": 0,
+        "duplicatedNames": 1,
+        "importReferences": 4,
+        "conditionedReferences": 0,
+        "wildcardReferences": 1,
+        "transformReferences": 0,
+        "undefinedPropertyReferences": 3,
+        "updateOrRemoveReferences": 0,
+        "missingIncludeReferences": 0,
+        "referencesWithCaseOnlyMismatch": 0
+      },
+      "doctorExitCode": 3
+    },
+    "centralProject": "Iot.Device.Bindings",
+    "generate": "checkout"
   },
   "garnet": {
     "url": "https://github.com/microsoft/garnet",
     "commit": "de481d1a459ca6cfeb54f35b362e614319ed1ce9",
     "solution": "Garnet.slnx",
     "properties": {},
+    "purposes": [
+      "corpus",
+      "timing"
+    ],
+    "note": "Timed repository (scan repository, microsoft/garnet).",
     "expectations": {
       "observed": {
         "filters": {
@@ -223,52 +303,255 @@
     },
     "centralProject": "GarnetServer"
   },
-  "iot": {
-    "url": "https://github.com/dotnet/iot",
-    "commit": "b9c9bb5ac2d32fe5626c08c8b9ec493fbd3296e5",
-    "solution": "iot-all.slnx",
+  "jellyfin": {
+    "url": "https://github.com/jellyfin/jellyfin",
+    "commit": "9514e36f7eb67aa0b357d1da3d802ea2808f985a",
+    "solution": "Jellyfin.slnx",
     "properties": {},
-    "expectations": {
-      "observed": {
-        "filters": {
-          "everything": 359,
-          "no-tests": 317,
-          "one-with-deps": 143,
-          "one-without-deps": 1
-        },
-        "findings": {
-          "GEN001": 0,
-          "GEN002": 0,
-          "GEN003": 0,
-          "GEN005": 0,
-          "GEN006": 3,
-          "SEL001": 1,
-          "SEL002": 0,
-          "SEL003": 0,
-          "GEN007": 1
-        }
-      },
-      "oracle": {
-        "projectsInSolution": 359,
-        "noTests": 317,
-        "withDependencies": 1,
-        "withoutDependencies": 1,
-        "outsideSolutionReferences": 1,
-        "excludedReferencesFromKept": 0,
-        "cycles": 0,
-        "unparseableProjects": 0,
-        "duplicatedNames": 1,
-        "importReferences": 4,
-        "conditionedReferences": 0,
-        "wildcardReferences": 1,
-        "transformReferences": 0,
-        "undefinedPropertyReferences": 3,
-        "updateOrRemoveReferences": 0,
-        "missingIncludeReferences": 0,
-        "referencesWithCaseOnlyMismatch": 0
-      },
-      "doctorExitCode": 3
-    },
-    "centralProject": "Iot.Device.Bindings"
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 40 misses, GEN007 for Configuration."
+  },
+  "skiasharp": {
+    "url": "https://github.com/mono/SkiaSharp",
+    "commit": "1c99fe3bf05c35997b22aa580a0b3618ca626c28",
+    "solution": "source/SkiaSharpSource.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 25 misses, GEN007 for TargetFramework."
+  },
+  "aspire": {
+    "url": "https://github.com/dotnet/aspire",
+    "commit": "608cb2a68fc6d83ac12c7eff90a0ec2325f0eb57",
+    "solution": "Aspire.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 14 misses and 1 extra; RepoRoot is not set, so its misses are explained misses."
+  },
+  "orleans": {
+    "url": "https://github.com/dotnet/orleans",
+    "commit": "8ff8c035fd4fedf6cdff3f0e2e14f5769a4ddf6c",
+    "solution": "Orleans.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 19 misses with GEN007."
+  },
+  "extensions": {
+    "url": "https://github.com/dotnet/extensions",
+    "commit": "c209c80ca2acafdb8dfa417c3e1e55b902d32986",
+    "solution": "all-projects.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 51 misses in one start; no solution file, so the collector generates one and runs on a sandbox copy of the checkout in the cache.",
+    "generate": "cache"
+  },
+  "arcade": {
+    "url": "https://github.com/dotnet/arcade",
+    "commit": "a41280025cf493207b2c676e03ff5e4f1ce17683",
+    "solution": "Arcade.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 2 misses with GEN006; Arcade and traversal SDK."
+  },
+  "reactive": {
+    "url": "https://github.com/dotnet/reactive",
+    "commit": "d257d1b58fe3f0ec194ed9f6235fa5a0da180bf0",
+    "solution": "Rx.NET/Source/System.Reactive.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 2 misses; 1 of 14 projects fails on Linux (UWP), so a sample with it is incomplete."
+  },
+  "orchardcore": {
+    "url": "https://github.com/OrchardCMS/OrchardCore",
+    "commit": "8abdc81f7f323557ccd52b9cb3ba6fd472f882c3",
+    "solution": "OrchardCore.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 14 extras with GEN006."
+  },
+  "powershell": {
+    "url": "https://github.com/PowerShell/PowerShell",
+    "commit": "a9cd0454d4d8e47d158b36b913dd3b73638ed01c",
+    "solution": "PowerShell.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 12 platform extras."
+  },
+  "avalonia": {
+    "url": "https://github.com/AvaloniaUI/Avalonia",
+    "commit": "91cc8647ccac973ddb68b3880c183a184328495e",
+    "solution": "Avalonia.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 1 extra with GEN006."
+  },
+  "nunit": {
+    "url": "https://github.com/nunit/nunit",
+    "commit": "7d4a5cdbf2be510dbe3e2e47e84aaed5bf5c1431",
+    "solution": "nunit.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 8 platform extras."
+  },
+  "dapper": {
+    "url": "https://github.com/DapperLib/Dapper",
+    "commit": "b5e17f95e19ab8c10d0287bda1c3f16951c20a5f",
+    "solution": "Dapper.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 2 misses with GEN007 for TargetFramework; a small solution."
+  },
+  "umbraco": {
+    "url": "https://github.com/umbraco/Umbraco-CMS",
+    "commit": "674423e46e069e5cd78095938c6e2364d24a131f",
+    "solution": "umbraco.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 misses; slnfgen exits 4 on three IIS Express URL entries (GEN003)."
+  },
+  "machinelearning": {
+    "url": "https://github.com/dotnet/machinelearning",
+    "commit": "5b72b4c0d11e7258281cced360c4347d4889b59f",
+    "solution": "Microsoft.ML.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 1 extra with GEN007."
+  },
+  "winforms": {
+    "url": "https://github.com/dotnet/winforms",
+    "commit": "f602fad4cd400b4ef9295a011d78239832e72908",
+    "solution": "Winforms.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 2 extras of a project type outside the universe (.ilproj)."
+  },
+  "semantic-kernel": {
+    "url": "https://github.com/microsoft/semantic-kernel",
+    "commit": "daed0790ae666135a0c9945113d33f5b5f2d330d",
+    "solution": "dotnet/SK-dotnet.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 misses; 61 GEN006 findings (control)."
+  },
+  "azure-functions-host": {
+    "url": "https://github.com/Azure/azure-functions-host",
+    "commit": "7623ca138bd36e8aef068fa3cfb4537ac04bf3d3",
+    "solution": "WebJobs.Script.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 misses; 1 GEN006 finding (control)."
+  },
+  "efcore": {
+    "url": "https://github.com/dotnet/efcore",
+    "commit": "eeaa064eddd275878d9dbd2dd59ad47f8221926d",
+    "solution": "EFCore.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 0 misses; global.json pins an SDK that is not installed here."
+  },
+  "fsharp": {
+    "url": "https://github.com/dotnet/fsharp",
+    "commit": "e27037632c46ef79b66a044f5b53d2ac6f3a445d",
+    "solution": "VisualFSharp.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 0 diffs; F# control."
+  },
+  "nuget-client": {
+    "url": "https://github.com/NuGet/NuGet.Client",
+    "commit": "231467f041f6c33dbe2a3610591a59f29bb14757",
+    "solution": "NuGet.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 0 diffs (control)."
+  },
+  "msbuild": {
+    "url": "https://github.com/dotnet/msbuild",
+    "commit": "d5b24d4de3e4ee6a6abe99a961d20d10cf7dc002",
+    "solution": "MSBuild.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe A: 0 diffs (control)."
+  },
+  "bitwarden-server": {
+    "url": "https://github.com/bitwarden/server",
+    "commit": "fd2a02a195bf5bbe85eff3e89a4aa92d3f5dd0fc",
+    "solution": "bitwarden-server.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 diffs (control)."
+  },
+  "osu": {
+    "url": "https://github.com/ppy/osu",
+    "commit": "05a723265bb4625647c734f6b7c73ef060207d6c",
+    "solution": "osu.sln",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 diffs (control)."
+  },
+  "newtonsoft-json": {
+    "url": "https://github.com/JamesNK/Newtonsoft.Json",
+    "commit": "52fa3aef1f2cadcd3a3f874251eddc98d3efbbaa",
+    "solution": "Src/Newtonsoft.Json.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 diffs; 4 projects, so 4 samples."
+  },
+  "xunit": {
+    "url": "https://github.com/xunit/xunit",
+    "commit": "4d302f231c8e9d75a8d94cf631b5d93d7992b563",
+    "solution": "xunit.slnx",
+    "properties": {},
+    "purposes": [
+      "corpus"
+    ],
+    "note": "Probe B: 0 diffs (control)."
   }
 }

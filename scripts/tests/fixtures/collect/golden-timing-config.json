@@ -1,0 +1,11 @@
+{
+  "filters": [
+    {
+      "name": "all",
+      "output": {
+        "directory": "out"
+      }
+    }
+  ],
+  "solution": "<solution>"
+}
