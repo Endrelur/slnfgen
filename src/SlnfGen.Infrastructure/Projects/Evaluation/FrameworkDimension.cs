@@ -60,20 +60,7 @@ internal static class FrameworkDimension
             return [];
         }
 
-        properties.TryGet(FrameworksProperty, out ValueOutcome list);
-        string text = properties.TryGetMarked(FrameworksProperty, out string? marked) ? marked : list.Text!;
-        List<string> entries = [];
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string part in text.Split(';'))
-        {
-            string entry = part.Trim();
-            if (entry.Length > 0 && !entry.Contains(PropertyEnvironment.UndefinedMark, StringComparison.Ordinal) && seen.Add(entry))
-            {
-                entries.Add(entry);
-            }
-        }
-
-        return entries;
+        return DimensionValues.EntriesOf(properties, FrameworksProperty);
     }
 
     /// <summary>

@@ -20,6 +20,8 @@ internal sealed class PropertyPass(ProjectState state)
     private const int MaxImportElements = 1_000;
     private const string DirectoryBuildPropsFile = "Directory.Build.props";
     private const string DirectoryBuildTargetsFile = "Directory.Build.targets";
+    private const string DirectoryBuildPropsFileProperty = "_DirectoryBuildPropsFile";
+    private const string DirectoryBuildTargetsFileProperty = "_DirectoryBuildTargetsFile";
     private const string PropsSwitch = "ImportDirectoryBuildProps";
     private const string TargetsSwitch = "ImportDirectoryBuildTargets";
     private const string PropsPathProperty = "DirectoryBuildPropsPath";
@@ -207,10 +209,12 @@ internal sealed class PropertyPass(ProjectState state)
         if (kind == DirectoryBuildKind.Props)
         {
             state.PropsDone = true;
+            DefineSdkDefault(DirectoryBuildPropsFileProperty, DirectoryBuildPropsFile);
         }
         else
         {
             state.TargetsDone = true;
+            DefineSdkDefault(DirectoryBuildTargetsFileProperty, DirectoryBuildTargetsFile);
             FrameworkDerivation.Derive(state.Properties);
         }
 
@@ -233,6 +237,19 @@ internal sealed class PropertyPass(ProjectState state)
         }
 
         LoadAndWalk(path, enabled, level + 1, state.Project.FullPath, 0);
+    }
+
+    /// <summary>
+    /// Sets the file name that the SDK defines for a Directory.Build file, when the name is still undefined or empty, as
+    /// Microsoft.Common.props and Microsoft.Common.targets do before they import the file. A value that a file set before
+    /// the import is kept.
+    /// </summary>
+    private void DefineSdkDefault(string property, string fileName)
+    {
+        if (!state.Properties.TryGet(property, out ValueOutcome current) || (current.IsKnown && current.Text!.Length == 0))
+        {
+            state.Properties.Assign(property, ValueOutcome.Known(fileName));
+        }
     }
 
     /// <summary>

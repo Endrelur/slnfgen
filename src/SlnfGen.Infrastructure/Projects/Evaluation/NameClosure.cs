@@ -57,6 +57,18 @@ internal sealed class NameClosure(RelevantNames? known, GlobalNames globals) : I
 
         added.Add(name);
         pending.Enqueue(name);
+        if (string.Equals(name, DimensionValues.ConfigurationProperty, StringComparison.OrdinalIgnoreCase))
+        {
+            // A project that reads the configuration is evaluated once per entry of Configurations, so the definitions of the
+            // list are relevant too. As for the framework, a configured Configuration makes the list not needed.
+            Add(DimensionValues.ConfigurationsProperty);
+        }
+
+        if (string.Equals(name, DimensionValues.PlatformProperty, StringComparison.OrdinalIgnoreCase))
+        {
+            Add(DimensionValues.PlatformsProperty);
+        }
+
         if (string.Equals(name, FrameworkProperty, StringComparison.OrdinalIgnoreCase))
         {
             // A project that reads the framework is evaluated once per entry of the list, so the definitions of the list are

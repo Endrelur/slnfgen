@@ -6,6 +6,16 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 internal enum EvaluationDimension
 {
     /// <summary>
+    /// The configuration: one evaluation per entry of Configurations, with Configuration as a global property.
+    /// </summary>
+    Configuration,
+
+    /// <summary>
+    /// The platform: one evaluation per entry of Platforms, with Platform as a global property.
+    /// </summary>
+    Platform,
+
+    /// <summary>
     /// The target framework: one inner evaluation per entry of TargetFrameworks, with TargetFramework as a global property.
     /// </summary>
     TargetFramework,
