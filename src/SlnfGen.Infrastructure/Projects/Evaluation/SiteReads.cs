@@ -1,7 +1,8 @@
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Lists the property names that a statement of the slice reads: its own condition and texts, and the conditions around it.
+/// Lists the property names that a statement of the slice reads: its own condition and texts, and the conditions around it. An
+/// item list that an item reads is listed under its closure name, so the items of that list become relevant.
 /// </summary>
 internal static class SiteReads
 {
@@ -28,6 +29,8 @@ internal static class SiteReads
                 AddCondition(item.ConditionText, expressions, into);
                 AddText(item.ValueText, expressions, into);
                 AddText(item.ExcludeText, expressions, into);
+                ItemListNames.AddListNamesOf(item.ItemName is not null || item.Action == ItemAction.Include ? item.ValueText : null, into);
+                ItemListNames.AddListNamesOf(item.ExcludeText, into);
                 break;
             case ImportStatement import:
                 AddCondition(import.ConditionText, expressions, into);

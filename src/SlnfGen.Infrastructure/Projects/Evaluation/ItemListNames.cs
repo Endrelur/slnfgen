@@ -1,7 +1,8 @@
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// Finds the item lists that Exclude attributes read, written as <c>@(Name)</c>, in the statements of one evaluation.
+/// Finds the named item lists, written as <c>@(Name)</c>, that can change an edge: those that a ProjectReference includes or
+/// excludes, and the lists that such a list reads in turn.
 /// </summary>
 internal static class ItemListNames
 {
@@ -11,16 +12,30 @@ internal static class ItemListNames
     public const string ReferencePrefix = "@(";
 
     /// <summary>
-    /// Collects the names of the item lists that the Exclude attributes of the ProjectReference items read.
+    /// The first character of the name under which the relevance closure carries a list. No property name can start with it,
+    /// because it is not allowed at the start of an XML element name.
+    /// </summary>
+    public const char ListNamePrefix = '@';
+
+    private const string ProjectReferenceList = "ProjectReference";
+
+    /// <summary>
+    /// Collects the names of the item lists that the ProjectReference items read, with the lists that those lists read.
     /// </summary>
     /// <param name="items">The deferred item statements of one evaluation.</param>
     /// <returns>The names, compared without case.</returns>
     public static HashSet<string> Of(IReadOnlyList<DeferredItem> items)
     {
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        List<ItemStatement>? readers = null;
         foreach (DeferredItem deferred in items)
         {
-            Collect(deferred.Statement, names);
+            Collect(deferred.Statement, names, ref readers);
+        }
+
+        if (readers is not null && names.Count > 0)
+        {
+            Close(names, readers);
         }
 
         return names;
@@ -29,7 +44,7 @@ internal static class ItemListNames
     /// <summary>
     /// Tells whether a text is exactly one reference to an item list, such as <c>@(Name)</c>.
     /// </summary>
-    /// <param name="text">The trimmed text of one Exclude part.</param>
+    /// <param name="text">The trimmed text of one part.</param>
     /// <param name="listName">The name of the list, or an empty string when the text is not a list reference.</param>
     /// <returns>True when the text is one list reference.</returns>
     public static bool TryParseReference(string text, out string listName)
@@ -41,7 +56,7 @@ internal static class ItemListNames
         }
 
         string inside = text[ReferencePrefix.Length..^1].Trim();
-        if (inside.Length == 0 || inside.IndexOfAny(['(', ')', ',', '-']) >= 0)
+        if (inside.Length == 0 || !inside.All(IsNameCharacter))
         {
             return false;
         }
@@ -50,55 +65,158 @@ internal static class ItemListNames
         return true;
     }
 
-    private static void Collect(Statement statement, HashSet<string> names)
+    /// <summary>
+    /// Tells whether a name of the relevance closure stands for an item list.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True for the name of a list.</returns>
+    public static bool IsListName(string name)
+    {
+        return name.Length > 0 && name[0] == ListNamePrefix;
+    }
+
+    /// <summary>
+    /// Adds the closure names of the lists that a text reads as whole lists; a transform is never evaluated, so the list it
+    /// reads is not added.
+    /// </summary>
+    /// <param name="text">An Include, Exclude or Remove text, or null.</param>
+    /// <param name="into">The list that receives a name per list read.</param>
+    public static void AddListNamesOf(string? text, List<string> into)
+    {
+        if (text is null || !text.Contains(ReferencePrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        foreach (string name in NamesIn(text))
+        {
+            into.Add(ListNamePrefix + name);
+        }
+    }
+
+    private static void Collect(Statement statement, HashSet<string> names, ref List<ItemStatement>? readers)
     {
         switch (statement)
         {
-            case ItemStatement { ItemName: null, ExcludeText: not null } item:
+            case ItemStatement { ItemName: null } item:
+                // A Remove of a reference does not read lists (it is not decided when it names one), so only an Include does.
+                AddNamesOf(item.Action == ItemAction.Include ? item.ValueText : null, names);
                 AddNamesOf(item.ExcludeText, names);
+                break;
+            case ItemStatement item when ReadsAList(item):
+                readers ??= [];
+                readers.Add(item);
                 break;
             case BlockStatement block:
                 foreach (Statement child in block.Body)
                 {
-                    Collect(child, names);
+                    Collect(child, names, ref readers);
                 }
 
                 break;
             case ChooseStatement choose:
-                CollectChoose(choose, names);
+                CollectChoose(choose, names, ref readers);
                 break;
         }
     }
 
-    private static void CollectChoose(ChooseStatement choose, HashSet<string> names)
+    private static void CollectChoose(ChooseStatement choose, HashSet<string> names, ref List<ItemStatement>? readers)
     {
         foreach (Branch when in choose.Whens)
         {
             foreach (Statement child in when.Body)
             {
-                Collect(child, names);
+                Collect(child, names, ref readers);
             }
         }
 
         foreach (Statement child in choose.Otherwise ?? [])
         {
-            Collect(child, names);
+            Collect(child, names, ref readers);
         }
     }
 
-    private static void AddNamesOf(string excludeText, HashSet<string> names)
+    /// <summary>
+    /// Adds the lists that a read list reads, until a pass adds none. Each further pass adds a name, and the names come from
+    /// the statements, so the loop ends.
+    /// </summary>
+    private static void Close(HashSet<string> names, List<ItemStatement> readers)
     {
-        int start = excludeText.IndexOf(ReferencePrefix, StringComparison.Ordinal);
-        while (start >= 0)
+        bool added = true;
+        while (added)
         {
-            int end = excludeText.IndexOf(')', start);
-            if (end < 0)
+            int before = names.Count;
+            foreach (ItemStatement reader in readers)
             {
-                return;
+                if (names.Contains(reader.ItemName!))
+                {
+                    AddNamesOf(reader.ValueText, names);
+                    AddNamesOf(reader.ExcludeText, names);
+                }
             }
 
-            names.Add(excludeText[(start + ReferencePrefix.Length)..end].Trim());
-            start = excludeText.IndexOf(ReferencePrefix, end, StringComparison.Ordinal);
+            added = names.Count > before;
         }
+    }
+
+    private static bool ReadsAList(ItemStatement item)
+    {
+        return (item.ValueText?.Contains(ReferencePrefix, StringComparison.Ordinal) ?? false)
+            || (item.ExcludeText?.Contains(ReferencePrefix, StringComparison.Ordinal) ?? false);
+    }
+
+    private static void AddNamesOf(string? text, HashSet<string> names)
+    {
+        if (text is null || !text.Contains(ReferencePrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        foreach (string name in NamesIn(text))
+        {
+            names.Add(name);
+        }
+    }
+
+    /// <summary>
+    /// Lists the names of the lists that a text reads whole, as <c>@(Name)</c> with optional spaces inside the parentheses.
+    /// </summary>
+    private static IEnumerable<string> NamesIn(string text)
+    {
+        int start = text.IndexOf(ReferencePrefix, StringComparison.Ordinal);
+        while (start >= 0)
+        {
+            int end = start + ReferencePrefix.Length;
+            while (end < text.Length && (IsNameCharacter(text[end]) || text[end] == ' '))
+            {
+                end++;
+            }
+
+            string name = text[(start + ReferencePrefix.Length)..end].Trim();
+            if (end < text.Length && text[end] == ')' && IsListOfItems(name))
+            {
+                yield return name;
+            }
+
+            start = text.IndexOf(ReferencePrefix, end, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Tells whether a name read as <c>@(Name)</c> is a named list that the pass evaluates. The ProjectReference items
+    /// themselves are the references, not a named list, so a read of them is not decided.
+    /// </summary>
+    /// <param name="name">The name inside the parentheses, trimmed.</param>
+    /// <returns>True for a list that the pass evaluates.</returns>
+    public static bool IsListOfItems(string name)
+    {
+        return name.Length > 0
+            && !name.Contains(' ', StringComparison.Ordinal)
+            && !string.Equals(name, ProjectReferenceList, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsNameCharacter(char character)
+    {
+        return char.IsLetterOrDigit(character) || character is '_' or '.';
     }
 }

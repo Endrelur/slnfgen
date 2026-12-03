@@ -1,0 +1,343 @@
+using Shouldly;
+using SlnfGen.Contracts.Projects;
+using SlnfGen.Domain.Projects;
+using SlnfGen.Infrastructure.Projects.Evaluation;
+using SlnfGen.Infrastructure.Tests.Support;
+using SlnfGen.TestSupport;
+using Xunit;
+using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
+
+namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
+
+/// <summary>
+/// Checks named item lists: a ProjectReference that includes or excludes <c>@(Name)</c> reads a list of any item type,
+/// declared in any file of the project, with its Include and Remove applied in document order. The expected closures are the
+/// MSBuild oracle's on the same repositories (<c>scripts/msbuild_closure.py --union Configuration=Debug,Release</c>).
+/// </summary>
+public sealed class NamedItemListTests : IDisposable
+{
+    private const string Project = "A/A.csproj";
+
+    private readonly TempDirectory solution = new();
+
+    /// <summary>
+    /// Writes the three library projects that the lists name.
+    /// </summary>
+    public NamedItemListTests()
+    {
+        foreach (string lib in new[] { "L1", "L2", "L3" })
+        {
+            solution.WriteText($"libs/{lib}/{lib}.csproj", SdkProject(string.Empty));
+        }
+    }
+
+    /// <summary>
+    /// Removes the files that the test wrote.
+    /// </summary>
+    public void Dispose()
+    {
+        solution.Dispose();
+    }
+
+    [Fact]
+    public void ExcludeList_WithARemove_ExcludesOnlyWhatIsLeft()
+    {
+        // Scenario 39, the O9 repository: the oracle gives A, L2, L3; 0.2.0 dropped the Remove and gave A, L3, silently.
+        WriteItems("""
+            <Skip Include="../libs/L1/L1.csproj;../libs/L2/L2.csproj" />
+            <Skip Remove="../libs/L2/L2.csproj" />
+            <ProjectReference Include="../libs/**/*.csproj" Exclude="@(Skip)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+    }
+
+    [Fact]
+    public void IncludeList_WithAWildcardAndARemove_FollowsWhatIsLeft()
+    {
+        // Scenario 40, the O8 repository: the oracle gives A, L1, L3; 0.2.0 gave A with GEN006 "item lists are not evaluated".
+        WriteItems("""
+            <Libs Include="../libs/**/*.csproj" />
+            <Libs Remove="../libs/L2/L2.csproj" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L3/L3.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("@(Libs->'%(FullPath)')")]
+    [InlineData("@(Libs, ';')")]
+    [InlineData("%(Libs.Identity)")]
+    [InlineData("@(Libs)x.csproj")]
+    [InlineData("@(ProjectReference)")]
+    public void IncludeList_WithATransformOrMetadata_StaysUndecided(string include)
+    {
+        // Scenario 41: the oracle follows L1 for the transform, but transforms are not evaluated: no edge, one GEN006.
+        WriteItems($"""
+            <Libs Include="../libs/L1/L1.csproj" />
+            <ProjectReference Include="{include}" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void ListUpdate_ChangesNothing()
+    {
+        // Scenario 42: the oracle gives A, L1; an Update never adds or removes an item of the list.
+        WriteItems("""
+            <Libs Include="../libs/L1/L1.csproj" />
+            <Libs Update="../libs/L1/L1.csproj" Kind="x" />
+            <Libs Update="../libs/L2/L2.csproj" Kind="y" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void ListOfTheBody_ReadByAnImportedTargetsFile_IsResolvedAgainstTheProjectFolder()
+    {
+        // Scenario 89, the O13 repository: the oracle gives Gen, Lib; 0.2.0 gave Lib with GEN006 "item lists are not evaluated".
+        solution.WriteText("Directory.Build.targets", PlainFile("<Import Project=\"eng/MSBuild/Analyzers.targets\" />"));
+        solution.WriteText("eng/MSBuild/Analyzers.targets", PlainFile(
+            "<ItemGroup><ProjectReference Include=\"@(AnalyzerReference)\" ReferenceOutputAssembly=\"false\" /></ItemGroup>"));
+        solution.WriteText("src/Lib/Lib.csproj", SdkProject("<ItemGroup><AnalyzerReference Include=\"..\\Gen\\Gen.csproj\" /></ItemGroup>"));
+        solution.WriteText("src/Gen/Gen.csproj", SdkProject(string.Empty));
+
+        ProjectReferences references = Read(solution, "src/Lib/Lib.csproj");
+
+        Sorted(references).ShouldBe(["src/Gen/Gen.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ListOfTheBody_ReadInDirectoryBuildProps_IsEmptyThere()
+    {
+        // Scenario 90: Directory.Build.props is evaluated before the body, so the oracle gives Lib alone, with no finding due.
+        solution.WriteText("Directory.Build.props", PlainFile(
+            "<ItemGroup><ProjectReference Include=\"@(AnalyzerReference)\" ReferenceOutputAssembly=\"false\" /></ItemGroup>"));
+        solution.WriteText("src/Lib/Lib.csproj", SdkProject("<ItemGroup><AnalyzerReference Include=\"..\\Gen\\Gen.csproj\" /></ItemGroup>"));
+        solution.WriteText("src/Gen/Gen.csproj", SdkProject(string.Empty));
+
+        ProjectReferences references = Read(solution, "src/Lib/Lib.csproj");
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void SharedTargetsFile_GivesEachProjectItsOwnList_InOneRun()
+    {
+        // Scenario 91: the oracle gives One -> GenA, Two -> GenB, None -> nothing; the run is shared, as in a product run.
+        solution.WriteText("Directory.Build.targets", PlainFile("<Import Project=\"eng/Analyzers.targets\" />"));
+        solution.WriteText("eng/Analyzers.targets", PlainFile(
+            "<ItemGroup><ProjectReference Include=\"@(AnalyzerReference)\" ReferenceOutputAssembly=\"false\" /></ItemGroup>"));
+        solution.WriteText("src/One/One.csproj", SdkProject("<ItemGroup><AnalyzerReference Include=\"..\\GenA\\GenA.csproj\" /></ItemGroup>"));
+        solution.WriteText("src/Two/Two.csproj", SdkProject("<ItemGroup><AnalyzerReference Include=\"..\\GenB\\GenB.csproj\" /></ItemGroup>"));
+        solution.WriteText("src/None/None.csproj", SdkProject(string.Empty));
+        var run = new EvaluationRun();
+
+        ProjectReferences one = DimensionReads.Read(solution, run, "src/One/One.csproj");
+        ProjectReferences two = DimensionReads.Read(solution, run, "src/Two/Two.csproj");
+        ProjectReferences none = DimensionReads.Read(solution, run, "src/None/None.csproj");
+
+        DimensionReads.Sorted(one).ShouldBe(["src/GenA/GenA.csproj"]);
+        DimensionReads.Sorted(two).ShouldBe(["src/GenB/GenB.csproj"]);
+        DimensionReads.Sorted(none).ShouldBeEmpty();
+        Findings(none, UnresolvedReferenceKind.UnsupportedConstruct).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ListRead_SeesOnlyTheItemsDeclaredAboveIt_InDocumentOrderAcrossImports()
+    {
+        // MSBuild evaluates static items in document order with each import in place: the oracle gives A, L1.
+        solution.WriteText(Project, SdkProject("""
+            <ItemGroup>
+              <ProjectReference Include="@(Libs)" />
+              <Libs Include="../libs/L1/L1.csproj" />
+            </ItemGroup>
+            <Import Project="reads.targets" />
+            <ItemGroup><Libs Include="../libs/L2/L2.csproj" /></ItemGroup>
+            """));
+        solution.WriteText("A/reads.targets", PlainFile("""
+            <ItemGroup>
+              <Other Include="@(Libs)" />
+              <ProjectReference Include="@(Other)" Exclude="../libs/L3/L3.csproj" />
+            </ItemGroup>
+            """));
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void ListCondition_ReadsAPropertyOfAnImportedFile_AndAListOfAnImportedFile()
+    {
+        // The list's condition reads a property that only an import of Directory.Build.props defines, and a second list is
+        // declared in a file that holds nothing else: both files must stay on the slice. The oracle gives A, L1, L3.
+        solution.WriteText("Directory.Build.props", PlainFile("<Import Project=\"eng/flags.props\" />"));
+        solution.WriteText("eng/flags.props", PlainFile("<PropertyGroup><UseL1>true</UseL1></PropertyGroup>"));
+        solution.WriteText("A/lists.props", PlainFile("<ItemGroup><Imported Include=\"../libs/L3/L3.csproj\" /></ItemGroup>"));
+        solution.WriteText(Project, SdkProject("""
+            <Import Project="lists.props" />
+            <ItemGroup>
+              <Libs Include="../libs/L1/L1.csproj" Condition="'$(UseL1)' == 'true'" />
+              <ProjectReference Include="@(Libs);@(Imported)" />
+            </ItemGroup>
+            """));
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj", "libs/L3/L3.csproj"]);
+    }
+
+    [Fact]
+    public void ListOfLists_WithARemoveByList_FollowsWhatIsLeft()
+    {
+        // The oracle gives A, L2, L3.
+        WriteItems("""
+            <Base Include="../libs/L1/L1.csproj;../libs/L2/L2.csproj" />
+            <Skip Include="../libs/L1/L1.csproj" />
+            <Libs Include="@(Base);../libs/L3/L3.csproj" />
+            <Libs Remove="@(Skip)" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+    }
+
+    [Fact]
+    public void ListWildcard_WithAnExcludeAndAWildcardRemove_FollowsWhatIsLeft()
+    {
+        // The oracle gives A, L1.
+        WriteItems("""
+            <Libs Include="../libs/**/*.csproj" Exclude="../libs/L3/**" />
+            <Libs Remove="../libs/L2/**" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void ListThatReadsItself_GrowsAsInMSBuild_AndGivesEachEdgeOnce()
+    {
+        // The oracle gives A, L1: the list holds L1 four times.
+        WriteItems("""
+            <Libs Include="../libs/L1/L1.csproj" />
+            <Libs Include="@(Libs);@(Libs)" />
+            <Libs Include="@(Libs);@(Libs)" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void ListItem_WithAnUndecidedCondition_IsFollowedAndReported_ButNotExcluded()
+    {
+        // On doubt a reference is kept: the undecided item is followed by the Include and not used by the Exclude.
+        WriteItems("""
+            <Maybe Include="../libs/L1/L1.csproj" Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))" />
+            <ProjectReference Include="@(Maybe)" />
+            <ProjectReference Include="../libs/L2/L2.csproj" Exclude="@(Maybe)" />
+            <ProjectReference Include="../libs/L1/L1.csproj" Exclude="@(Maybe)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj", "libs/L2/L2.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void ListRemove_WithAnUndecidedCondition_DoesNotMakeTheExcludeDropAReference()
+    {
+        // L2 may or may not be removed from Skip, so the Exclude does not drop it; L1 is surely excluded.
+        WriteItems("""
+            <Skip Include="../libs/L1/L1.csproj;../libs/L2/L2.csproj" />
+            <Skip Remove="../libs/L2/L2.csproj" Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))" />
+            <ProjectReference Include="../libs/**/*.csproj" Exclude="@(Skip)" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L2/L2.csproj", "libs/L3/L3.csproj"]);
+    }
+
+    [Fact]
+    public void ListThatDoublesItself_StopsAtTheEntryCap_AndIsReported()
+    {
+        // Hostile: each line doubles the list, so 20 lines would make 2^20 entries; the cap keeps the evaluation bounded, and
+        // the reader of a list beyond the cap follows none of it and reports it.
+        string doubling = string.Concat(Enumerable.Repeat("<Libs Include=\"@(Libs);@(Libs)\" />\n", 20));
+        WriteItems("<Libs Include=\"../libs/L1/L1.csproj\" />\n" + doubling + "<ProjectReference Include=\"@(Libs)\" />");
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct)
+            .ShouldContain(finding => finding.Reason.Contains(NamedItemLists.MaxEntries.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ListRemove_WithAPatternOfTooManySegments_IsNotAppliedAndIsReported()
+    {
+        // Hostile: a Remove pattern beyond the matcher's segment limit is not matched; the entry stays, and it is reported.
+        string deep = string.Concat(Enumerable.Repeat("*/", GlobPattern.MaxWildcardSegments + 1)) + "*.csproj";
+        WriteItems($"""
+            <Libs Include="../libs/L1/L1.csproj" />
+            <Libs Remove="{deep}" />
+            <ProjectReference Include="@(Libs)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBe(["libs/L1/L1.csproj"]);
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void ListRemove_WithAPathologicalStarPattern_MatchesLikeMSBuild()
+    {
+        // Hostile: many stars against a long name; the matcher keeps one backtrack point, so this is linear per segment.
+        string longName = new('a', 4000);
+        string stars = string.Concat(Enumerable.Repeat("*a", 200)) + "*b";
+        WriteItems($"""
+            <Libs Include="../libs/{longName}.csproj;../libs/L1/L1.csproj" />
+            <Libs Remove="../libs/{stars}.csproj" />
+            <ProjectReference Include="@(Libs)" Exclude="../libs/{longName}.csproj" />
+            """);
+
+        Sorted(Read(solution, Project)).ShouldBe(["libs/L1/L1.csproj"]);
+    }
+
+    [Fact]
+    public void ListsWithCyclicTransforms_StayUndecided_AndEndTheEvaluation()
+    {
+        // Hostile: two lists that transform each other; transforms are never evaluated, so nothing loops.
+        WriteItems("""
+            <First Include="@(Second->'%(Identity)')" />
+            <Second Include="@(First->'%(Identity)')" />
+            <ProjectReference Include="@(First)" />
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).ShouldNotBeEmpty();
+    }
+
+    private void WriteItems(string items)
+    {
+        solution.WriteText(Project, SdkProject("<ItemGroup>\n" + items + "\n</ItemGroup>"));
+    }
+
+    private static List<string> Sorted(ProjectReferences references)
+    {
+        return DimensionReads.Sorted(references);
+    }
+}

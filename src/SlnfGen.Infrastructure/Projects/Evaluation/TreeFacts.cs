@@ -17,16 +17,18 @@ internal sealed record TreeFacts(
     bool HasOpaqueImport)
 {
     /// <summary>
-    /// Tells whether a file of the tree defines a property.
+    /// Tells whether a file of the tree defines a property, or declares an item of a list for the closure name of a list.
     /// </summary>
-    /// <param name="name">The property name.</param>
+    /// <param name="name">The property name, or the closure name of an item list.</param>
     /// <returns>True when a file of the tree defines the name.</returns>
     public bool Defines(string name)
     {
+        bool isList = ItemListNames.IsListName(name);
         // An indexed loop, because a foreach over the interface allocates an enumerator per call.
         for (int index = 0; index < Outlines.Count; index++)
         {
-            if (Outlines[index].Definitions.ContainsKey(name))
+            FileOutline outline = Outlines[index];
+            if (isList ? outline.NamedItems.ContainsKey(name) : outline.Definitions.ContainsKey(name))
             {
                 return true;
             }
@@ -45,6 +47,22 @@ internal sealed record TreeFacts(
         for (int index = 0; index < Outlines.Count; index++)
         {
             foreach (string name in Outlines[index].Definitions.Keys)
+            {
+                if (names.Contains(name))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return names.HasItemLists && DeclaresAnyList(names);
+    }
+
+    private bool DeclaresAnyList(IPropertyNameSet names)
+    {
+        for (int index = 0; index < Outlines.Count; index++)
+        {
+            foreach (string name in Outlines[index].NamedItems.Keys)
             {
                 if (names.Contains(name))
                 {

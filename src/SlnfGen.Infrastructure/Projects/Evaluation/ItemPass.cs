@@ -1,5 +1,4 @@
 using SlnfGen.Domain.Projects;
-using System.Globalization;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
@@ -12,21 +11,20 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// A reference whose condition or value cannot be decided is kept, and it is reported, so the reader never drops a project on
 /// doubt. A Remove that cannot be decided does not remove. Paths are relative to the project folder, whichever file holds them,
 /// as MSBuild resolves them. A wildcard is expanded against the disk, and only the files that are projects of the solution
-/// become references. An item list that an Exclude reads is kept as its evaluated patterns, so the Exclude can name it.
+/// become references. A named item list that a reference includes or excludes, directly or through another list, is evaluated
+/// with it, in the same document order.
 /// </remarks>
 internal sealed class ItemPass(ProjectState state)
 {
-    private static readonly string MaxSegmentsText = GlobPattern.MaxWildcardSegments.ToString(CultureInfo.InvariantCulture);
-
-    private readonly Dictionary<string, List<string>> namedItems = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string> excludedListNames = new(StringComparer.OrdinalIgnoreCase);
+    private NamedListPass? namedLists;
 
     /// <summary>
     /// Evaluates the deferred item statements in the order they were met.
     /// </summary>
     public void Run()
     {
-        excludedListNames = ItemListNames.Of(state.DeferredItems);
+        HashSet<string> listNames = ItemListNames.Of(state.DeferredItems);
+        namedLists = listNames.Count == 0 ? null : new NamedListPass(state, listNames);
         foreach (DeferredItem deferred in state.DeferredItems)
         {
             Walk(deferred.Statement, deferred.File, deferred.Ambient);
@@ -41,7 +39,7 @@ internal sealed class ItemPass(ProjectState state)
                 WalkGroup(group, file, ambient);
                 break;
             case ItemStatement { ItemName: not null } list:
-                ApplyNamedItem(list, file, ambient);
+                namedLists?.Apply(list, file, ambient);
                 break;
             case ItemStatement item:
                 ApplyItem(item, file, ambient);
@@ -58,7 +56,7 @@ internal sealed class ItemPass(ProjectState state)
 
     private void WalkGroup(BlockStatement group, SourceFile file, Verdict ambient)
     {
-        // A group that holds no reference and no excluded item list cannot change an edge, so its condition is not read.
+        // A group that holds no reference and no read item list cannot change an edge, so its condition is not read.
         if (!IsRelevant(group.Body))
         {
             return;
@@ -86,7 +84,7 @@ internal sealed class ItemPass(ProjectState state)
     }
 
     /// <summary>
-    /// Tells whether a list of statements holds a ProjectReference or an item list that an Exclude reads, at any depth.
+    /// Tells whether a list of statements holds a ProjectReference or an item list that a reference reads, at any depth.
     /// </summary>
     private bool IsRelevant(IReadOnlyList<Statement> statements)
     {
@@ -94,7 +92,7 @@ internal sealed class ItemPass(ProjectState state)
         {
             bool relevant = statement switch
             {
-                ItemStatement item => item.ItemName is null || excludedListNames.Contains(item.ItemName),
+                ItemStatement item => item.ItemName is null || (namedLists?.Reads(item.ItemName) ?? false),
                 BlockStatement block => IsRelevant(block.Body),
                 ChooseStatement choose => choose.Whens.Any(when => IsRelevant(when.Body))
                     || (choose.Otherwise is not null && IsRelevant(choose.Otherwise)),
@@ -154,55 +152,14 @@ internal sealed class ItemPass(ProjectState state)
         }
     }
 
-    /// <summary>
-    /// Records the patterns of an item list that an Exclude reads. The list is evaluated only when its name is read, and
-    /// only when its condition holds; an item whose condition cannot be decided is not excluded, so the reference is kept.
-    /// </summary>
-    private void ApplyNamedItem(ItemStatement item, SourceFile file, Verdict ambient)
-    {
-        string listName = item.ItemName!;
-        if (!excludedListNames.Contains(listName))
-        {
-            return;
-        }
-
-        var condition = Verdict.And(ambient, state.ConditionOf(item.ConditionText, file, state.Project.Directory, item.Line));
-        if (condition.IsFalse)
-        {
-            return;
-        }
-
-        if (condition.IsUnknown)
-        {
-            NoteUnsupported(file, item.Line, $"the condition on item list {listName} could not be decided, so its items are not excluded: {{0}}", condition.Reason);
-            return;
-        }
-
-        ValueOutcome value = state.Expand(item.ValueText!, file, item.Line);
-        if (!value.IsKnown)
-        {
-            NoteUnsupported(file, item.Line, $"item list {listName} is not decided, so its items are not excluded: {{0}}", value.Reason);
-            return;
-        }
-
-        if (!namedItems.TryGetValue(listName, out List<string>? patterns))
-        {
-            patterns = [];
-            namedItems.Add(listName, patterns);
-        }
-
-        foreach (string part in value.Text!.Split(';'))
-        {
-            string text = part.Trim();
-            if (text.Length > 0)
-            {
-                patterns.Add(state.ProjectDirectory.Combine(text).Value);
-            }
-        }
-    }
-
     private void ApplyInclude(ItemStatement item, SourceFile file, Verdict condition)
     {
+        if (item.ValueText!.Contains(ItemListNames.ReferencePrefix, StringComparison.Ordinal))
+        {
+            ApplyListInclude(item, file);
+            return;
+        }
+
         ValueOutcome value = state.Expand(item.ValueText!, file, item.Line);
         if (!value.IsKnown)
         {
@@ -216,26 +173,63 @@ internal sealed class ItemPass(ProjectState state)
             return;
         }
 
-        List<string> excludes = ExcludesOf(item, file);
-        foreach (string part in value.Text.Split(';'))
+        List<string> excludes = ExcludeReader.Read(state, item, file, namedLists);
+        ReferenceTargets.AddPaths(state, value.Text, excludes, file, item.Line);
+    }
+
+    /// <summary>
+    /// Follows an Include that reads item lists: each entry of a list as if written in place, and the other parts as usual.
+    /// A list that no item declared adds nothing, as in MSBuild; a transform is not evaluated and is reported.
+    /// </summary>
+    private void ApplyListInclude(ItemStatement item, SourceFile file)
+    {
+        List<string> excludes = ExcludeReader.Read(state, item, file, namedLists);
+        foreach (ListPart part in ItemListExpression.Split(item.ValueText!))
         {
-            string text = part.Trim();
-            if (text.Length == 0)
+            if (part.ListName is not null)
             {
+                AddEntries(part.ListName, excludes, file, item.Line);
+            }
+            else if (part.IsUndecided)
+            {
+                NoteUnsupported(file, item.Line, "the Include is not decided: {0}; the reference is not followed", ExcludeReader.ListExpressionReason);
+            }
+            else
+            {
+                ValueOutcome value = state.Expand(part.Text, file, item.Line);
+                if (!value.IsKnown)
+                {
+                    ReportUndecidedInclude(item, file, value);
+                    continue;
+                }
+
+                ReferenceTargets.AddPaths(state, value.Text!, excludes, file, item.Line);
+            }
+        }
+    }
+
+    private void AddEntries(string listName, List<string> excludes, SourceFile file, int line)
+    {
+        if (namedLists is null)
+        {
+            return;
+        }
+
+        if (namedLists.IsTooLarge(listName))
+        {
+            NoteUnsupported(file, line, "the Include reads item list {0}, which is not decided; it is not followed", listName);
+            return;
+        }
+
+        foreach (ListEntry entry in namedLists.EntriesOf(listName))
+        {
+            if (entry.IsWildcard)
+            {
+                ReferenceTargets.AddWildcard(state, entry.Path, entry.Text, [.. entry.Excludes, .. excludes], file, line);
                 continue;
             }
 
-            if (IsWildcard(text))
-            {
-                AddWildcard(text, excludes, file, item.Line);
-                continue;
-            }
-
-            ProjectPath target = state.ProjectDirectory.Combine(text);
-            if (!IsExcluded(target, excludes))
-            {
-                state.References.Add(target);
-            }
+            ReferenceTargets.AddPath(state, ProjectPath.From(entry.Path), excludes);
         }
     }
 
@@ -252,55 +246,6 @@ internal sealed class ItemPass(ProjectState state)
         }
 
         NoteUnsupported(file, item.Line, "the Include is not decided: {0}; the reference is not followed", value.Reason);
-    }
-
-    /// <summary>
-    /// Gets the patterns that an Exclude names: literal paths, wildcards, and the patterns of item lists read with
-    /// <c>@(Name)</c>. An Exclude that cannot be decided excludes nothing, and the reference stays.
-    /// </summary>
-    private List<string> ExcludesOf(ItemStatement item, SourceFile file)
-    {
-        List<string> patterns = [];
-        if (item.ExcludeText is null)
-        {
-            return patterns;
-        }
-
-        foreach (string part in item.ExcludeText.Split(';'))
-        {
-            string text = part.Trim();
-            if (text.Length == 0)
-            {
-                continue;
-            }
-
-            if (ItemListNames.TryParseReference(text, out string listName))
-            {
-                if (namedItems.TryGetValue(listName, out List<string>? listed))
-                {
-                    patterns.AddRange(listed);
-                }
-
-                continue;
-            }
-
-            if (text.Contains(ItemListNames.ReferencePrefix, StringComparison.Ordinal))
-            {
-                NoteUnsupported(file, item.Line, "an Exclude with a transform of an item list is not decided; nothing is excluded");
-                continue;
-            }
-
-            ValueOutcome excluded = state.Expand(text, file, item.Line);
-            if (!excluded.IsKnown)
-            {
-                NoteUnsupported(file, item.Line, "the Exclude is not decided: {0}; nothing is excluded", excluded.Reason);
-                continue;
-            }
-
-            patterns.Add(state.ProjectDirectory.Combine(excluded.Text!.Trim()).Value);
-        }
-
-        return patterns;
     }
 
     private void ApplyRemove(ItemStatement item, SourceFile file, Verdict condition)
@@ -325,7 +270,7 @@ internal sealed class ItemPass(ProjectState state)
                 continue;
             }
 
-            if (IsWildcard(text))
+            if (GlobPattern.IsWildcardSegment(text))
             {
                 NoteUnsupported(file, item.Line, "wildcards in a Remove are not expanded; no reference is removed");
                 continue;
@@ -371,89 +316,8 @@ internal sealed class ItemPass(ProjectState state)
         NoteUnsupported(file, line, "an Include is empty; it is not followed");
     }
 
-    /// <summary>
-    /// Expands a wildcard against the disk. A pattern that matches nothing is information; one that matches more files than
-    /// the limit adds none, with a warning.
-    /// </summary>
-    private void AddWildcard(string text, List<string> excludes, SourceFile file, int line)
-    {
-        string pattern = state.ProjectDirectory.Combine(text).Value;
-        WildcardMatches matches = state.Run.Wildcards.Get(pattern, excludes);
-        if (matches.TooComplex)
-        {
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.WildcardLimit,
-                file.FullPath,
-                line,
-                "the wildcard {1} or its Exclude is too complex: it has more than {0} segments after the first wildcard, so it is not expanded",
-                MaxSegmentsText,
-                text);
-            return;
-        }
-
-        if (matches.Capped)
-        {
-            string limit = WildcardExpander.DefaultMaxMatches.ToString(CultureInfo.InvariantCulture);
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.WildcardLimit,
-                file.FullPath,
-                line,
-                "the wildcard {1} matches more than {0} files, so none of them is followed",
-                limit,
-                text);
-            return;
-        }
-
-        if (matches.Files.Count == 0)
-        {
-            ReportNoMatch(text, file, line);
-            return;
-        }
-
-        foreach (string path in matches.Files)
-        {
-            AddMatch(ProjectPath.From(path));
-        }
-    }
-
-    private void AddMatch(ProjectPath target)
-    {
-        // Only a project of the solution is an edge; a matched file outside the solution is not a dependency of the solution.
-        ProjectPath relative = state.Run.RelativePaths.Of(state.SolutionDirectory, target);
-        if (state.SolutionProjects is null || state.SolutionProjects.Contains(relative))
-        {
-            state.References.Add(target);
-        }
-    }
-
-    private void ReportNoMatch(string text, SourceFile file, int line)
-    {
-        string reason = state.IsProjectFile(file)
-            ? "no file matches the wildcard"
-            : $"no file matches the wildcard, in {state.Diagnostics.Display(file.FullPath)}";
-        state.Diagnostics.Reference(UnresolvedReferenceKind.WildcardNoMatch, text, reason, line);
-    }
-
     private void NoteUnsupported(SourceFile file, int line, string message, string reason = "")
     {
         state.Diagnostics.Note(UnresolvedReferenceKind.UnsupportedConstruct, file.FullPath, line, message, reason);
-    }
-
-    private static bool IsExcluded(ProjectPath target, List<string> excludes)
-    {
-        foreach (string exclude in excludes)
-        {
-            if (GlobPattern.Matches(exclude, target.Value))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool IsWildcard(string text)
-    {
-        return GlobPattern.IsWildcardSegment(text);
     }
 }

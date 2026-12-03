@@ -54,6 +54,18 @@ internal sealed class ProjectRelevance(
             }
         }
 
+        if (chain.Names.HasItemLists)
+        {
+            // A list that the chain reads, such as one that an imported targets file includes, is declared in the body.
+            foreach ((string name, List<OutlineSite> sites) in outline.NamedItems)
+            {
+                if (chain.Names.Contains(name))
+                {
+                    AddReadsOf(sites);
+                }
+            }
+        }
+
         foreach (OutlineSite site in outline.Imports)
         {
             var import = (ImportStatement)site.Statement;
@@ -71,6 +83,19 @@ internal sealed class ProjectRelevance(
 
     private void AddDefinitionsOf(string name)
     {
+        if (ItemListNames.IsListName(name))
+        {
+            foreach (FileOutline outline in extras)
+            {
+                if (outline.NamedItems.TryGetValue(name, out List<OutlineSite>? sites))
+                {
+                    AddReadsOf(sites);
+                }
+            }
+
+            return;
+        }
+
         // The body and the files it imports have a few dozen definitions, so a scan costs less than an index per project.
         foreach (FileOutline outline in extras)
         {
@@ -81,6 +106,14 @@ internal sealed class ProjectRelevance(
                     closure.AddAll(definition.ReadsIn(run.Expressions));
                 }
             }
+        }
+    }
+
+    private void AddReadsOf(List<OutlineSite> sites)
+    {
+        foreach (OutlineSite site in sites)
+        {
+            closure.AddAll(site.ReadsIn(run.Expressions));
         }
     }
 

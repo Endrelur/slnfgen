@@ -16,11 +16,15 @@ internal sealed class NameClosure(RelevantNames? known, GlobalNames globals) : I
 
     private readonly HashSet<string> added = new(StringComparer.OrdinalIgnoreCase);
     private readonly Queue<string> pending = new();
+    private bool addedItemList;
 
     /// <summary>
     /// Gets the names that the closure added.
     /// </summary>
     public IReadOnlySet<string> Added => added;
+
+    /// <inheritdoc/>
+    public bool HasItemLists => addedItemList || (known is not null && known.HasItemLists);
 
     /// <summary>
     /// Tells whether a name is relevant: known before, or added.
@@ -57,6 +61,7 @@ internal sealed class NameClosure(RelevantNames? known, GlobalNames globals) : I
 
         added.Add(name);
         pending.Enqueue(name);
+        addedItemList |= ItemListNames.IsListName(name);
         if (string.Equals(name, DimensionValues.ConfigurationProperty, StringComparison.OrdinalIgnoreCase))
         {
             // A project that reads the configuration is evaluated once per entry of Configurations, so the definitions of the

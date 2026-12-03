@@ -187,8 +187,9 @@ internal sealed class DocumentParser
         {
             into.Add(ReadItem(reader, itemName: null));
         }
-        else if (reader.GetAttribute(IncludeAttribute) is not null)
+        else if (reader.GetAttribute(IncludeAttribute) is not null || reader.GetAttribute(RemoveAttribute) is not null)
         {
+            // A named item is kept for its Include or Remove, which change what a list holds; an Update never does.
             into.Add(ReadItem(reader, reader.LocalName));
         }
         else

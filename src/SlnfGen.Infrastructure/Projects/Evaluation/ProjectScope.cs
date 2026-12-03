@@ -71,7 +71,7 @@ internal sealed class ProjectScope(RelevantNames names, IReadOnlySet<string> cha
         }
 
         RelevantNames names = run.AllPropertyNames is { } all
-            ? new RelevantNames(new HashSet<string>(all, StringComparer.OrdinalIgnoreCase))
+            ? new RelevantNames(new HashSet<string>(all, StringComparer.OrdinalIgnoreCase), allItemLists: true)
             : new ProjectRelevance(chain, extras, run, globals).Names();
         return new ProjectScope(names, chain.Files, extraFiles);
     }

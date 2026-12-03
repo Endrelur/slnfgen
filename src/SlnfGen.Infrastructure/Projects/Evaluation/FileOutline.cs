@@ -8,11 +8,16 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="run">The run, which decides the static import paths.</param>
 internal sealed class FileOutline(SourceFile file, EvaluationRun run)
 {
+    private static readonly Dictionary<string, List<OutlineSite>> NoNamedItems = new(StringComparer.OrdinalIgnoreCase);
+
     private readonly List<OutlineSite> definitionSites = [];
     private Dictionary<string, List<OutlineSite>>? definitions;
     private readonly List<OutlineSite> items = [];
     private readonly List<OutlineSite> imports = [];
     private readonly Dictionary<Statement, StaticImport> targets = new(ReferenceEqualityComparer.Instance);
+    private IReadOnlyList<Statement> body = [];
+    private bool hasNamedItems;
+    private Dictionary<string, List<OutlineSite>>? namedItems;
 
     /// <summary>
     /// Gets the file that the outline describes.
@@ -41,6 +46,13 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
     public IReadOnlyList<OutlineSite> Imports => imports;
 
     /// <summary>
+    /// Gets the items of named lists by the closure name of their list, in document order. The index is made on the first
+    /// request, which only a project that reads an item list makes.
+    /// </summary>
+    public IReadOnlyDictionary<string, List<OutlineSite>> NamedItems =>
+        hasNamedItems ? Volatile.Read(ref namedItems) ?? IndexNamedItems() : NoNamedItems;
+
+    /// <summary>
     /// Makes the outline of a parsed file.
     /// </summary>
     /// <param name="statements">The statements of the file.</param>
@@ -50,6 +62,7 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
     public static FileOutline Of(IReadOnlyList<Statement> statements, SourceFile file, EvaluationRun run)
     {
         FileOutline outline = new(file, run);
+        outline.body = statements;
         outline.Add(statements, []);
         return outline;
     }
@@ -75,6 +88,9 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
                     break;
                 case ItemStatement { ItemName: null }:
                     items.Add(new OutlineSite(statement, trail));
+                    break;
+                case ItemStatement:
+                    hasNamedItems = true;
                     break;
                 case ImportStatement import:
                     AddImport(import, trail);
@@ -112,6 +128,46 @@ internal sealed class FileOutline(SourceFile file, EvaluationRun run)
         }
 
         return Interlocked.CompareExchange(ref definitions, index, comparand: null) ?? index;
+    }
+
+    private Dictionary<string, List<OutlineSite>> IndexNamedItems()
+    {
+        // Shared by the projects of a run, as the definitions are; two threads may build the same index, and one is kept.
+        Dictionary<string, List<OutlineSite>> index = new(StringComparer.OrdinalIgnoreCase);
+        AddNamedItems(body, [], index);
+        return Interlocked.CompareExchange(ref namedItems, index, comparand: null) ?? index;
+    }
+
+    private static void AddNamedItems(IReadOnlyList<Statement> statements, IReadOnlyList<string> trail, Dictionary<string, List<OutlineSite>> index)
+    {
+        foreach (Statement statement in statements)
+        {
+            switch (statement)
+            {
+                case ItemStatement { ItemName: not null } item:
+                    string key = ItemListNames.ListNamePrefix + item.ItemName;
+                    if (!index.TryGetValue(key, out List<OutlineSite>? sites))
+                    {
+                        sites = [];
+                        index.Add(key, sites);
+                    }
+
+                    sites.Add(new OutlineSite(item, trail));
+                    break;
+                case BlockStatement block:
+                    AddNamedItems(block.Body, Extended(trail, block.ConditionText), index);
+                    break;
+                case ChooseStatement choose:
+                    IReadOnlyList<string> branchTrail = [.. trail, .. choose.Whens.Select(when => when.ConditionText).OfType<string>()];
+                    foreach (Branch when in choose.Whens)
+                    {
+                        AddNamedItems(when.Body, branchTrail, index);
+                    }
+
+                    AddNamedItems(choose.Otherwise ?? [], branchTrail, index);
+                    break;
+            }
+        }
     }
 
     private void AddImport(ImportStatement import, IReadOnlyList<string> trail)

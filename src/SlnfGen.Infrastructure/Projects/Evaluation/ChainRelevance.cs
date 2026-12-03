@@ -59,15 +59,17 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
 
     /// <summary>
     /// Adds what the chain's definitions of a name read, with the conditions around them, and the conditions of the imports
-    /// whose files define the name.
+    /// whose files define the name. The items of a list are the definitions of its closure name.
     /// </summary>
-    /// <param name="name">The property name that became relevant.</param>
+    /// <param name="name">The property name, or the closure name of an item list, that became relevant.</param>
     /// <param name="closure">The closure that receives the names.</param>
     public void AddReadsOf(string name, NameClosure closure)
     {
+        bool isList = ItemListNames.IsListName(name);
         foreach (FileOutline outline in outlines)
         {
-            if (outline.Definitions.TryGetValue(name, out List<OutlineSite>? sites))
+            IReadOnlyDictionary<string, List<OutlineSite>> definitions = isList ? outline.NamedItems : outline.Definitions;
+            if (definitions.TryGetValue(name, out List<OutlineSite>? sites))
             {
                 foreach (OutlineSite site in sites)
                 {

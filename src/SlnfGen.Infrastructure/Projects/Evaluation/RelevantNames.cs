@@ -5,12 +5,18 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// names. One instance is shared by every project that has the same set, so that the slices made for it are shared too.
 /// </summary>
 /// <param name="names">The names, compared without case sensitivity.</param>
-internal sealed class RelevantNames(IReadOnlySet<string> names) : IPropertyNameSet
+/// <param name="allItemLists">True when every item list is relevant, as when every property name is.</param>
+internal sealed class RelevantNames(IReadOnlySet<string> names, bool allItemLists = false) : IPropertyNameSet
 {
+    private readonly bool hasItemLists = allItemLists || names.Any(ItemListNames.IsListName);
+
     /// <summary>
     /// Gets the number of names.
     /// </summary>
     public int Count => names.Count;
+
+    /// <inheritdoc/>
+    public bool HasItemLists => hasItemLists;
 
     /// <summary>
     /// Tells whether a name is relevant.
@@ -19,7 +25,7 @@ internal sealed class RelevantNames(IReadOnlySet<string> names) : IPropertyNameS
     /// <returns>True when the slice keeps the definitions of the name.</returns>
     public bool Contains(string name)
     {
-        return names.Contains(name);
+        return names.Contains(name) || (allItemLists && ItemListNames.IsListName(name));
     }
 
     /// <summary>
@@ -31,6 +37,6 @@ internal sealed class RelevantNames(IReadOnlySet<string> names) : IPropertyNameS
     {
         HashSet<string> all = new(names, StringComparer.OrdinalIgnoreCase);
         all.UnionWith(more);
-        return new RelevantNames(all);
+        return new RelevantNames(all, allItemLists);
     }
 }
