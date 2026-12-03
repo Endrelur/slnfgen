@@ -83,3 +83,13 @@ test_collect_statistics_options()
 {
     run_collect_statistics_tests DocumentedOptionsTests
 }
+
+test_collect_statistics_evidence_runs()
+{
+    run_collect_statistics_tests EvidenceRunTests
+}
+
+test_collect_statistics_evidence_rule()
+{
+    run_collect_statistics_tests EvidenceRuleTests
+}

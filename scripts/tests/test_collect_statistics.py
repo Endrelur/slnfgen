@@ -1077,5 +1077,283 @@ class DocumentedOptionsTests(unittest.TestCase):
             self.assertIn(option, result.stdout)
 
 
+EVIDENCE_SCENARIO = os.path.join(FAKE_DIR, "golden-evidence-scenario.json")
+
+
+def evidence_scenario():
+    """The golden repository reported by a 0.3.0 fake whose GEN006, GEN007 and GEN010 findings carry `evidence`."""
+    return load_json(EVIDENCE_SCENARIO)
+
+
+def strip_evidence(scenario):
+    for repo in scenario["repos"].values():
+        for finding in repo.get("findings", []):
+            finding.pop("evidence", None)
+    return scenario
+
+
+def finding_named(scenario, prefix):
+    matches = [finding for finding in scenario["repos"]["Golden.slnx"]["findings"] if finding["message"].startswith(prefix)]
+    assert len(matches) == 1, prefix
+    return matches[0]
+
+
+def unreadable_project(file_name):
+    return {"kind": "unreadableProject", "file": file_name, "line": 0, "properties": [], "function": None,
+            "dimension": None, "under": [], "sites": [], "projects": [], "projectCount": 0, "edges": [],
+            "edgeCount": 0, "truncated": False}
+
+
+class EvidenceRunTests(unittest.TestCase):
+    """A report whose GEN006, GEN007 and GEN010 findings carry `evidence` is attributed by the evidence rule (accuracy-gaps
+    scenario 5; benchmark-statistics third amendment, scenarios 54 to 59). The golden repository is the same in both modes;
+    only the findings differ. The evidence variant gives: App's miss through a defining file (branch a); Lib's misses
+    through a project of an undefined property (branch b); Other's miss with no evidence on its path (stays unexplained);
+    Lib's platform extra under an undecided condition (explained); Other's extra Util with no evidence (unexplained)."""
+
+    def setUp(self):
+        self.ws = Workspace(scenario=evidence_scenario())
+
+    def tearDown(self):
+        self.ws.close()
+
+    def collected(self, scenario=None):
+        if scenario is not None:
+            self.ws.set_scenario(scenario)
+        result = self.ws.collect()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        return self.ws.run_result()
+
+    def rows(self, run):
+        return {row["project"]: row for row in run["results"][0]["accuracy"]["samples"]}
+
+    def test_an_evidence_report_is_recorded_in_evidence_mode(self):
+        run = self.collected()
+        self.assertEqual("evidence", run["attribution"])
+        accuracy = run["results"][0]["accuracy"]
+        self.assertIn("unexplainedExtras", accuracy)
+        for row in accuracy["samples"]:
+            if row["valid"]:
+                self.assertIn("unexplainedExtra", row)
+
+    def test_the_totals_of_the_evidence_run(self):
+        accuracy = self.collected()["results"][0]["accuracy"]
+        expected = {"missedProjects": 4, "explainedLevel1": 1, "explainedLevel2": 2, "unexplainedMisses": 1,
+                    "unexplainedRunLevelOnly": 1, "extraProjects": 1, "platformExtraProjects": 1,
+                    "scopeExtraProjects": 1, "unexplainedExtras": 1}
+        self.assertEqual(expected, {key: accuracy[key] for key in expected})
+
+    def test_branch_a_a_defining_file_named_by_evidence_explains_the_miss_at_level_one(self):
+        row = self.rows(self.collected())["src/App/App.csproj"]
+        self.assertEqual((1, 0, 0), (row["explainedLevel1"], row["explainedLevel2"], row["unexplained"]))
+
+    def test_branch_b_a_source_listed_by_an_undefined_property_explains_the_misses_at_level_two(self):
+        row = self.rows(self.collected())["src/Lib/Lib.csproj"]
+        self.assertEqual((0, 2, 0), (row["explainedLevel1"], row["explainedLevel2"], row["unexplained"]))
+
+    def test_branch_c_an_unreadable_project_on_the_path_explains_the_miss_at_level_one(self):
+        scenario = evidence_scenario()
+        finding_named(scenario, "In 'src/Lib/Lib.csproj'")["evidence"].append(unreadable_project("src/Other/Other.csproj"))
+        row = self.rows(self.collected(scenario))["src/Other/Other.csproj"]
+        self.assertEqual((1, 0, 0), (row["explainedLevel1"], row["explainedLevel2"], row["unexplained"]))
+
+    def test_a_miss_with_no_evidence_on_its_path_stays_unexplained(self):
+        row = self.rows(self.collected())["src/Other/Other.csproj"]
+        self.assertEqual((0, 0, 1), (row["explainedLevel1"], row["explainedLevel2"], row["unexplained"]))
+
+    def test_an_extra_kept_under_an_undecided_condition_is_explained(self):
+        row = self.rows(self.collected())["src/Lib/Lib.csproj"]
+        self.assertEqual((1, 0), (row["platformExtra"], row["unexplainedExtra"]))
+
+    def test_an_extra_with_no_evidence_edge_into_it_stays_unexplained(self):
+        row = self.rows(self.collected())["src/Other/Other.csproj"]
+        self.assertEqual((1, 1), (row["extra"], row["unexplainedExtra"]))
+
+    def test_a_message_run_has_no_evidence_fields_and_keeps_the_revision_three_levels(self):
+        message = Workspace()
+        self.addCleanup(message.close)
+        self.assertEqual(0, message.collect().returncode)
+        run = message.run_result()
+        self.assertEqual("message", run["attribution"])
+        accuracy = run["results"][0]["accuracy"]
+        self.assertNotIn("unexplainedExtras", accuracy)
+        self.assertEqual((2, 1, 1), (accuracy["explainedLevel1"], accuracy["explainedLevel2"], accuracy["unexplainedMisses"]))
+        for row in accuracy["samples"]:
+            self.assertNotIn("unexplainedExtra", row)
+
+    def test_a_mixed_report_is_refused_with_exit_two_and_nothing_is_written(self):
+        scenario = evidence_scenario()
+        del finding_named(scenario, "Property 'TargetFramework'")["evidence"]
+        self.ws.set_scenario(scenario)
+        result = self.ws.collect()
+        self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+        self.assertIn("mixed", result.stderr)
+        self.assertIn("Property 'TargetFramework'", result.stderr)
+        self.assertFalse(os.path.exists(self.ws.data))
+
+    def test_the_evidence_run_verifies_and_writes_nothing(self):
+        self.collected()
+        stored = read_bytes(self.ws.data)
+        result = self.ws.run("--verify")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(stored, read_bytes(self.ws.data))
+
+    def test_verify_fails_when_the_findings_no_longer_carry_evidence(self):
+        self.collected()
+        self.ws.set_scenario(strip_evidence(evidence_scenario()))
+        result = self.ws.run("--verify")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("attribution", result.stdout)
+
+
+def evidence_element(kind, file=None, sites=(), projects=(), edges=()):
+    return {"kind": kind, "file": file, "line": 0, "properties": [], "function": None, "dimension": None, "under": [],
+            "sites": [{"file": name, "line": 1} for name in sites], "projects": list(projects),
+            "projectCount": len(projects), "edges": [{"from": a, "to": b} for a, b in edges],
+            "edgeCount": len(edges), "truncated": False}
+
+
+FIXTURE_MESSAGES = {
+    "GEN006": "In 'src/Fixture.csproj' line 1: the condition could not be decided.",
+    "GEN007": "Property 'Fixture' is not defined, so it counts as empty (first used in 'src/Fixture.csproj' (line 1)).",
+}
+
+
+def evidence_finding(*elements, finding_id="GEN006"):
+    return {"id": finding_id, "severity": "warning", "message": FIXTURE_MESSAGES.get(finding_id, "fixture"), "hint": "",
+            "evidence": list(elements)}
+
+
+def oracle_output(edges, closures):
+    """A fixture oracle output: edges maps a source to (target, definedBy) pairs; closures maps a project to its members."""
+    return {"edges": {source: [{"to": target, "definedBy": defined} for target, defined in rows]
+                      for source, rows in edges.items()},
+            "closures": {name: {"closure": sorted(members), "complete": True} for name, members in closures.items()}}
+
+
+A, B, C, X = "src/A.csproj", "src/B.csproj", "src/C.csproj", "src/X.csproj"
+CHAIN_UNIVERSE = [A, B, C, X]
+CHAIN = oracle_output(
+    edges={A: [(B, A)], B: [(C, B)], X: [(C, X)]},
+    closures={A: [A, B, C], B: [B, C], C: [C], X: [X, C]})
+CHAIN_CLOSURE_OF_A = {"Debug": {A, B, C}, "Release": {A, B, C}}
+
+
+def chain_context(findings, oracle=CHAIN):
+    return collect.build_context(CHAIN_UNIVERSE, oracle, oracle, findings, solution_dir="/repo", checkout="/repo")
+
+
+def explain_chain(findings, missed=C, filter_projects=(A,), oracle=CHAIN):
+    return collect.explain_by_evidence(missed, CHAIN_CLOSURE_OF_A, set(filter_projects), chain_context(findings, oracle))
+
+
+class EvidenceRuleTests(unittest.TestCase):
+    """The evidence rule on small fixture reports and oracle outputs, one case per branch and per refusal of the rule
+    (accuracy-gaps scenario 5)."""
+
+    def test_branch_a_the_defining_file_of_an_evidence_element_explains_at_level_one(self):
+        self.assertEqual(1, explain_chain([evidence_finding(evidence_element("undecidedCondition", file=A))]))
+
+    def test_branch_a_compares_the_defining_file_and_not_the_source(self):
+        self.assertIsNone(explain_chain([evidence_finding(evidence_element("undecidedCondition", file=B))]))
+
+    def test_branch_b_a_source_in_the_projects_of_an_undefined_property_explains_at_level_two(self):
+        finding = evidence_finding(evidence_element("undefinedProperty", projects=[A]), finding_id="GEN007")
+        self.assertEqual(2, explain_chain([finding]))
+
+    def test_branch_b_a_defining_file_in_the_sites_of_an_undefined_property_explains_at_level_two(self):
+        finding = evidence_finding(evidence_element("undefinedProperty", sites=[A]), finding_id="GEN007")
+        self.assertEqual(2, explain_chain([finding]))
+
+    def test_branch_b_an_undefined_property_that_names_no_path_project_does_not_explain(self):
+        finding = evidence_finding(evidence_element("undefinedProperty", projects=[X], sites=[X]), finding_id="GEN007")
+        self.assertIsNone(explain_chain([finding]))
+
+    def test_branch_c_an_unreadable_project_on_the_path_explains_at_level_one(self):
+        oracle = oracle_output(edges={A: [(B, "shared.props")], B: [(C, "shared.props")]},
+                               closures={A: [A, B, C], B: [B, C], C: [C]})
+        finding = evidence_finding(evidence_element("unreadableProject", file=A), finding_id="GEN006")
+        self.assertEqual(1, explain_chain([finding], oracle=oracle))
+
+    def test_a_level_one_explanation_wins_over_a_level_two_one(self):
+        findings = [evidence_finding(evidence_element("undefinedProperty", projects=[A]), finding_id="GEN007"),
+                    evidence_finding(evidence_element("undecidedCondition", file=A))]
+        self.assertEqual(1, explain_chain(findings))
+
+    def test_the_explaining_edge_may_come_before_the_missed_project_on_the_path(self):
+        self.assertEqual(1, explain_chain([evidence_finding(evidence_element("undecidedCondition", file=A))], missed=C))
+
+    def test_an_edge_whose_source_is_outside_the_filter_does_not_explain(self):
+        self.assertIsNone(explain_chain([evidence_finding(evidence_element("undecidedCondition", file=B))]))
+
+    def test_an_edge_from_a_project_outside_the_start_closure_does_not_explain(self):
+        self.assertIsNone(explain_chain([evidence_finding(evidence_element("undecidedCondition", file=X))],
+                                        filter_projects=(A, X)))
+
+    def test_an_extra_is_explained_by_an_edge_into_it_from_the_filter_under_an_undecided_construct(self):
+        findings = [evidence_finding(evidence_element("undecidedCondition", file=A, edges=[(A, X)]))]
+        context = chain_context(findings)
+        self.assertTrue(collect.extra_explained_by_evidence(X, {A}, context))
+
+    def test_each_extra_kind_of_the_rule_explains_an_extra(self):
+        for kind in ("undecidedCondition", "unsupportedFunction", "unsupportedConstruct", "operatingSystemEdge"):
+            context = chain_context([evidence_finding(evidence_element(kind, file=A, edges=[(A, X)]))])
+            self.assertTrue(collect.extra_explained_by_evidence(X, {A}, context), kind)
+
+    def test_other_kinds_do_not_explain_an_extra(self):
+        for kind in ("unreadImport", "undefinedProperty", "unreadableProject", "wildcardLimit", "sdkNotRead"):
+            context = chain_context([evidence_finding(evidence_element(kind, file=A, edges=[(A, X)]))])
+            self.assertFalse(collect.extra_explained_by_evidence(X, {A}, context), kind)
+
+    def test_an_extra_edge_from_outside_the_filter_does_not_explain_an_extra(self):
+        context = chain_context([evidence_finding(evidence_element("undecidedCondition", file=B, edges=[(B, X)]))])
+        self.assertFalse(collect.extra_explained_by_evidence(X, {A}, context))
+
+    def test_a_miss_and_an_extra_are_classified_with_their_unexplained_counts(self):
+        findings = [evidence_finding(evidence_element("undecidedCondition", file=A, edges=[(A, X)]))]
+        sample = collect.classify_sample(A, CHAIN_CLOSURE_OF_A["Debug"], CHAIN_CLOSURE_OF_A["Release"], True, True,
+                                         {A, X}, chain_context(findings), attribution=collect.ATTRIBUTION_EVIDENCE)
+        # B and C are both missed through the edge A -> B, whose defining file A.csproj is named by evidence (branch a);
+        # the extra X is explained by an undecided construct that keeps the edge A -> X.
+        self.assertEqual((2, 0, 0, 0), (sample["explainedLevel1"], sample["explainedLevel2"], sample["unexplained"],
+                                        sample["unexplainedExtra"]))
+
+    def test_evidence_paths_are_repository_paths_from_the_solution_folder(self):
+        root = tempfile.mkdtemp(prefix="evidence-paths-")
+        try:
+            solution_dir = os.path.join(root, "Sub")
+            index = collect.evidence_of([evidence_finding(evidence_element("undecidedCondition", file="..\\A\\A.csproj"))],
+                                        solution_dir, root)
+            self.assertIn("A/A.csproj", index.files)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+    def test_a_report_with_no_such_finding_has_no_attribution(self):
+        self.assertIsNone(collect.decide_attribution([("a", [{"id": "GEN002", "evidence": []}])]))
+
+    def test_the_first_finding_with_the_key_decides_evidence_mode(self):
+        reports = [("a", [{"id": "GEN002"}]), ("b", [evidence_finding(finding_id="GEN010")]), ("c", [evidence_finding()])]
+        self.assertEqual(collect.ATTRIBUTION_EVIDENCE, collect.decide_attribution(reports))
+
+    def test_a_report_without_the_key_is_message_mode(self):
+        reports = [("a", [{"id": "GEN006", "message": "In 'A.csproj' line 1: x"}])]
+        self.assertEqual(collect.ATTRIBUTION_MESSAGE, collect.decide_attribution(reports))
+
+    def test_a_finding_without_the_key_after_evidence_findings_is_a_mixed_report(self):
+        reports = [("a", [evidence_finding()]), ("b", [{"id": "GEN007", "message": "Property 'Q' is not defined"}])]
+        with self.assertRaises(collect.CollectorRefusal) as refusal:
+            collect.decide_attribution(reports)
+        self.assertIn("mixed", str(refusal.exception))
+        self.assertIn("GEN007", str(refusal.exception))
+
+    def test_aggregate_adds_the_unexplained_extras_only_in_evidence_mode(self):
+        sample = {"project": A, "valid": True, "truth": 1, "found": 1, "missed": 0, "extra": 1, "platformExtra": 0,
+                  "scopeExtra": 0, "complete": False, "explainedLevel1": 0, "explainedLevel2": 0, "unexplained": 0}
+        message = collect.aggregate([sample], False)
+        self.assertNotIn("unexplainedExtras", message)
+        evidence = collect.aggregate([dict(sample, unexplainedExtra=1)], False, collect.ATTRIBUTION_EVIDENCE)
+        self.assertEqual(1, evidence["unexplainedExtras"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
