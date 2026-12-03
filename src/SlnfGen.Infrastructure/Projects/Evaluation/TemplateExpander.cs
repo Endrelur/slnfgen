@@ -224,11 +224,14 @@ internal sealed class TemplateExpander(
 
     /// <summary>
     /// Gives $(OS) for the operating system of the evaluation: Windows_NT on Windows, Unix elsewhere. It is undefined while the
-    /// evaluation has no operating system, which only a statement outside the dimension can see.
+    /// evaluation has no operating system, which only a statement outside the dimension can see, and it is not derived when the
+    /// configuration sets $(OS): the configured value is the global, as in MSBuild. The function name is always derived, so that
+    /// an undefined-name check counts it as defined when the evaluation has an operating system.
     /// </summary>
     private bool TryOperatingSystemVariable(string name, out ValueOutcome value)
     {
-        if (!name.Equals(OperatingSystems.ReadName, StringComparison.OrdinalIgnoreCase)
+        if (!OperatingSystems.IsReadName(name)
+            || (string.Equals(name, OperatingSystems.ReadName, StringComparison.OrdinalIgnoreCase) && environment.IsConfigured(name))
             || !environment.TryGet(DimensionValues.OperatingSystemProperty, out ValueOutcome system)
             || !system.IsKnown)
         {

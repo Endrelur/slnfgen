@@ -22,9 +22,27 @@ internal static class OperatingSystems
     public const string Osx = "osx";
 
     /// <summary>
-    /// The name that a statement reads to need the operating-system dimension: $(OS), or an operating-system function.
+    /// The name that a statement reads to need the operating-system dimension when the configuration does not set $(OS): the property
+    /// $(OS). A configured OS is a global name, so it is no longer relevant to a statement, and this name is then not read.
     /// </summary>
     public const string ReadName = "OS";
+
+    /// <summary>
+    /// The name that a statement reads for an operating-system function. The functions read the machine, not the $(OS) property, so
+    /// this name stays relevant when the configuration sets $(OS): a configured OS must not switch the union over the systems off.
+    /// It is not a property name, so no file can define it.
+    /// </summary>
+    public const string FunctionReadName = "SlnfGen.OperatingSystemFunction";
+
+    /// <summary>
+    /// Tells whether a name is one that a statement reads for the operating-system dimension: $(OS), or a function.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>True for either name.</returns>
+    public static bool IsReadName(string name)
+    {
+        return string.Equals(name, ReadName, StringComparison.OrdinalIgnoreCase) || string.Equals(name, FunctionReadName, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// Every operating system, in the order of the enumeration.

@@ -76,7 +76,7 @@ internal sealed class EvaluationPasses(
                 body,
                 solutionProjects,
                 keepsMarks: keepsMarks(scope));
-            if (otherSystems.Count > 0 && scope.Names.Contains(OperatingSystems.ReadName))
+            if (otherSystems.Count > 0 && (scope.Names.Contains(OperatingSystems.ReadName) || scope.Names.Contains(OperatingSystems.FunctionReadName)))
             {
                 state.ShareSystems(otherSystems, properties);
             }

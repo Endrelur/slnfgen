@@ -107,7 +107,7 @@ internal sealed class SystemViews(ProjectState state, IReadOnlyList<string> syst
         for (int index = 0; index < names.Count; index++)
         {
             string name = names[index];
-            if (name.Equals(OperatingSystems.ReadName, StringComparison.OrdinalIgnoreCase) || (differing.Count > 0 && IndexOfDiffering(name) >= 0))
+            if (OperatingSystems.IsReadName(name) || (differing.Count > 0 && IndexOfDiffering(name) >= 0))
             {
                 return true;
             }

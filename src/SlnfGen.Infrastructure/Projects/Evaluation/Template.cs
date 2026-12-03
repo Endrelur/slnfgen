@@ -66,7 +66,7 @@ internal sealed class Template(string raw, IReadOnlyList<TemplateSegment> segmen
 
         if (call.ReadsOperatingSystem)
         {
-            names.Add(OperatingSystems.ReadName);
+            names.Add(OperatingSystems.FunctionReadName);
         }
 
         if (call.Receiver is not null)
