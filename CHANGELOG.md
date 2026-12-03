@@ -10,6 +10,8 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 
 ### Added
 
+- `properties` can set `OS`: `$(OS)` takes the configured value in every evaluation, as `-p:OS=` does in MSBuild, and a condition on
+  `$(OS)` alone does not enumerate the operating systems. The operating-system functions are unchanged.
 - The target framework, configuration, platform and operating system are evaluated. A project is evaluated for each value that its
   statements read, and the references are the union over the values. Without a value in `properties`, the configurations are
   `Debug` and `Release` and the platform is `AnyCPU`, as the SDK defines them. A value of `Configuration`, `Platform`,
@@ -64,7 +66,8 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 ### Known limits
 
 - Item transforms (`@()`, `%()`) and targets are not evaluated. A `Condition` that the evaluator cannot decide is reported as `GEN006`.
-- A value of `OS` under `properties` does not choose the operating system. Use `operatingSystems`.
+- A value of `OS` under `properties` sets `$(OS)`, as `-p:OS=` does in MSBuild. The operating-system functions keep the systems of
+  `operatingSystems` and are not changed by it.
 - An SDK is read only with `msbuildSdks` `read` set to `true`. Otherwise its undefined properties are reported as `GEN007` and
   `GEN009`.
 - The ReadyToRun build was not measured for this release. See [docs/performance.md](docs/performance.md#not-measured).

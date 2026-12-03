@@ -94,8 +94,12 @@ An edge that only some of the listed systems add is kept, and it is reported onc
 add it. With one system listed, no `GEN010` is reported, and the references are those of that system. Set `operatingSystems` to the
 system that your build runs on when you want that view. Keep the default when the repository builds on several systems.
 
-Do not set `OS` under `properties` to choose the operating system. It does not work: with `"properties": { "OS": "Unix" }`, the
-evaluation follows the first operating system (windows), and the `OS` value is not used for the conditions. Use `operatingSystems`.
+`properties` can set `OS` as well, as `-p:OS=...` does in MSBuild. With `"properties": { "OS": "Unix" }`, `$(OS)` is `Unix` in every
+evaluation, so a condition on `$(OS)` follows that value, and no `GEN010` is reported for it: the dimension is not enumerated. The
+operating-system functions do not follow it. As in MSBuild, they keep the value of the machine, so they are still evaluated for every
+system that `operatingSystems` lists (all three by default), and an edge that only some of them add is still `GEN010`. To choose the
+systems that the functions see, set `operatingSystems`. To describe a build on one system, set both: `operatingSystems` for the machine,
+and `properties.OS` for the variable.
 
 ## msbuildSdks
 

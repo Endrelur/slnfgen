@@ -153,7 +153,7 @@ Add `--format json` to `generate`, `doctor` or `init`. Stdout then holds one JSO
 - **Filters are not builds.** A filter lists projects. It does not build them. Run `doctor`, and check `SEL002`.
 - **Visual Studio and `.slnx`.** A `.slnf` that points at a `.slnx` is accepted by `dotnet sln <file>.slnf list`. Visual Studio's behaviour with it is not verified. Say so when reporting.
 - **Errors still write files.** `generate` writes the filters even when it returns 4. Check the exit code.
-- **Operating systems.** A `GEN010` means the edge exists on some systems only. The default keeps the union of windows, linux and osx. To see one system, set `operatingSystems`. Do not set `OS` under `properties`; it does not choose the system.
+- **Operating systems.** A `GEN010` means the edge exists on some systems only. The default keeps the union of windows, linux and osx. To see one system, set `operatingSystems`. `properties.OS` sets `$(OS)` as `-p:OS=` does in MSBuild, but not the operating-system functions: those follow `operatingSystems`.
 - **Not published.** There is no `dotnet tool install slnfgen` yet. Build from the repository.
 
 ## Report back
