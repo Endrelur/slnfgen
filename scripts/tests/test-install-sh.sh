@@ -88,7 +88,7 @@ replace_archive() {
 
 # Changes one byte of an archive, so that its digest no longer matches SHA256SUMS.
 damage_archive() {
-    printf '\377' | dd of="$1" bs=1 seek=100 conv=notrunc 2> /dev/null
+    change_byte_at "$1" 100
 }
 
 # Appends a gzip member with an empty deflate block and a file comment, so that an archive reaches an exact size. Gzip
@@ -849,4 +849,25 @@ assert_no_control_bytes()
             exit 1
             ;;
     esac
+}
+
+test_change_byte_at_always_changes_the_file_also_when_the_byte_is_already_ff()
+{
+    local value
+    local before
+    for value in 000 101 377; do
+        head -c 200 /dev/zero > "$SCRATCH/blob"
+        # shellcheck disable=SC2059  # the octal escape is the point of this format string.
+        printf "\\$value" | dd of="$SCRATCH/blob" bs=1 seek=100 conv=notrunc 2> /dev/null
+        before="$(digest_of "$SCRATCH/blob")"
+        change_byte_at "$SCRATCH/blob" 100 || { echo "    change_byte_at failed for the byte $value"; exit 1; }
+        if [ "$before" = "$(digest_of "$SCRATCH/blob")" ]; then
+            echo "    the file stayed the same when its byte was $value"
+            exit 1
+        fi
+        if [ "$(wc -c < "$SCRATCH/blob" | tr -d ' ')" != 200 ]; then
+            echo "    the file size changed"
+            exit 1
+        fi
+    done
 }
