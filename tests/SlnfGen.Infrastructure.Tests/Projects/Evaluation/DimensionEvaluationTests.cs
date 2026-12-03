@@ -224,12 +224,12 @@ public sealed class DimensionEvaluationTests : IDisposable
     [Fact]
     public void MultiTargetProjectThatReadsNoFramework_IsEvaluatedOncePerConfiguration()
     {
-        // The configuration is enumerated, so the walk runs. The project is cross-targeting, but no name derived from TargetFramework
-        // is read: each configuration is evaluated once, with no per-framework inner evaluation. A walk that enumerated the frameworks
-        // of every outer evaluation would add two evaluations for each configuration.
+        // The configuration is enumerated, so the walk runs. The slice reads TargetFrameworks, which makes the outer evaluation
+        // cross-targeting, but no name derived from TargetFramework: each configuration is evaluated once, with no per-framework
+        // inner evaluation. A walk that enumerated the frameworks of every cross-targeting outer evaluation would add four.
         WriteProject("""
             <PropertyGroup><TargetFrameworks>net8.0;net472</TargetFrameworks></PropertyGroup>
-            <ItemGroup Condition="'$(Configuration)' == 'Release'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFrameworks)' == 'net8.0;net472'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
             """);
         var run = new EvaluationRun();
 
