@@ -59,8 +59,12 @@ public sealed class EvidenceEndToEndTests : IDisposable
         repoRoot["truncated"]!.GetValue<bool>().ShouldBeFalse();
         ItemText(repoRoot, "sites").ShouldBe("[{\"file\":\"src/A/A.csproj\",\"line\":3}]");
         ItemText(repoRoot, "projects").ShouldBe("[\"src/A/A.csproj\"]");
+        // The design writes the unfilled fields: function and dimension as null, under as an empty list, not left out.
+        repoRoot.ContainsKey("function").ShouldBeTrue();
         repoRoot["function"].ShouldBeNull();
+        repoRoot.ContainsKey("dimension").ShouldBeTrue();
         repoRoot["dimension"].ShouldBeNull();
+        ItemText(repoRoot, "under").ShouldBe("[]");
 
         JsonArray unsupported = EvidenceOf(findings, "GEN006", "unsupportedFunction");
         unsupported.Count.ShouldBe(2);
