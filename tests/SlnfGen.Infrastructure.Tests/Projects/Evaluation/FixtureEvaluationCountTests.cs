@@ -27,7 +27,11 @@ public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
     [Theory]
     [InlineData("sdk", "sdk.slnx", false, 263, 7, 0, 0, 10, 2)]
     [InlineData("roslyn", "Roslyn.slnx", false, 534, 28, 1, 0, 0, 18)]
-    [InlineData("aspnetcore", "AspNetCore.slnx", true, 835, 91, 1, 0, 0, 1378)]
+    // aspnetcore: eng/targets/ResolveIisReferences.targets (imported for every project) has ProjectReference Include="@(NativeProjectReference)",
+    // so the named list is relevant (T7). Three projects declare its items under UseIisNativeAssets, which depends on TargetOsName, so on
+    // windows their list differs and they stop sharing: 3 projects x 2 other systems = 6 system evaluations, 6 fewer shares
+    // (1378 - 6 = 1372), 6 more passes (835 + 6 = 841).
+    [InlineData("aspnetcore", "AspNetCore.slnx", true, 841, 91, 1, 0, 6, 1372)]
     public void Fixture_IsEvaluatedThePinnedNumberOfTimes(
         string fixture,
         string solutionFile,
