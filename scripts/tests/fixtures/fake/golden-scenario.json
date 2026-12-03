@@ -1,0 +1,244 @@
+{
+  "version": "0.2.0",
+  "sdk": "9.0.100",
+  "msbuild": "17.14.0.0",
+  "repos": {
+    "Golden.slnx": {
+      "exit": 0,
+      "findings": [
+        {
+          "id": "GEN006",
+          "severity": "warning",
+          "message": "In 'Directory.Build.targets' line 4: the condition on property 'Configuration' could not be decided.",
+          "hint": ""
+        },
+        {
+          "id": "GEN006",
+          "severity": "warning",
+          "message": "In 'src/Lib/Lib.csproj' line 5: the condition could not be decided.",
+          "hint": ""
+        },
+        {
+          "id": "GEN007",
+          "severity": "warning",
+          "message": "Property 'TargetFramework' is not defined, so it counts as empty (first used in 'src/Util/Util.csproj' (line 3)).",
+          "hint": ""
+        },
+        {
+          "id": "GEN006",
+          "severity": "warning",
+          "message": "In 'src/Lib/Platform.targets' line 4: the condition uses IsOSPlatform, which could not be decided.",
+          "hint": ""
+        },
+        {
+          "id": "GEN006",
+          "severity": "warning",
+          "message": "Imported file 'src/Missing/Missing.props' could not be accessed: No such file or directory. The references in that file are unknown, so a filter may lack a dependency.",
+          "hint": ""
+        }
+      ],
+      "filters": {
+        "App": [
+          "src/App/App.csproj",
+          "src/Lib/Lib.csproj",
+          "src/Util/Util.csproj",
+          "src/Core/Core.csproj"
+        ],
+        "Core": [
+          "src/Core/Core.csproj"
+        ],
+        "Lib": [
+          "src/Lib/Lib.csproj",
+          "legacy/Old.vbproj"
+        ],
+        "Old": [
+          "legacy/Old.vbproj"
+        ],
+        "Other": [
+          "src/Other/Other.csproj",
+          "src/Util/Util.csproj"
+        ],
+        "Util": [
+          "src/Util/Util.csproj",
+          "src/Core/Core.csproj",
+          "ext/Ext.ilproj"
+        ]
+      }
+    }
+  },
+  "oracles": {
+    "Debug": {
+      "golden": {
+        "closures": {
+          "legacy/Old.vbproj": {
+            "closure": [
+              "legacy/Old.vbproj"
+            ],
+            "complete": false
+          },
+          "src/App/App.csproj": {
+            "closure": [
+              "src/App/App.csproj",
+              "src/Core/Core.csproj",
+              "src/Lib/Lib.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          },
+          "src/Core/Core.csproj": {
+            "closure": [
+              "src/Core/Core.csproj"
+            ],
+            "complete": true
+          },
+          "src/Lib/Lib.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Lib/Lib.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          },
+          "src/Other/Other.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Other/Other.csproj"
+            ],
+            "complete": true
+          },
+          "src/Util/Util.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          }
+        },
+        "edges": {
+          "src/App/App.csproj": [
+            {
+              "definedBy": "src/App/App.csproj",
+              "inScope": true,
+              "to": "src/Lib/Lib.csproj"
+            }
+          ],
+          "src/Lib/Lib.csproj": [
+            {
+              "definedBy": "src/Lib/Lib.csproj",
+              "inScope": true,
+              "to": "src/Util/Util.csproj"
+            }
+          ],
+          "src/Other/Other.csproj": [
+            {
+              "definedBy": "src/Other/Other.csproj",
+              "inScope": true,
+              "to": "src/Core/Core.csproj"
+            }
+          ],
+          "src/Util/Util.csproj": [
+            {
+              "definedBy": "src/Util/Util.csproj",
+              "inScope": true,
+              "to": "src/Core/Core.csproj"
+            }
+          ]
+        },
+        "warnings": [
+          {
+            "kind": "evaluation-failed",
+            "message": "the project failed to evaluate",
+            "project": "legacy/Old.vbproj",
+            "variant": "default"
+          }
+        ]
+      }
+    },
+    "Release": {
+      "golden": {
+        "closures": {
+          "legacy/Old.vbproj": {
+            "closure": [
+              "legacy/Old.vbproj"
+            ],
+            "complete": true
+          },
+          "src/App/App.csproj": {
+            "closure": [
+              "src/App/App.csproj",
+              "src/Core/Core.csproj",
+              "src/Lib/Lib.csproj",
+              "src/Other/Other.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          },
+          "src/Core/Core.csproj": {
+            "closure": [
+              "src/Core/Core.csproj"
+            ],
+            "complete": true
+          },
+          "src/Lib/Lib.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Lib/Lib.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          },
+          "src/Other/Other.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Other/Other.csproj"
+            ],
+            "complete": true
+          },
+          "src/Util/Util.csproj": {
+            "closure": [
+              "src/Core/Core.csproj",
+              "src/Util/Util.csproj"
+            ],
+            "complete": true
+          }
+        },
+        "edges": {
+          "src/App/App.csproj": [
+            {
+              "definedBy": "src/App/App.csproj",
+              "inScope": true,
+              "to": "src/Lib/Lib.csproj"
+            },
+            {
+              "definedBy": "Directory.Build.targets",
+              "inScope": true,
+              "to": "src/Other/Other.csproj"
+            }
+          ],
+          "src/Lib/Lib.csproj": [
+            {
+              "definedBy": "src/Lib/Lib.csproj",
+              "inScope": true,
+              "to": "src/Util/Util.csproj"
+            }
+          ],
+          "src/Other/Other.csproj": [
+            {
+              "definedBy": "src/Other/Other.csproj",
+              "inScope": true,
+              "to": "src/Core/Core.csproj"
+            }
+          ],
+          "src/Util/Util.csproj": [
+            {
+              "definedBy": "src/Util/Util.csproj",
+              "inScope": true,
+              "to": "src/Core/Core.csproj"
+            }
+          ]
+        },
+        "warnings": []
+      }
+    }
+  }
+}

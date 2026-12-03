@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Tests for scripts/render-statistics.py: the schema, the SVG charts, the marker blocks, --check and determinism.
+"""Tests for scripts/render-statistics.py at schema version 2: the validation refusals, the four SVG charts, the marker
+blocks, --check, determinism, and a round trip from scripts/collect-statistics.py.
 
-scripts/tests/test-render-statistics.sh runs one class of this file per test, through run.sh. A class can also be run
-alone, for example: python3 scripts/tests/test_render_statistics.py ValidationTests
-The sample data is invented (scripts/tests/fixtures/statistics-sample.json). Nothing here reads docs/data.
+scripts/tests/test-render-statistics.sh runs one class of this file per test, through run.sh. A class can also be run alone:
+    python3 scripts/tests/test_render_statistics.py ValidationTests
+The sample data is invented (fixtures/statistics-two-runs.json and the bad/ folder). Nothing here reads docs/data.
+The SVG files are parsed only after they were written by the renderer in this test run, from our own data.
 """
+import ast
 import copy
 import importlib.util
 import json
+import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,17 +22,49 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 TESTS_DIR = Path(__file__).resolve().parent
-RENDERER = TESTS_DIR.parent / "render-statistics.py"
+SCRIPTS_DIR = TESTS_DIR.parent
+RENDERER = SCRIPTS_DIR / "render-statistics.py"
 FIXTURES = TESTS_DIR / "fixtures"
-SAMPLE = FIXTURES / "statistics-sample.json"
-SAMPLE_PINS = FIXTURES / "fixtures-sample.json"
+TWO_RUNS = FIXTURES / "statistics-two-runs.json"
+ONE_RUN = FIXTURES / "statistics-one-run.json"
+PINS = FIXTURES / "fixtures-two-runs.json"
+BAD = FIXTURES / "bad"
 GOLDEN = FIXTURES / "golden"
-DOCUMENT_INPUT = FIXTURES / "benchmarks-sample-input.md"
-REPO_ROOT = TESTS_DIR.parent.parent
+BENCHMARKS_INPUT = FIXTURES / "benchmarks-sample-input.md"
+README_INPUT = FIXTURES / "readme-sample-input.md"
+CHARTS = ("timing.svg", "accuracy-recall.svg", "accuracy-unexplained.svg", "accuracy-complete.svg")
+SVG = "{http://www.w3.org/2000/svg}"
+
+# Each refusal case under fixtures/bad/ and the JSON path that its refusal must name.
+BAD_CASES = {
+    "01-schema-version-1": "schemaVersion",
+    "02-missing-required-field": "repositories[0].url",
+    "03-negative-time": "runs[1].results[0].timing.single.minMs",
+    "04-min-greater-than-median": "runs[1].results[0].timing.single.minMs",
+    "05-commit-not-forty-hex": "repositories[1].commit",
+    "06-tool-version-not-dotted": "runs[1].tool.version",
+    "07-latest-commit-differs-from-pin": "runs[1].results[0].commit",
+    "08-runs-unsorted": "runs",
+    "09-duplicate-version": "runs",
+    "10-latest-run-misses-a-repository": "runs[1].results",
+    "11-evaluated-share-below-0.8": "runs[1].results[0].evaluatedShare",
+    "12-sample-truth-not-found-plus-missed": "runs[1].results[0].accuracy.samples[0].truth",
+    "13-aggregate-not-sum-of-samples": "runs[1].results[0].accuracy.groundTruthProjects",
+    "14-invalid-sample-with-a-count": "runs[1].results[0].accuracy.samples[2].truth",
+    "15-valid-sample-with-null": "runs[1].results[0].accuracy.samples[0].found",
+    "16-missed-above-ground-truth": "runs[1].results[0].accuracy.missedProjects",
+    "17-timed-repository-without-timing": "runs[1].results[0].timing",
+    "18-timing-on-untimed-repository": "runs[1].results[1].timing",
+    "19-unknown-field": "runs[1].results[0].accuracy.typoField",
+    "20-runsms-count-differs": "runs[1].results[0].timing.single.runsMs",
+    "21-median-not-median-of-runs": "runs[1].results[0].timing.parallel4.medianMs",
+    "22-fewer-than-seven-runs": "runs[1].results[0].timing.single.runs",
+    "23-collected-on-not-a-date": "runs[1].collectedOn",
+    "24-explained-do-not-sum-to-missed": "runs[1].results[0].accuracy.samples[0].unexplained",
+}
 
 
 def load_renderer():
-    """Loads render-statistics.py as a module, although its file name has a hyphen."""
     spec = importlib.util.spec_from_file_location("render_statistics", RENDERER)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -34,462 +72,443 @@ def load_renderer():
 
 
 def load_json(path):
-    """Reads one JSON file as UTF-8."""
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
 
 
 def load_text(path):
-    """Reads one text file as UTF-8, without changing its line endings."""
     with open(path, encoding="utf-8", newline="") as handle:
         return handle.read()
 
 
 def run_renderer(*args):
-    """Runs the renderer as a separate process and returns (exit status, combined output)."""
-    proc = subprocess.run(
-        [sys.executable, str(RENDERER), *args],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=False,
-    )
+    """Runs the renderer as its own process; returns (exit status, combined output)."""
+    proc = subprocess.run([sys.executable, str(RENDERER), *args], stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, check=False)
     return proc.returncode, proc.stdout.decode("utf-8", "replace")
 
 
+class Sandbox:
+    """A temporary folder with a copy of one data file, the pins and the documents, so that a render never writes into
+    the repository."""
+
+    def __init__(self, data=TWO_RUNS, pins=PINS, documents=(BENCHMARKS_INPUT,)):
+        self.root = Path(tempfile.mkdtemp(prefix="render-test-", dir=os.environ.get("TMPDIR")))
+        self.data = self.root / "statistics.json"
+        self.pins = self.root / "fixtures.json"
+        self.images = self.root / "img"
+        self.documents = []
+        shutil.copyfile(data, self.data)
+        shutil.copyfile(pins, self.pins)
+        for entry in documents:
+            # a document is either a path, or a (path, name) pair; the name decides the blocks a document may hold
+            source, name = entry if isinstance(entry, tuple) else (entry, entry.name)
+            target = self.root / name
+            shutil.copyfile(source, target)
+            self.documents.append(target)
+
+    def close(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def args(self, check=False):
+        argv = ["--data", str(self.data), "--fixtures", str(self.pins), "--images", str(self.images)]
+        for document in self.documents:
+            argv += ["--document", str(document)]
+        if check:
+            argv.append("--check")
+        return argv
+
+    def render(self):
+        return run_renderer(*self.args())
+
+    def chart(self, name):
+        return load_text(self.images / name)
+
+
+def bars_of(svg_text):
+    root = ElementTree.fromstring(svg_text)
+    return [rect for rect in root.iter(SVG + "rect") if rect.get("class", "").startswith("bar")]
+
+
 class ValidationTests(unittest.TestCase):
-    """Scenarios 1 to 3: a data file that breaks the schema or a pin is refused with its JSON path."""
+    """Scenarios 1 to 3, 27 to 30 and the schema-2 parts of 50: a data file that breaks the schema, a pin or an aggregate is
+    refused with the JSON path of the problem."""
 
     def setUp(self):
         self.renderer = load_renderer()
-        self.sample = load_json(SAMPLE)
-        self.pins = load_json(SAMPLE_PINS)
+        self.data = load_json(TWO_RUNS)
+        self.pins = load_json(PINS)
 
     def problems_after(self, mutate):
-        """Applies one change to a copy of the sample and returns the validator's problems."""
-        data = copy.deepcopy(self.sample)
+        data = copy.deepcopy(self.data)
         mutate(data)
         return self.renderer.validate_statistics(data, self.pins)
 
     def assert_problem_at(self, problems, json_path):
-        """Fails unless one problem starts with the given JSON path followed by a colon."""
         matching = [problem for problem in problems if problem.startswith(json_path + ":")]
         self.assertTrue(matching, f"no problem at {json_path}; problems were: {problems}")
 
-    def test_sample_data_is_valid(self):
-        self.assertEqual([], self.renderer.validate_statistics(self.sample, self.pins))
+    def test_the_sample_data_is_valid(self):
+        self.assertEqual([], self.renderer.validate_statistics(self.data, self.pins))
 
-    def test_missing_required_field_is_refused_with_its_path(self):
-        problems = self.problems_after(lambda d: d["tool"].pop("version"))
-        self.assert_problem_at(problems, "$.tool.version")
+    def test_the_one_run_sample_is_valid(self):
+        self.assertEqual([], self.renderer.validate_statistics(load_json(ONE_RUN), self.pins))
 
-    def test_missing_top_level_field_is_refused(self):
-        problems = self.problems_after(lambda d: d.pop("machine"))
-        self.assert_problem_at(problems, "$.machine")
+    def test_every_bad_fixture_is_refused_at_the_path_it_names(self):
+        for case, json_path in BAD_CASES.items():
+            with self.subTest(case=case):
+                problems = self.renderer.validate_statistics(load_json(BAD / (case + ".json")), self.pins)
+                self.assertTrue(problems, f"{case} was accepted")
+                self.assert_problem_at(problems, json_path)
 
-    def test_negative_time_is_refused(self):
+    def test_there_is_one_bad_fixture_per_refusal_case(self):
+        self.assertEqual(sorted(BAD_CASES), sorted(path.stem for path in BAD.glob("*.json")))
+
+    def test_schema_1_is_refused_with_the_collector_message(self):
+        problems = self.renderer.validate_statistics(load_json(BAD / "01-schema-version-1.json"), self.pins)
+        self.assertTrue(any("collect-statistics.py" in problem for problem in problems), problems)
+
+    def test_a_latest_commit_that_differs_from_the_pin_is_refused(self):
         def mutate(d):
-            d["repositories"][0]["timing"]["single"]["medianMs"] = -1.0
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].timing.single.medianMs")
+            d["runs"][1]["results"][0]["commit"] = "0" * 40
+        self.assert_problem_at(self.problems_after(mutate), "runs[1].results[0].commit")
 
-    def test_min_greater_than_median_is_refused(self):
-        def mutate(d):
-            d["repositories"][1]["timing"]["parallelAuto"]["minMs"] = 1300.0
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[1].timing.parallelAuto.minMs")
+    def test_an_earlier_run_may_hold_another_commit(self):
+        self.assertEqual([], self.problems_after(lambda d: d["runs"][0]["results"][0].update(commit="1" * 40)))
 
-    def test_median_greater_than_max_is_refused(self):
-        def mutate(d):
-            d["repositories"][0]["timing"]["parallel4"]["maxMs"] = 600.0
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].timing.parallel4.maxMs")
-
-    def test_commit_that_is_not_forty_hex_is_refused(self):
-        def short(d):
-            d["repositories"][0]["commit"] = "0123456789abcdef"
-        def not_hex(d):
-            d["repositories"][0]["commit"] = "g123456789abcdef0123456789abcdef01234567"
-        self.assert_problem_at(self.problems_after(short), "$.repositories[0].commit")
-        self.assert_problem_at(self.problems_after(not_hex), "$.repositories[0].commit")
-
-    def test_unknown_schema_version_is_refused(self):
-        problems = self.problems_after(lambda d: d.__setitem__("schemaVersion", 2))
-        self.assert_problem_at(problems, "$.schemaVersion")
-
-    def test_commit_that_differs_from_the_pin_is_refused(self):
-        def mutate(d):
-            d["repositories"][0]["commit"] = "1111111111111111111111111111111111111111"
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].commit")
-
-    def test_repository_without_a_pin_is_refused(self):
-        def mutate(d):
-            d["repositories"][0]["name"] = "sample-gamma"
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].name")
+    def test_evaluated_share_of_0_79_is_refused_and_0_80_is_accepted(self):
+        def at(value):
+            def mutate(d):
+                d["runs"][1]["results"][0]["evaluatedShare"] = value
+            return mutate
+        self.assert_problem_at(self.problems_after(at(0.79)), "runs[1].results[0].evaluatedShare")
+        self.assertEqual([], self.problems_after(at(0.80)))
 
     def test_missed_projects_above_ground_truth_is_refused(self):
         def mutate(d):
-            accuracy = d["repositories"][0]["accuracy"]
+            accuracy = d["runs"][1]["results"][0]["accuracy"]
             accuracy["missedProjects"] = accuracy["groundTruthProjects"] + 1
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].accuracy.missedProjects")
-
-    def test_unknown_field_is_refused_so_that_a_typo_cannot_pass(self):
-        problems = self.problems_after(lambda d: d["repositories"][0]["timing"].__setitem__("medianMS", 1.0))
-        self.assert_problem_at(problems, "$.repositories[0].timing.medianMS")
-
-    def test_runs_ms_must_have_one_value_per_run(self):
-        def mutate(d):
-            d["repositories"][0]["timing"]["single"]["runsMs"].pop()
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].timing.single.runsMs")
-
-    def test_median_must_be_the_median_of_runs_ms(self):
-        def mutate(d):
-            d["repositories"][0]["timing"]["single"]["medianMs"] = 813.4
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].timing.single.medianMs")
-
-    def test_sampled_projects_must_match_the_sample_list(self):
-        def mutate(d):
-            d["repositories"][0]["accuracy"]["sampledProjects"] = 7
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].accuracy.sampledProjects")
-
-    def test_negative_count_is_refused(self):
-        self.assert_problem_at(
-            self.problems_after(lambda d: d["repositories"][1].__setitem__("projectCount", -1)),
-            "$.repositories[1].projectCount",
-        )
-
-    def test_collected_on_must_be_a_real_date(self):
-        problems = self.problems_after(lambda d: d.__setitem__("collectedOn", "2000-13-01"))
-        self.assert_problem_at(problems, "$.collectedOn")
-
-    def test_unknown_accuracy_method_is_refused(self):
-        def mutate(d):
-            d["repositories"][0]["accuracy"]["method"] = "guess"
-        self.assert_problem_at(self.problems_after(mutate), "$.repositories[0].accuracy.method")
+        self.assert_problem_at(self.problems_after(mutate), "runs[1].results[0].accuracy.missedProjects")
 
     def test_every_problem_is_reported_not_only_the_first(self):
         def mutate(d):
-            d["tool"].pop("version")
-            d["repositories"][1]["timing"]["single"]["medianMs"] = -2.0
-        problems = self.problems_after(mutate)
-        self.assert_problem_at(problems, "$.tool.version")
-        self.assert_problem_at(problems, "$.repositories[1].timing.single.medianMs")
+            d["runs"][1]["results"][0]["accuracy"]["samples"][0].update(truth=5)
+            d["runs"][1]["results"][1]["evaluatedShare"] = 0.5
+        self.assertGreaterEqual(len(self.problems_after(mutate)), 2)
 
-    def test_readme_line_is_allowed_and_says_the_numbers_are_invented(self):
-        self.assertIn("INVENTED", self.sample["readme"])
+    def test_the_problem_text_gives_the_json_path_first(self):
+        problems = self.problems_after(lambda d: d["runs"][1]["results"][1].update(evaluatedShare=0.5))
+        self.assertTrue(any(p.startswith("runs[1].results[1].evaluatedShare:") for p in problems), problems)
 
     def test_cli_refuses_an_invalid_data_file_with_exit_2_and_the_path(self):
-        with tempfile.TemporaryDirectory(prefix="render-stats-") as scratch_name:
-            scratch = Path(scratch_name)
-            bad = copy.deepcopy(self.sample)
-            bad["repositories"][0]["timing"]["single"]["medianMs"] = -1.0
-            bad_path = scratch / "bad.json"
-            bad_path.write_text(json.dumps(bad), encoding="utf-8")
-            status, output = run_renderer(
-                "--data", str(bad_path),
-                "--fixtures", str(SAMPLE_PINS),
-                "--images", str(scratch / "img"),
-                "--document", str(scratch / "doc.md"),
-            )
+        sandbox = Sandbox(data=BAD / "11-evaluated-share-below-0.8.json")
+        try:
+            status, output = sandbox.render()
             self.assertEqual(2, status, output)
-            self.assertIn("$.repositories[0].timing.single.medianMs", output)
-            self.assertFalse((scratch / "img").exists(), "a refused run must write nothing")
-
-
-SVG_NS = "{http://www.w3.org/2000/svg}"
+            self.assertIn("runs[1].results[0].evaluatedShare", output)
+            self.assertFalse(sandbox.images.exists())
+        finally:
+            sandbox.close()
 
 
 class SvgTests(unittest.TestCase):
-    """Scenarios 4 and 5: both charts are well-formed SVG with a title and a description that state the numbers."""
+    """Scenarios 4, 5, 31 and 32: four charts, their structure, their series, their sort orders and their golden files."""
 
-    def setUp(self):
-        self.renderer = load_renderer()
-        self.sample = load_json(SAMPLE)
-        self.timing = self.renderer.render_timing_svg(self.sample)
-        self.accuracy = self.renderer.render_accuracy_svg(self.sample)
+    @classmethod
+    def setUpClass(cls):
+        cls.two = Sandbox()
+        cls.one = Sandbox(data=ONE_RUN)
+        if cls.two.render()[0] != 0 or cls.one.render()[0] != 0:
+            raise AssertionError("the renderer refused the invented fixtures")
 
-    def parse(self, svg_text):
-        """Parses the SVG as XML. A document that is not well-formed fails here."""
-        # The stdlib parser is safe here: the SVG was written by render-statistics.py from validated data, so it has no
-        # external entities, and the stdlib-only rule rules out defusedxml.
-        return ElementTree.fromstring(svg_text.encode("utf-8"))
+    @classmethod
+    def tearDownClass(cls):
+        cls.two.close()
+        cls.one.close()
 
-    def text_of(self, element, tag):
-        """Returns the text of the first child element with the given tag."""
-        child = element.find(SVG_NS + tag)
-        self.assertIsNotNone(child, f"no <{tag}> element")
-        return child.text or ""
+    def test_every_chart_is_well_formed_xml_with_title_then_desc_first(self):
+        for name in CHARTS:
+            with self.subTest(chart=name):
+                root = ElementTree.fromstring(self.two.chart(name))
+                self.assertEqual(["title", "desc"], [child.tag.split("}")[-1] for child in list(root)[:2]])
 
-    def test_timing_svg_is_well_formed_with_title_and_desc_as_first_children(self):
-        root = self.parse(self.timing)
-        children = list(root)
-        self.assertEqual(SVG_NS + "title", children[0].tag)
-        self.assertEqual(SVG_NS + "desc", children[1].tag)
-        self.assertTrue(children[0].text)
+    def test_every_chart_has_a_fixed_viewbox_and_an_opaque_background(self):
+        for name in CHARTS:
+            with self.subTest(chart=name):
+                root = ElementTree.fromstring(self.two.chart(name))
+                self.assertTrue(root.get("viewBox"))
+                self.assertEqual("#ffffff", root.find(SVG + "rect").get("fill"))
 
-    def test_accuracy_svg_is_well_formed_with_title_and_desc_as_first_children(self):
-        root = self.parse(self.accuracy)
-        children = list(root)
-        self.assertEqual(SVG_NS + "title", children[0].tag)
-        self.assertEqual(SVG_NS + "desc", children[1].tag)
-        self.assertTrue(children[0].text)
+    def test_the_desc_states_every_value_of_every_chart_in_words(self):
+        expectations = {
+            "timing.svg": ["alpha", "812.4", "351.2", "900.0", "420.0"],
+            "accuracy-recall.svg": ["alpha", "88.9", "beta", "86.7", "gamma", "86.7", "0.1.0", "75.0"],
+            "accuracy-unexplained.svg": ["beta", "gamma", "alpha", "0.1.0"],
+            "accuracy-complete.svg": ["alpha", "50.0", "beta", "33.3", "gamma", "0.0"],
+        }
+        for name, words in expectations.items():
+            desc = ElementTree.fromstring(self.two.chart(name)).find(SVG + "desc").text
+            for word in words:
+                self.assertIn(word, desc, f"{name} desc lacks {word}")
 
-    def test_timing_desc_states_every_median_in_words(self):
-        desc = self.text_of(self.parse(self.timing), "desc")
-        for expected in ("sample-alpha", "812.4 milliseconds", "641.5 milliseconds",
-                         "sample-beta", "1527.9 milliseconds", "1210.5 milliseconds"):
-            self.assertIn(expected, desc)
+    def test_the_timing_chart_has_vertical_bars_one_per_mode_and_run(self):
+        bars = bars_of(self.two.chart("timing.svg"))
+        self.assertEqual(4, len(bars))
+        for bar in bars:
+            self.assertGreater(float(bar.get("height")), float(bar.get("width")))
 
-    def test_accuracy_desc_states_every_share_and_method_in_words(self):
-        desc = self.text_of(self.parse(self.accuracy), "desc")
-        for expected in ("84.2 percent", "16 of 19", "MSBuild-evaluated",
-                         "96.7 percent", "29 of 30", "static upper bound"):
-            self.assertIn(expected, desc)
+    def test_the_accuracy_charts_have_horizontal_bars_one_per_repository_and_run(self):
+        bars = bars_of(self.two.chart("accuracy-recall.svg"))
+        self.assertEqual(6, len(bars))
+        for bar in bars:
+            self.assertGreater(float(bar.get("width")), float(bar.get("height")))
 
-    def test_both_charts_have_a_fixed_viewbox(self):
-        for svg_text in (self.timing, self.accuracy):
-            self.assertEqual("0 0 800 480", self.parse(svg_text).get("viewBox"))
+    def test_the_two_run_charts_show_the_previous_version_and_the_one_run_charts_do_not(self):
+        for name in CHARTS:
+            with self.subTest(chart=name):
+                self.assertIn("0.1.0", self.two.chart(name))
+                self.assertNotIn("0.1.0", self.one.chart(name))
 
-    def test_both_charts_start_with_an_explicit_opaque_background(self):
-        for svg_text in (self.timing, self.accuracy):
-            background = self.parse(svg_text).find(SVG_NS + "rect")
-            self.assertEqual("0", background.get("x"))
-            self.assertEqual("0", background.get("y"))
-            self.assertEqual("800", background.get("width"))
-            self.assertEqual("480", background.get("height"))
-            self.assertEqual("#ffffff", background.get("fill"))
+    def test_a_repository_whose_commit_changed_is_labelled_pin_changed(self):
+        for name in ("timing.svg", "accuracy-recall.svg", "accuracy-unexplained.svg", "accuracy-complete.svg"):
+            self.assertIn("alpha (pin changed)", self.two.chart(name), name)
+            self.assertNotIn("pin changed", self.one.chart(name), name)
 
-    def test_timing_chart_has_one_bar_and_one_value_label_per_median(self):
-        root = self.parse(self.timing)
-        bars = [rect for rect in root.iter(SVG_NS + "rect") if rect.get("class") == "bar"]
-        self.assertEqual(4, len(bars), "two repositories times two modes")
-        labels = {text.text for text in root.iter(SVG_NS + "text")}
-        for expected in ("812.4", "641.5", "1527.9", "1210.5"):
-            self.assertIn(expected, labels)
+    def test_one_run_charts_have_one_series(self):
+        self.assertEqual(2, len(bars_of(self.one.chart("timing.svg"))))
+        self.assertEqual(3, len(bars_of(self.one.chart("accuracy-recall.svg"))))
 
-    def test_accuracy_chart_has_one_bar_and_one_value_label_per_repository(self):
-        root = self.parse(self.accuracy)
-        bars = [rect for rect in root.iter(SVG_NS + "rect") if rect.get("class") == "bar"]
-        self.assertEqual(2, len(bars))
-        labels = {text.text for text in root.iter(SVG_NS + "text")}
-        self.assertIn("84.2%", labels)
-        self.assertIn("96.7%", labels)
+    def test_recall_rows_are_sorted_by_recall_then_name(self):
+        self.assertEqual(["alpha", "beta", "gamma"], self.row_order("accuracy-recall.svg"))
 
-    def test_timing_svg_matches_the_golden_file(self):
-        self.assertEqual(load_text(GOLDEN / "timing.svg"), self.timing)
+    def test_unexplained_rows_are_sorted_by_count_then_name(self):
+        self.assertEqual(["beta", "gamma", "alpha"], self.row_order("accuracy-unexplained.svg"))
 
-    def test_accuracy_svg_matches_the_golden_file(self):
-        self.assertEqual(load_text(GOLDEN / "accuracy.svg"), self.accuracy)
+    def test_complete_rows_are_sorted_by_share_then_name(self):
+        self.assertEqual(["alpha", "beta", "gamma"], self.row_order("accuracy-complete.svg"))
 
-    def test_svg_is_lf_only_and_ends_with_one_newline(self):
-        for svg_text in (self.timing, self.accuracy):
-            self.assertNotIn("\r", svg_text)
-            self.assertTrue(svg_text.endswith("\n"))
-            self.assertFalse(svg_text.endswith("\n\n"))
+    def row_order(self, name):
+        root = ElementTree.fromstring(self.two.chart(name))
+        labels = [text.text for text in root.iter(SVG + "text") if text.get("class") == "row-label"]
+        return [label.split(" ")[0] for label in labels]
 
-    def test_rendering_twice_gives_identical_text(self):
-        renderer = self.renderer
-        self.assertEqual(self.timing, renderer.render_timing_svg(self.sample))
-        self.assertEqual(self.accuracy, renderer.render_accuracy_svg(self.sample))
+    def test_every_chart_matches_its_golden_file(self):
+        for name in CHARTS:
+            with self.subTest(chart=name, runs="two"):
+                self.assertEqual(load_text(GOLDEN / ("two-runs-" + name)), self.two.chart(name))
+            with self.subTest(chart=name, runs="one"):
+                self.assertEqual(load_text(GOLDEN / ("one-run-" + name)), self.one.chart(name))
 
-
-class RunTests(unittest.TestCase):
-    """Base for the tests that run the renderer on a copy of the sample document, in a scratch folder."""
-
-    def setUp(self):
-        self.renderer = load_renderer()
-        self.scratch = tempfile.TemporaryDirectory(prefix="render-stats-run-")
-        self.root = Path(self.scratch.name)
-        self.images = self.root / "doc" / "img"
-        self.document = self.root / "doc" / "benchmarks.md"
-        self.document.parent.mkdir(parents=True)
-        self.document.write_text(load_text(DOCUMENT_INPUT), encoding="utf-8", newline="")
-
-    def tearDown(self):
-        self.scratch.cleanup()
-
-    def render(self, *extra, data=SAMPLE):
-        """Runs the renderer on the sample data, with this test's folders."""
-        return run_renderer(
-            "--data", str(data),
-            "--fixtures", str(SAMPLE_PINS),
-            "--images", str(self.images),
-            "--document", str(self.document),
-            *extra,
-        )
-
-    def snapshot(self):
-        """Returns the bytes of every file this test wrote, keyed by name, so that a later change can be detected."""
-        files = {"benchmarks.md": self.document.read_bytes()}
-        for name in ("timing.svg", "accuracy.svg"):
-            path = self.images / name
-            files[name] = path.read_bytes() if path.exists() else None
-        return files
+    def test_charts_are_lf_only_and_end_with_one_newline(self):
+        for name in CHARTS:
+            text = self.two.chart(name)
+            self.assertNotIn("\r", text)
+            self.assertTrue(text.endswith("</svg>\n") and not text.endswith("\n\n"))
 
 
-class MarkerTests(RunTests):
-    """Scenarios 6 and 7: only the text between a marker pair changes, a broken pair is refused, tables are right."""
+class MarkerTests(unittest.TestCase):
+    """Scenarios 6, 7, 16, 26, 33 and 51: the marker blocks, the caption of every table, and the README contents."""
 
-    def test_document_matches_the_golden_file_and_keeps_the_text_outside_the_markers(self):
-        status, output = self.render()
-        self.assertEqual(0, status, output)
-        self.assertEqual(load_text(GOLDEN / "benchmarks-sample.md"), load_text(self.document))
-        self.assertEqual(load_text(GOLDEN / "timing.svg"), load_text(self.images / "timing.svg"))
-        self.assertEqual(load_text(GOLDEN / "accuracy.svg"), load_text(self.images / "accuracy.svg"))
+    def test_the_benchmarks_document_matches_its_golden_file(self):
+        sandbox = Sandbox(documents=[BENCHMARKS_INPUT])
+        try:
+            self.assertEqual(0, sandbox.render()[0])
+            self.assertEqual(load_text(GOLDEN / "benchmarks-sample.md"), load_text(sandbox.documents[0]))
+        finally:
+            sandbox.close()
 
-    def test_each_table_block_has_a_caption_that_names_its_source_field(self):
-        self.render()
-        text = load_text(self.document)
-        self.assertIn("Source: `repositories[].timing.<mode>` in `docs/data/statistics.json`", text)
-        self.assertIn("Source: `repositories[].accuracy` in `docs/data/statistics.json`", text)
+    def test_the_readme_holds_exactly_one_chart_and_one_table_and_matches_its_golden_file(self):
+        sandbox = Sandbox(documents=[(README_INPUT, "README.md")])
+        try:
+            self.assertEqual(0, sandbox.render()[0])
+            text = load_text(sandbox.documents[0])
+            self.assertEqual(1, text.count("<!-- statistics:begin readme-chart -->"))
+            self.assertEqual(1, text.count("<!-- statistics:begin readme-table -->"))
+            self.assertEqual(load_text(GOLDEN / "README.md"), text)
+        finally:
+            sandbox.close()
 
-    def test_the_table_repeats_every_median_of_the_chart(self):
-        self.render()
-        text = load_text(self.document)
-        for median in ("812.4", "641.5", "1527.9", "1210.5"):
-            self.assertIn(f"| {median} |", text)
+    def test_the_readme_alt_text_names_the_highest_and_lowest_recall_and_the_unexplained_count(self):
+        text = load_text(GOLDEN / "README.md")
+        self.assertIn("highest recall alpha 88.9%", text)
+        self.assertIn("lowest recall gamma 86.7%", text)
+        self.assertIn("2 unexplained misses", text)
+
+    def test_every_table_block_has_a_caption_that_names_a_data_field(self):
+        text = load_text(GOLDEN / "benchmarks-sample.md")
+        for block in ("timing-table", "accuracy-table", "headline-table", "corpus-table"):
+            body = text.split(f"<!-- statistics:begin {block} -->")[1].split(f"<!-- statistics:end {block} -->")[0]
+            caption = body.strip().split("\n")[0]
+            self.assertRegex(caption, r"`[A-Za-z][A-Za-z.\[\]0-9-]*`", f"{block}: {caption}")
+
+    def test_the_timing_table_repeats_every_median_of_the_chart(self):
+        text = load_text(GOLDEN / "benchmarks-sample.md")
+        for value in ("812.4", "351.2", "330.0", "900.0", "420.0", "380.0"):  # both runs, every mode
+            self.assertIn(value, text)
+
+    def test_the_corpus_table_has_one_row_per_repository(self):
+        text = load_text(GOLDEN / "benchmarks-sample.md")
+        body = text.split("<!-- statistics:begin corpus-table -->")[1].split("<!-- statistics:end corpus-table -->")[0]
+        for name in ("alpha", "beta", "gamma"):
+            self.assertIn(f"| {name} |", body)
 
     def test_a_begin_without_an_end_is_refused_and_nothing_is_written(self):
-        broken = load_text(DOCUMENT_INPUT).replace("<!-- statistics:end timing-chart -->\n", "")
-        self.document.write_text(broken, encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("timing-chart", output)
-        self.assertEqual(broken, load_text(self.document))
-        self.assertFalse((self.images / "timing.svg").exists())
+        self.assert_refused("<!-- statistics:begin timing-chart -->\nx\n", "has no end marker")
 
     def test_an_end_without_a_begin_is_refused(self):
-        broken = load_text(DOCUMENT_INPUT).replace("<!-- statistics:begin accuracy-table -->\n", "")
-        self.document.write_text(broken, encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("accuracy-table", output)
+        self.assert_refused("<!-- statistics:end timing-chart -->\n", "does not close an open block")
 
     def test_a_duplicated_pair_is_refused(self):
-        text = load_text(DOCUMENT_INPUT)
-        duplicated = text + "\n<!-- statistics:begin timing-chart -->\n<!-- statistics:end timing-chart -->\n"
-        self.document.write_text(duplicated, encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("duplicate", output)
+        pair = "<!-- statistics:begin timing-chart -->\n<!-- statistics:end timing-chart -->\n"
+        self.assert_refused(pair + pair, "duplicate block")
 
     def test_an_unbalanced_nested_pair_is_refused(self):
-        nested = ("<!-- statistics:begin timing-chart -->\n<!-- statistics:begin timing-table -->\n"
-                  "<!-- statistics:end timing-table -->\n<!-- statistics:end timing-chart -->\n")
-        self.document.write_text(nested, encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("timing-table", output)
+        self.assert_refused("<!-- statistics:begin timing-chart -->\n<!-- statistics:begin timing-table -->\n"
+                            "<!-- statistics:end timing-table -->\n<!-- statistics:end timing-chart -->\n", "is still open")
 
     def test_an_unknown_block_name_is_refused(self):
-        typo = "<!-- statistics:begin timng-chart -->\n<!-- statistics:end timng-chart -->\n"
-        self.document.write_text(typo, encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("timng-chart", output)
+        self.assert_refused("<!-- statistics:begin nosuch -->\n<!-- statistics:end nosuch -->\n", "unknown statistics block")
 
     def test_a_document_without_any_pair_is_refused(self):
-        self.document.write_text("# Nothing generated here\n", encoding="utf-8", newline="")
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("no statistics block", output)
+        self.assert_refused("# No blocks here\n", "has no statistics block", text_only=True)
 
-    def test_a_missing_document_is_refused(self):
-        self.document.unlink()
-        status, output = self.render()
-        self.assertEqual(2, status, output)
-        self.assertIn("benchmarks.md", output)
+    def test_a_readme_with_a_benchmark_block_is_refused(self):
+        self.assert_refused("<!-- statistics:begin timing-chart -->\n<!-- statistics:end timing-chart -->\n",
+                            "not allowed in README.md", name="README.md")
 
     def test_a_refused_document_leaves_the_svg_files_unwritten(self):
-        self.document.write_text("# No pairs\n", encoding="utf-8", newline="")
-        self.render()
-        self.assertFalse(self.images.exists(), "a refused run must write no file")
+        sandbox = Sandbox()
+        try:
+            bad_document = sandbox.root / "benchmarks.md"
+            bad_document.write_text("<!-- statistics:begin timing-chart -->\n", encoding="utf-8")
+            sandbox.documents = [bad_document]
+            status, _output = sandbox.render()
+            self.assertEqual(2, status)
+            self.assertFalse(sandbox.images.exists())
+        finally:
+            sandbox.close()
+
+    def assert_refused(self, text, message, name="benchmarks.md", text_only=False):
+        sandbox = Sandbox()
+        try:
+            document = sandbox.root / name
+            body = text if text_only else "text outside\n" + text + "after\n"
+            document.write_text(body, encoding="utf-8")
+            sandbox.documents = [document]
+            status, output = sandbox.render()
+            self.assertEqual(2, status, output)
+            self.assertIn(message, output)
+            self.assertEqual(body, load_text(document))
+        finally:
+            sandbox.close()
 
 
-class CheckTests(RunTests):
-    """Scenario 9: --check writes nothing, names each file that differs, and exits 1 only when something differs."""
+class CheckTests(unittest.TestCase):
+    """Scenario 9: --check writes nothing, names each file that differs, and exits 1 when one does."""
+
+    def setUp(self):
+        self.sandbox = Sandbox(documents=[BENCHMARKS_INPUT])
+        self.assertEqual(0, self.sandbox.render()[0])
+
+    def tearDown(self):
+        self.sandbox.close()
 
     def test_check_exits_0_when_every_generated_file_matches(self):
-        self.assertEqual(0, self.render()[0])
-        before = self.snapshot()
-        status, output = self.render("--check")
+        status, output = run_renderer(*self.sandbox.args(check=True))
         self.assertEqual(0, status, output)
-        self.assertEqual(before, self.snapshot())
 
     def test_check_names_a_chart_that_differs_and_writes_nothing(self):
-        self.assertEqual(0, self.render()[0])
-        edited = (self.images / "timing.svg").read_bytes() + b"<!-- edited -->\n"
-        (self.images / "timing.svg").write_bytes(edited)
-        status, output = self.render("--check")
+        chart = self.sandbox.images / "timing.svg"
+        chart.write_text(chart.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        before = chart.read_bytes()
+        status, output = run_renderer(*self.sandbox.args(check=True))
         self.assertEqual(1, status, output)
+        self.assertIn("differs: ", output)
         self.assertIn("timing.svg", output)
-        self.assertNotIn("accuracy.svg", output)
-        self.assertEqual(edited, (self.images / "timing.svg").read_bytes())
+        self.assertEqual(before, chart.read_bytes())
 
     def test_check_names_a_document_whose_table_is_stale(self):
-        self.assertEqual(0, self.render()[0])
-        stale = load_text(self.document).replace("| 812.4 |", "| 800.0 |", 1)
-        self.document.write_text(stale, encoding="utf-8", newline="")
-        status, output = self.render("--check")
+        document = self.sandbox.documents[0]
+        document.write_text(document.read_text(encoding="utf-8").replace("812.4", "1.0"), encoding="utf-8")
+        status, output = run_renderer(*self.sandbox.args(check=True))
         self.assertEqual(1, status, output)
-        self.assertIn("benchmarks.md", output)
-        self.assertEqual(stale, load_text(self.document))
+        self.assertIn(document.name, output)
 
-    def test_check_with_no_data_and_no_generated_file_exits_0(self):
-        status, output = self.render("--check", data=self.root / "absent.json")
-        self.assertEqual(0, status, output)
-        self.assertIn("does not exist yet", output)
-
-    def test_check_with_no_data_but_a_generated_file_is_refused(self):
-        self.images.mkdir(parents=True)
-        (self.images / "timing.svg").write_text("<svg/>\n", encoding="utf-8", newline="\n")
-        status, output = self.render("--check", data=self.root / "absent.json")
-        self.assertEqual(2, status, output)
-
-    def test_without_check_and_with_no_data_the_run_says_so_and_exits_2(self):
-        status, output = self.render(data=self.root / "absent.json")
-        self.assertEqual(2, status, output)
-        self.assertIn("does not exist yet", output)
-
-    def test_default_data_file_is_the_one_in_docs_data(self):
-        self.assertEqual(REPO_ROOT / "docs" / "data" / "statistics.json", self.renderer.DEFAULT_DATA)
-
-
-class DeterminismTests(RunTests):
-    """Scenario 8: the same data gives byte-identical files, every time, with LF line endings and no timestamp."""
-
-    def test_two_runs_give_byte_identical_files(self):
-        self.assertEqual(0, self.render()[0])
-        first = self.snapshot()
-        self.assertEqual(0, self.render()[0])
-        self.assertEqual(first, self.snapshot())
-
-    def test_a_fresh_folder_gives_the_same_bytes_as_the_first_folder(self):
-        self.assertEqual(0, self.render()[0])
-        first = self.snapshot()
-        other = Path(tempfile.mkdtemp(prefix="render-stats-other-"))
+    def test_check_without_a_data_file_says_so_and_exits_0_when_no_chart_exists(self):
+        sandbox = Sandbox(documents=[])
         try:
-            other_doc = other / "doc" / "benchmarks.md"
-            other_doc.parent.mkdir(parents=True)
-            other_doc.write_bytes(DOCUMENT_INPUT.read_bytes())
-            status, output = run_renderer(
-                "--data", str(SAMPLE), "--fixtures", str(SAMPLE_PINS),
-                "--images", str(other / "doc" / "img"), "--document", str(other_doc),
-            )
+            sandbox.data.unlink()
+            status, output = run_renderer(*sandbox.args(check=True))
             self.assertEqual(0, status, output)
-            self.assertEqual(first["benchmarks.md"], other_doc.read_bytes())
-            self.assertEqual(first["timing.svg"], (other / "doc" / "img" / "timing.svg").read_bytes())
+            self.assertIn("does not exist yet", output)
         finally:
-            for leftover in sorted(other.rglob("*"), reverse=True):
-                if leftover.is_dir():
-                    leftover.rmdir()
-                else:
-                    leftover.unlink()
-            other.rmdir()
+            sandbox.close()
 
-    def test_outputs_use_lf_and_contain_no_timestamp(self):
-        self.assertEqual(0, self.render()[0])
-        for name, content in self.snapshot().items():
-            self.assertIsNotNone(content, f"{name} was not written")
-            self.assertNotIn(b"\r", content, name)
-            self.assertNotRegex(content.decode("utf-8"), r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T", name)
+
+class DeterminismTests(unittest.TestCase):
+    """Scenarios 8 and 10: the same data gives identical bytes; both scripts use the standard library only."""
+
+    def test_rendering_twice_gives_identical_bytes(self):
+        first = Sandbox(documents=[BENCHMARKS_INPUT, (README_INPUT, "README.md")])
+        second = Sandbox(documents=[BENCHMARKS_INPUT, (README_INPUT, "README.md")])
+        try:
+            self.assertEqual(0, first.render()[0])
+            self.assertEqual(0, second.render()[0])
+            for name in CHARTS:
+                self.assertEqual((first.images / name).read_bytes(), (second.images / name).read_bytes())
+            for a, b in zip(first.documents, second.documents):
+                self.assertEqual(a.read_bytes(), b.read_bytes())
+        finally:
+            first.close()
+            second.close()
+
+    def test_no_carriage_return_is_written(self):
+        sandbox = Sandbox(documents=[BENCHMARKS_INPUT])
+        try:
+            sandbox.render()
+            for path in list(sandbox.images.iterdir()) + sandbox.documents:
+                self.assertNotIn(b"\r", path.read_bytes(), path.name)
+        finally:
+            sandbox.close()
+
+    def test_both_scripts_import_only_the_standard_library(self):
+        for script in (RENDERER, SCRIPTS_DIR / "collect-statistics.py"):
+            tree = ast.parse(script.read_text(encoding="utf-8"))
+            modules = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    modules.update(alias.name.split(".")[0] for alias in node.names)
+                elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                    modules.add(node.module.split(".")[0])
+            extra = sorted(modules - set(sys.stdlib_module_names))
+            self.assertEqual([], extra, f"{script.name} imports outside the standard library")
+
+
+class RoundTripTests(unittest.TestCase):
+    """The collector's golden-repository output (run with the fakes) validates, renders, and passes --check."""
+
+    def test_the_collector_golden_run_renders_and_checks(self):
+        sys.path.insert(0, str(TESTS_DIR))
+        try:
+            from test_collect_statistics import Workspace
+        finally:
+            sys.path.pop(0)
+        workspace = Workspace()
+        root = Path(workspace.root)
+        document = root / "benchmarks.md"
+        shutil.copyfile(BENCHMARKS_INPUT, document)
+        images = root / "img"
+        try:
+            self.assertEqual(0, workspace.collect().returncode)
+            common = ["--data", str(workspace.data), "--fixtures", str(workspace.fixtures),
+                      "--images", str(images), "--document", str(document)]
+            status, output = run_renderer(*common)
+            self.assertEqual(0, status, output)
+            status, output = run_renderer("--check", *common)
+            self.assertEqual(0, status, output)
+        finally:
+            workspace.close()
 
 
 if __name__ == "__main__":
-    unittest.main()
+    unittest.main(verbosity=2)

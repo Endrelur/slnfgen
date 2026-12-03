@@ -30,7 +30,7 @@ internal static class SolutionReadingChecks
         IReadOnlyList<string> library = LibraryProjectList(scenario.SolutionPath);
 
         model.Projects.Select(project => project.Value).ShouldBe(library);
-        model.Projects.Count.ShouldBe(scenario.Pin.Expectations.Oracle.ProjectsInSolution);
+        model.Projects.Count.ShouldBe(scenario.Pin.RequireExpectations().Oracle.ProjectsInSolution);
     }
 
     // The reader is taken from the same composition the program uses, so the check reads through the public contract.

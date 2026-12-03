@@ -1,0 +1,6 @@
+<Project>
+  <!-- The Windows-only branch names the legacy project, so its file name occurs in this text. -->
+  <PropertyGroup Condition="$([System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform($([System.Runtime.InteropServices.OSPlatform]::Windows)))">
+    <Legacy>..\..\legacy\Old.vbproj</Legacy>
+  </PropertyGroup>
+</Project>

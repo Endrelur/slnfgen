@@ -38,7 +38,7 @@ jobs:
         env:
           REQUESTED_REPO: ${{ inputs.repo }}
         run: |
-          repos="$(jq -c --arg requested "$REQUESTED_REPO" 'if $requested == "all" then keys else [$requested] end' fixtures.json)"
+          repos="$(jq -c --arg requested "$REQUESTED_REPO" 'if $requested == "all" then [to_entries[] | select(.value.purposes | index("integration")) | .key] else [$requested] end' fixtures.json)"
           printf '%s' "$repos" | jq -e 'all(type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))' > /dev/null || { echo "fixtures.json has an invalid repository name" >&2; exit 1; }
           echo "repos=$repos" >> "$GITHUB_OUTPUT"
 
