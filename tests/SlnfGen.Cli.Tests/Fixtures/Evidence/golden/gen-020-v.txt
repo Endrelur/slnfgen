@@ -8,7 +8,7 @@ Writing filters: 1/1
 │ all    │ 2        │ Unchanged │ {WORKDIR}/filters/all.slnf │
 └────────┴──────────┴───────────┴────────────────────────────────────────────────────────────────────────────────────────────────────┘
 all: unchanged
-GEN001 warning: Project 'src/A/A.csproj' references '../../../../../../../../../../src/B/B.csproj', which is not in the solution.
+GEN001 warning: Project 'src/A/A.csproj' references 'src/A/src/B/B.csproj', which is not in the solution.
     Hint: A filter can only list projects of its solution. Add the referenced project to the solution.
 GEN003 error: Project 'src/D/D.csproj' could not be read: Project file '{WORKDIR}/src/D/D.csproj' is not valid XML: The 'ProjectReference' start tag on line 3 position 6 does not match the end tag of 'Project'. Line 4, position 3.
     Hint: Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.

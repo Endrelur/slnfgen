@@ -18,7 +18,7 @@
     {
       "id": "GEN001",
       "severity": "warning",
-      "message": "Project \u0027src/A/A.csproj\u0027 references \u0027../../../../../../../../../../src/B/B.csproj\u0027, which is not in the solution.",
+      "message": "Project \u0027src/A/A.csproj\u0027 references \u0027src/A/src/B/B.csproj\u0027, which is not in the solution.",
       "hint": "A filter can only list projects of its solution. Add the referenced project to the solution."
     },
     {
