@@ -108,4 +108,10 @@ public enum UnresolvedReferenceKind
     /// An edge that exists only under some operating systems: it is kept, and GEN010 names the systems that add it.
     /// </summary>
     OperatingSystemEdge,
+
+    /// <summary>
+    /// An SDK that global.json or the project names with a version, whose files are not read: GEN009 names the SDK, its version and
+    /// why it is not read.
+    /// </summary>
+    SdkNotRead,
 }

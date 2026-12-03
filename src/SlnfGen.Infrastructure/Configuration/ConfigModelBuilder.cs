@@ -50,13 +50,26 @@ internal sealed class ConfigModelBuilder(string configPath)
             operatingSystems = systems;
         }
 
+        MSBuildSdksOption? msbuildSdks = null;
+        if (document.MSBuildSdks is not null)
+        {
+            Result<MSBuildSdksOption> sdksResult = ConfigMSBuildSdksMapper.Map(document.MSBuildSdks, configPath);
+            if (!sdksResult.TryGetValue(out MSBuildSdksOption? option))
+            {
+                return FailureOf(sdksResult);
+            }
+
+            msbuildSdks = option;
+        }
+
         return Result.Success(new SlnfGenConfig(
             ConfigDirectory: configDirectory,
             Solution: solution,
             Properties: properties,
             Filters: filters,
             FollowImports: document.FollowImports ?? true,
-            OperatingSystems: operatingSystems));
+            OperatingSystems: operatingSystems,
+            MSBuildSdks: msbuildSdks));
     }
 
     private static Result<SlnfGenConfig> FailureOf<T>(Result<T> failed)

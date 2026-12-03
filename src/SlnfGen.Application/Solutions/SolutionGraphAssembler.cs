@@ -22,6 +22,7 @@ internal sealed class SolutionGraphAssembler(
     private readonly Dictionary<ProjectPath, int> projectIds = [];
     private readonly HashSet<(UnresolvedReferenceKind Kind, string Include)> reportedImports = [];
     private readonly ImportFindingAggregator importFindings = new();
+    private readonly SdkFindingAggregator sdkFindings = new();
 
     /// <summary>
     /// Builds the graph of the solution.
@@ -45,6 +46,7 @@ internal sealed class SolutionGraphAssembler(
         }
 
         importFindings.AddFindings(findings);
+        sdkFindings.AddFindings(findings);
 
         return Result.Success(builder.Build());
     }
@@ -77,6 +79,7 @@ internal sealed class SolutionGraphAssembler(
             return Result.Success();
         }
 
+        sdkFindings.BeginProject();
         foreach (UnresolvedReference unresolved in references.Unresolved)
         {
             AddUnresolvedFinding(source, unresolved);
@@ -102,6 +105,12 @@ internal sealed class SolutionGraphAssembler(
     /// <param name="unresolved">The reference, as the reader reports it.</param>
     private void AddUnresolvedFinding(ProjectPath source, UnresolvedReference unresolved)
     {
+        sdkFindings.Add(unresolved);
+        if (unresolved.Kind == UnresolvedReferenceKind.SdkNotRead)
+        {
+            return;
+        }
+
         if (unresolved.Kind == UnresolvedReferenceKind.OperatingSystemEdge)
         {
             findings.Add(SolutionFindings.OperatingSystemEdgeIn(source, unresolved));

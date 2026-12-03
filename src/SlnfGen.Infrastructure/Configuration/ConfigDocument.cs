@@ -59,6 +59,16 @@ internal sealed class ConfigDocument
     }
 
     /// <summary>
+    /// Gets whether the SDKs pinned in global.json are read from the NuGet package folder. Absent means they are not.
+    /// </summary>
+    [JsonPropertyName("msbuildSdks")]
+    [Description("Reading of the SDKs that global.json msbuild-sdks pins, from the NuGet package folder. Absent means off.")]
+    public ConfigMSBuildSdksDocument? MSBuildSdks
+    {
+        get; init;
+    }
+
+    /// <summary>
     /// Gets the filters to generate, in the order they are written.
     /// </summary>
     [JsonRequired]

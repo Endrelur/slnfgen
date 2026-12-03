@@ -81,6 +81,35 @@ internal static class SolutionFindings
             Hint: "Set 'operatingSystems' in the configuration to evaluate only the operating system that the build runs on.");
     }
 
+    /// <summary>
+    /// Creates the warning for an SDK pinned to a version whose files are not read: GEN009. It names the SDK, its version, why it is
+    /// not read, and the undefined properties that the projects read after its import, which it may define.
+    /// </summary>
+    /// <param name="reference">The SDK, with its name as the text and its version and reason as the reason.</param>
+    /// <param name="names">The undefined properties read after the SDK's import, sorted.</param>
+    /// <returns>The finding.</returns>
+    public static Finding SdkNotRead(UnresolvedReference reference, IReadOnlyList<string> names)
+    {
+        string subject = $"SDK '{reference.Include}' {reference.Reason}";
+        string message = names.Count == 0
+            ? $"{subject}."
+            : $"{subject}; the undefined properties read after its import count as empty: {NamesText(names)}.";
+        return new Finding(
+            Id: "GEN009",
+            Severity: Severity.Warning,
+            Message: message,
+            Hint: "The SDK is resolved from NuGet when the repository builds. To read its Sdk.props and Sdk.targets, restore once and set "
+                + "\"msbuildSdks\": { \"read\": true } in the configuration; or set the properties it defines in 'properties'.",
+            Details: [.. names]);
+    }
+
+    private static string NamesText(IReadOnlyList<string> names)
+    {
+        const int namesInMessage = 10;
+        string shown = string.Join(", ", names.Take(namesInMessage));
+        return names.Count > namesInMessage ? $"{shown}, and {names.Count - namesInMessage} more" : shown;
+    }
+
     private static string MessageOf(string subject, UnresolvedReference reference)
     {
         // A conditioned reference is kept, so the message must not say that it was not resolved.

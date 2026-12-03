@@ -23,7 +23,22 @@ internal static class ConfigDocumentFactory
             Properties = new Dictionary<string, string>(config.Properties, StringComparer.Ordinal),
             FollowImports = config.FollowImports ? null : false,
             OperatingSystems = config.OperatingSystems is null ? null : [.. config.OperatingSystems],
+            MSBuildSdks = MSBuildSdksFrom(config.MSBuildSdks),
             Filters = config.Filters.Select(FilterFrom).ToList(),
+        };
+    }
+
+    private static ConfigMSBuildSdksDocument? MSBuildSdksFrom(MSBuildSdksOption? option)
+    {
+        if (option is null)
+        {
+            return null;
+        }
+
+        return new ConfigMSBuildSdksDocument
+        {
+            Read = option.Read,
+            PackageFolder = option.PackageFolder,
         };
     }
 
