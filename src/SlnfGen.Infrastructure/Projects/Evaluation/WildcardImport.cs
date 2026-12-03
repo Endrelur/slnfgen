@@ -73,7 +73,14 @@ internal static class WildcardImport
                 pattern);
         }
 
-        return [.. matches.ImportOrder.Where(path => !IsSelfOrChain(state, file, path))];
+        List<string> files = [.. matches.ImportOrder.Where(path => !IsSelfOrChain(state, file, path))];
+        List<string> outside = [.. files.Where(path => !ImportPaths.IsInsideSolution(path, state.SolutionDirectory.Value))];
+        if (outside.Count > 0)
+        {
+            state.Diagnostics.HideNames(new OutsideWildcardImport(file.FullPath, line, pattern, outside.Count), outside);
+        }
+
+        return files;
     }
 
     private static bool IsSelfOrChain(ProjectState state, SourceFile file, string path)

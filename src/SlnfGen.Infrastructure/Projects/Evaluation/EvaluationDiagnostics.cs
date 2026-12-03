@@ -22,6 +22,8 @@ internal sealed class EvaluationDiagnostics(
     private readonly List<UnresolvedReference> findings = [];
     private readonly SiteLog? siteLog = leader is null ? log : leader.siteLog;
     private readonly List<string> undefinedNames = [];
+    private readonly Dictionary<string, OutsideWildcardImport> outsideImports = leader is null ? new(ImportPaths.Comparer) : leader.outsideImports;
+    private readonly HashSet<OutsideWildcardImport> reportedImports = [];
     private List<EvaluationDiagnostics>? followers;
 
     // The diagnostics of another system hold only what one statement recorded, until they differ from the leader's.
@@ -49,6 +51,47 @@ internal sealed class EvaluationDiagnostics(
     /// Gets the log of the facts of the evidence, or null when the run does not collect evidence.
     /// </summary>
     public SiteLog? Log => siteLog;
+
+    /// <summary>
+    /// Keeps the names of files that a wildcard import matched outside the solution folder out of the findings: a failure to read
+    /// one of them is reported for the import, with the count of such files.
+    /// </summary>
+    /// <param name="import">The import and the count of its matches outside the solution folder.</param>
+    /// <param name="paths">The full paths of those matches.</param>
+    public void HideNames(OutsideWildcardImport import, IEnumerable<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            outsideImports[path] = import;
+        }
+    }
+
+    /// <summary>
+    /// Records an imported file that could not be read; a file that a wildcard matched outside the solution folder is reported for
+    /// its import, once, with the count of such files and without its name.
+    /// </summary>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <param name="line">The line of the import.</param>
+    /// <param name="reason">The failure, which names the file.</param>
+    public void NoteUnreadImport(string fullPath, int line, string reason)
+    {
+        if (!outsideImports.TryGetValue(fullPath, out OutsideWildcardImport? import))
+        {
+            Note(UnresolvedReferenceKind.ImportUnreadable, fullPath, line, "{0}", reason);
+            return;
+        }
+
+        if (reportedImports.Add(import))
+        {
+            Note(
+                UnresolvedReferenceKind.ImportUnreadable,
+                import.ImporterPath,
+                import.Line,
+                "The import {1} matches {0} files outside the solution folder, and one or more of them could not be read; their names are not shown",
+                import.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                import.Pattern);
+        }
+    }
 
     /// <summary>
     /// Records a property that is used but not defined. It counts as empty, and each name is recorded once per project.

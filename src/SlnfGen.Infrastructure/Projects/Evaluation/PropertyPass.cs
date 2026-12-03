@@ -323,7 +323,7 @@ internal sealed class PropertyPass(ProjectState state)
         if (!document.TryGetValue(out ProjectDocument? parsed))
         {
             document.TryGetError(out Error error);
-            state.Diagnostics.Note(UnresolvedReferenceKind.ImportUnreadable, fullPath, line, "{0}", error.Message);
+            state.Diagnostics.NoteUnreadImport(fullPath, line, error.Message);
             return;
         }
 
