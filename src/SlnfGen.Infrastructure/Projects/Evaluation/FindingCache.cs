@@ -119,19 +119,48 @@ internal sealed class FindingCache
     {
         string joined = names.Count == 1 ? names[0] : string.Join('\u001f', names);
         var key = new FactKey(solutionDirectory.Value, construct, fullPath, line, joined, function, target);
+        return facts.TryGetValue(key, out UnresolvedReference? known)
+            ? known
+            : Create(solutionDirectory, key, names);
+    }
+
+    /// <summary>
+    /// Gets the fact about one property read, which is the most frequent fact. It allocates nothing when the fact is known.
+    /// </summary>
+    /// <param name="solutionDirectory">The solution folder.</param>
+    /// <param name="construct">The kind of the construct that the fact belongs to.</param>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <param name="line">The line of the read.</param>
+    /// <param name="name">The property name.</param>
+    /// <returns>The same fact for the same arguments.</returns>
+    public UnresolvedReference Read(ProjectPath solutionDirectory, UnresolvedReferenceKind construct, string fullPath, int line, string name)
+    {
+        var key = new FactKey(
+            SolutionDirectory: solutionDirectory.Value,
+            Construct: construct,
+            FullPath: fullPath,
+            Line: line,
+            Names: name,
+            Function: null,
+            Target: null);
         if (facts.TryGetValue(key, out UnresolvedReference? known))
         {
             return known;
         }
 
+        return Create(solutionDirectory, key, [name]);
+    }
+
+    private UnresolvedReference Create(ProjectPath solutionDirectory, FactKey key, IReadOnlyList<string> names)
+    {
         var fact = new ReferenceFact(
-            Construct: construct,
-            File: Display(solutionDirectory, fullPath),
-            Line: line,
+            Construct: key.Construct,
+            File: Display(solutionDirectory, key.FullPath),
+            Line: key.Line,
             Names: names,
-            Function: function,
-            Target: target);
-        var created = new UnresolvedReference(Include: joined, Reason: string.Empty, Kind: UnresolvedReferenceKind.Fact, Line: line, Fact: fact);
+            Function: key.Function,
+            Target: key.Target);
+        var created = new UnresolvedReference(Include: key.Names, Reason: string.Empty, Kind: UnresolvedReferenceKind.Fact, Line: key.Line, Fact: fact);
         return facts.GetOrAdd(key, created);
     }
 

@@ -64,7 +64,7 @@ internal sealed class ImportFindingAggregator
             foreach (string name in fact.Names)
             {
                 PropertySites sites = SitesOf(name);
-                sites.Sites.Add(new EvidenceSite(fact.File, fact.Line));
+                sites.Add(new EvidenceSite(fact.File, fact.Line));
                 sites.Projects.Add(source.Value);
             }
 
@@ -168,7 +168,7 @@ internal sealed class ImportFindingAggregator
     private FindingEvidence PropertyElement(string name)
     {
         PropertySites sites = sitesByName[name];
-        EvidenceSite first = sites.Sites.Order(SiteComparer).FirstOrDefault() ?? new EvidenceSite(string.Empty, 0);
+        EvidenceSite first = sites.Sites.FirstOrDefault() ?? new EvidenceSite(string.Empty, 0);
         return EvidenceBuilder.Build(
             kind: EvidenceKind.UndefinedProperty,
             file: first.File,
@@ -178,7 +178,8 @@ internal sealed class ImportFindingAggregator
             dimension: null,
             sites: sites.Sites,
             projects: sites.Projects,
-            edges: []);
+            edges: [],
+            moreSites: sites.Overflow);
     }
 
     private static EvidenceKind KindOf(UnresolvedReferenceKind kind, bool isFunction)
@@ -222,13 +223,44 @@ internal sealed class ImportFindingAggregator
     });
 
     /// <summary>
-    /// The sites that read one property, and the projects whose evaluation reached a site.
+    /// The sites that read one property, kept in order and cut at the site cap, and the projects whose evaluation reached a site.
+    /// A solution can have many sites of one property, so only the first ones in order are kept, with a flag for the rest.
     /// </summary>
     private sealed class PropertySites
     {
-        public HashSet<EvidenceSite> Sites { get; } = [];
+        private readonly SortedSet<EvidenceSite> kept = new(SiteComparer);
+
+        public IReadOnlyCollection<EvidenceSite> Sites => kept;
 
         public SortedSet<string> Projects { get; } = new(StringComparer.Ordinal);
+
+        private bool overflow;
+
+        /// <summary>
+        /// Gets a value that tells whether a site was left out because the cap was reached.
+        /// </summary>
+        public bool Overflow => overflow;
+
+        public void Add(EvidenceSite site)
+        {
+            if (kept.Contains(site))
+            {
+                return;
+            }
+
+            if (kept.Count < EvidenceBuilder.MaxSites)
+            {
+                kept.Add(site);
+                return;
+            }
+
+            overflow = true;
+            if (SiteComparer.Compare(site, kept.Max) < 0)
+            {
+                kept.Remove(kept.Max!);
+                kept.Add(site);
+            }
+        }
     }
 
     /// <summary>

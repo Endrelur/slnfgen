@@ -44,6 +44,7 @@ internal static class EvidenceBuilder
     /// <param name="sites">The sites that read a property.</param>
     /// <param name="projects">The projects whose evaluation reached the construct.</param>
     /// <param name="edges">The edges that the construct keeps or adds.</param>
+    /// <param name="moreSites">True when the caller already cut the sites at the cap, so that more existed.</param>
     /// <returns>The element.</returns>
     public static FindingEvidence Build(
         EvidenceKind kind,
@@ -54,13 +55,14 @@ internal static class EvidenceBuilder
         EvidenceDimension? dimension,
         IEnumerable<EvidenceSite> sites,
         IEnumerable<string> projects,
-        IEnumerable<EvidenceEdge> edges)
+        IEnumerable<EvidenceEdge> edges,
+        bool moreSites = false)
     {
         List<string> names = [.. properties.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         List<EvidenceSite> siteList = [.. sites.Distinct().Order(SiteOrder)];
         List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
-        bool truncated = siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
+        bool truncated = moreSites || siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
         return new FindingEvidence(
             Kind: kind,
             File: file,

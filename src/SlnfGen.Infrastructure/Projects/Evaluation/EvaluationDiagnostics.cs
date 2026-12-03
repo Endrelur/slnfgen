@@ -52,14 +52,7 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         }
 
         // Every read is a site of the evidence, not only the first read, so the site is recorded at each read.
-        findings.Add(cache.Fact(
-            solutionDirectory: solutionDirectory,
-            construct: UnresolvedReferenceKind.UndefinedPropertyEmpty,
-            fullPath: file.FullPath,
-            line: line,
-            names: [name],
-            function: null,
-            target: null));
+        findings.Add(cache.Read(solutionDirectory, UnresolvedReferenceKind.UndefinedPropertyEmpty, file.FullPath, line, name));
         if (followers is not null && !Muted)
         {
             foreach (EvaluationDiagnostics follower in followers)

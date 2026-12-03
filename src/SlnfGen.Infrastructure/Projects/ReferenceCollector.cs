@@ -13,6 +13,7 @@ internal sealed class ReferenceCollector
     private readonly HashSet<ProjectPath> resolvedSet = [];
     private readonly List<UnresolvedReference> unresolved = [];
     private readonly List<ReferenceFact> facts = [];
+    private readonly HashSet<ReferenceFact> factSet = [];
 
     /// <summary>
     /// Records a resolved target unless it was already recorded.
@@ -58,7 +59,11 @@ internal sealed class ReferenceCollector
     /// <param name="fact">The fact.</param>
     public void AddFact(ReferenceFact fact)
     {
-        facts.Add(fact);
+        // A construct that many evaluations meet is one fact: the same read is listed once.
+        if (factSet.Add(fact))
+        {
+            facts.Add(fact);
+        }
     }
 
     /// <summary>
