@@ -14,14 +14,17 @@ the first line of its error.
 
 Usage:
     scripts/msbuild_closure.py --repo DIR (--solution FILE | --projects FILE...) [--start NAME_OR_PATH ...]
-                               [--property NAME=VALUE ...] [--json OUT] [--mode traversal|getitem]
-                               [--stub-missing-imports] [--keep-scratch]
+                               [--property NAME=VALUE ...] [--union NAME=V1,V2 ...] [--json OUT]
+                               [--mode traversal|getitem] [--stub-missing-imports] [--keep-scratch]
 
 --repo is the repository root. --solution names a .sln or .slnx in it, and --projects lists project files in it. The
 projects of the solution, or of the list, are the only ones that count towards a closure. A reference to any other
 project is kept in the edges and marked inScope false. --start names a start project, by path or by file name without its
 extension. Without --start every project of the list is a start. --property passes a global property to every
-evaluation. --mode traversal (the default) evaluates a level in one process; getitem runs one -getItem process per
+evaluation. --union NAME=V1,V2 evaluates every combination of the values of a global property, as a solution build does
+(for example Configuration=Debug,Release and Platform=x64,ARM64), and unions the edges. Each edge lists in "combinations"
+the combinations that added it, written as NAME=VALUE pairs in the order of the --union options, with TargetFramework last
+for an inner evaluation. A run may have at most 64 combinations. --mode traversal (the default) evaluates a level in one process; getitem runs one -getItem process per
 project. --stub-missing-imports writes an empty <Project /> placeholder, in a scratch copy only, for each import that
 MSBuild reports as missing (MSB4019), and lists it in warnings. --json writes the JSON to a file; without it the JSON goes
 to standard output. --keep-scratch keeps the scratch folder and prints its path.
@@ -34,6 +37,7 @@ cannot be satisfied even in the scratch copy).
 
 import argparse
 import concurrent.futures
+import itertools
 import json
 import os
 import posixpath
@@ -51,6 +55,7 @@ EXIT_USAGE = 2
 EXIT_ENVIRONMENT = 3
 
 PROJECT_EXTENSIONS = (".csproj", ".vbproj", ".fsproj", ".vcxproj", ".proj")
+UNION_LIMIT = 64
 PROPERTY_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]*$")
 MISSING_IMPORT_PATTERN = re.compile(r'The imported project "([^"]+)" was not found')
 ERROR_LINE_PATTERN = re.compile(r"error [A-Z]+[0-9]+:")
@@ -90,7 +95,7 @@ class EnvironmentProblem(Exception):
 class Evaluation:
     """What one run shares: the folder that MSBuild evaluates in, the scratch folder, the options and the warnings."""
 
-    def __init__(self, eval_root, scratch, mode, user_arguments, stub_missing_imports, universe, workers):
+    def __init__(self, eval_root, scratch, mode, user_arguments, stub_missing_imports, universe, workers, union):
         self.eval_root = eval_root
         self.scratch = scratch
         self.records_dir = os.path.join(scratch, "records")
@@ -100,6 +105,8 @@ class Evaluation:
         self.stub_missing_imports = stub_missing_imports
         self.universe = universe
         self.workers = workers
+        self.union = union
+        self.union_variants = union_combinations(union)
         self.stubs = []
         self.batch_count = 0
         self.record_count = 0
@@ -120,6 +127,13 @@ def parse_arguments(argv):
     source.add_argument("--projects", metavar="FILE", nargs="+", help="project files in the repository")
     parser.add_argument("--start", metavar="NAME_OR_PATH", nargs="+", help="start projects (default: every project)")
     parser.add_argument("--property", metavar="NAME=VALUE", action="append", default=[], help="a global property")
+    parser.add_argument(
+        "--union",
+        metavar="NAME=V1,V2",
+        action="append",
+        default=[],
+        help="evaluate every combination of these values of a global property and union the edges",
+    )
     parser.add_argument("--json", metavar="OUT", help="write the JSON to this file instead of standard output")
     parser.add_argument("--mode", choices=MODES, default="traversal", help="how a level is evaluated")
     parser.add_argument(
@@ -207,6 +221,43 @@ def resolve_starts(names, universe):
         if matches[0] not in starts:
             starts.append(matches[0])
     return starts
+
+
+def parse_union(assignments, property_names):
+    """Returns the --union specs as (name, values) pairs, in the order given. Raises UsageError for a spec that cannot be used.
+
+    A name may not repeat, may not also be set by --property, and may not be TargetFramework, whose entries the evaluation
+    takes from TargetFrameworks itself. The product of the value counts may not exceed UNION_LIMIT.
+    """
+    specs = []
+    for assignment in assignments:
+        name, separator, text = assignment.partition("=")
+        values = text.split(",")
+        if not separator or not PROPERTY_NAME_PATTERN.match(name) or not all(values):
+            raise UsageError("--union expects NAME=V1,V2: %s" % assignment)
+        if any(";" in value or '"' in value or "\n" in value for value in values):
+            raise UsageError("--union values cannot contain ';', quotes or new lines: %s" % assignment)
+        if name == "TargetFramework":
+            raise UsageError("--union cannot name TargetFramework: the target frameworks are evaluated by themselves")
+        if len(set(values)) != len(values):
+            raise UsageError("--union lists a value twice: %s" % assignment)
+        if any(name == existing for existing, _values in specs):
+            raise UsageError("--union names %s twice" % name)
+        if name in property_names:
+            raise UsageError("--union and --property both set %s" % name)
+        specs.append((name, values))
+    combinations = 1
+    for _name, values in specs:
+        combinations *= len(values)
+    if combinations > UNION_LIMIT:
+        raise UsageError("--union has %d combinations; the limit is %d" % (combinations, UNION_LIMIT))
+    return specs
+
+
+def union_combinations(specs):
+    """Returns one variant per combination of the union values: a tuple of (name, value) pairs in the order of the specs."""
+    names = [name for name, _values in specs]
+    return [tuple(zip(names, combination)) for combination in itertools.product(*[values for _name, values in specs])]
 
 
 def parse_properties(assignments):
@@ -625,25 +676,42 @@ def variant_label(variant):
     return ",".join("%s=%s" % pair for pair in variant)
 
 
+def has_target_framework(variant):
+    """Returns True when the variant is an inner evaluation, with TargetFramework set."""
+    return any(name == "TargetFramework" for name, _value in variant)
+
+
+def union_part(variant):
+    """Returns the variant without its target framework: a reference takes the union values of its referencing evaluation."""
+    return tuple(pair for pair in variant if pair[0] != "TargetFramework")
+
+
 def evaluate_closure(evaluation, starts):
-    """Walks the references level by level from the starts. Returns (records, errors) keyed by (project, variant)."""
+    """Walks the references level by level from the starts. Returns (records, errors) keyed by (project, variant).
+
+    Each start is evaluated under every union combination. A referenced project is evaluated under the union values of the
+    referencing evaluation, as MSBuild passes the global properties of a solution build to its references.
+    """
     records = {}
     errors = {}
-    queued = set(starts)
-    level = [(start, ()) for start in starts]
+    queued = {(start, variant) for start in starts for variant in evaluation.union_variants}
+    level = sorted(queued)
     while level:
-        found, failed = evaluate_keys(evaluation, sorted(level))
+        found, failed = evaluate_keys(evaluation, level)
         records.update(found)
         errors.update(failed)
         level = []
         for (project, variant), record in sorted(found.items()):
             for target, _defining in record["references"]:
-                reached = output_path(evaluation.eval_root, target)
-                if reached in evaluation.universe and reached not in queued:
-                    queued.add(reached)
-                    level.append((reached, ()))
-            if not variant:
-                level.extend((project, extra) for extra in framework_variants(record))
+                key = (output_path(evaluation.eval_root, target), union_part(variant))
+                if key[0] in evaluation.universe and key not in queued:
+                    queued.add(key)
+                    level.append(key)
+            if not has_target_framework(variant):
+                for extra in framework_variants(record):
+                    key = (project, variant + extra)
+                    queued.add(key)
+                    level.append(key)
     return records, errors
 
 
@@ -663,11 +731,12 @@ def closure_of(start, edges, universe):
 def build_report(evaluation, starts, records, errors, tool):
     """Builds the output: closures, edges per project, the tool block and the warnings."""
     edges = {}
-    for (project, _variant), record in records.items():
+    labels = {}
+    for (project, variant), record in records.items():
         for target, defining in record["references"]:
-            edges.setdefault(project, set()).add(
-                (output_path(evaluation.eval_root, target), output_path(evaluation.eval_root, defining))
-            )
+            edge = (output_path(evaluation.eval_root, target), output_path(evaluation.eval_root, defining))
+            edges.setdefault(project, set()).add(edge)
+            labels.setdefault(project, {}).setdefault(edge, set()).add(variant_label(variant))
     failed_projects = {project for project, _variant in errors}
     closures = {}
     for start in starts:
@@ -678,10 +747,13 @@ def build_report(evaluation, starts, records, errors, tool):
         }
     edge_rows = {}
     for project in sorted(edges):
-        edge_rows[project] = [
-            {"definedBy": defining, "inScope": target in evaluation.universe, "to": target}
-            for target, defining in sorted(edges[project], key=lambda edge: (edge[0], edge[1]))
-        ]
+        rows = []
+        for target, defining in sorted(edges[project], key=lambda edge: (edge[0], edge[1])):
+            row = {"definedBy": defining, "inScope": target in evaluation.universe, "to": target}
+            if evaluation.union:
+                row["combinations"] = sorted(labels[project][(target, defining)])
+            rows.append(row)
+        edge_rows[project] = rows
     warnings = []
     for (project, variant), error_text in sorted(errors.items()):
         warnings.append(
@@ -736,6 +808,7 @@ def run_closure(options, scratch):
     repo = os.path.abspath(options.repo)
     if not os.path.isdir(repo):
         raise UsageError("repository folder not found: %s" % options.repo)
+    union_specs = parse_union(options.union, {assignment.partition("=")[0] for assignment in options.property})
     if options.json:
         check_json_target(options.json, repo)
     if is_inside(scratch, repo):
@@ -757,6 +830,7 @@ def run_closure(options, scratch):
         stub_missing_imports=options.stub_missing_imports,
         universe=set(universe),
         workers=GETITEM_WORKERS,
+        union=union_specs,
     )
     write_scratch_files(evaluation)
     records, errors = evaluate_closure(evaluation, starts)
@@ -767,6 +841,7 @@ def run_closure(options, scratch):
         "msbuild": msbuild_version(eval_root),
         "environment": {"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "MSBUILDUSESERVER": "0", "nodeReuse": False},
         "workspace": "repository" if eval_root == repo else "scratch copy",
+        "union": ["%s=%s" % (name, ",".join(values)) for name, values in union_specs],
         "evaluatedAlone": evaluation.evaluated_alone,
         "evaluatedInBatch": evaluation.evaluated_in_batch,
     }
