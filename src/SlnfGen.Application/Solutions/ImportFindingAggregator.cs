@@ -19,8 +19,10 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
     private readonly Dictionary<string, PropertySites> sitesByName = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<UnresolvedReference>> undecidedByFile = new(StringComparer.Ordinal);
     private readonly List<string> undecidedFiles = [];
-    private readonly Dictionary<UnresolvedReference, SortedSet<string>?> projectsByItem = [];
+    private readonly Dictionary<UnresolvedReference, ProjectList?> projectsByItem = [];
     private readonly Dictionary<ConstructKey, ConstructFacts> factsByConstruct = [];
+    private readonly Dictionary<ReferenceFact, ConstructFacts> factsByInstance = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ReferenceFact> seenReads = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
     /// Adds one reference of a project. The first use of a property is kept, and each distinct construct of a file is counted once,
@@ -41,13 +43,15 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             return;
         }
 
-        if (projectsByItem.TryGetValue(reference, out SortedSet<string>? projects))
+        if (projectsByItem.TryGetValue(reference, out ProjectList? projects))
         {
             projects?.Add(source.Value);
             return;
         }
 
-        projectsByItem.Add(reference, collectEvidence ? new SortedSet<string>(StringComparer.Ordinal) { source.Value } : null);
+        ProjectList? created = collectEvidence ? new ProjectList() : null;
+        created?.Add(source.Value);
+        projectsByItem.Add(reference, created);
         if (!undecidedByFile.TryGetValue(reference.Include, out List<UnresolvedReference>? items))
         {
             items = [];
@@ -72,13 +76,26 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
 
         if (fact.Construct == UnresolvedReferenceKind.UndefinedPropertyEmpty)
         {
-            foreach (string name in fact.Names)
+            // The reader shares the fact of a site between the projects that read it, so a site that every project reads is
+            // merged once, by identity. The projects of a property come from its findings, which every reading project has.
+            if (!seenReads.Add(fact))
             {
-                PropertySites sites = SitesOf(name);
-                sites.Add(new EvidenceSite(fact.File, fact.Line));
-                sites.Projects.Add(source.Value);
+                return;
             }
 
+            foreach (string name in fact.Names)
+            {
+                SitesOf(name).Add(new EvidenceSite(fact.File, fact.Line));
+            }
+
+            return;
+        }
+
+        // The reader shares a construct's fact between the projects that meet it, so a fact seen before is found by identity,
+        // without hashing its file, and only its edge, which names the project, is new.
+        if (factsByInstance.TryGetValue(fact, out ConstructFacts? known))
+        {
+            known.AddEdge(fact, source.Value);
             return;
         }
 
@@ -89,6 +106,7 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             factsByConstruct.Add(key, facts);
         }
 
+        factsByInstance.Add(fact, facts);
         facts.Absorb(fact, source.Value);
     }
 
@@ -172,7 +190,7 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             function: facts?.Function,
             dimension: null,
             sites: [],
-            projects: projectsByItem[item] ?? Enumerable.Empty<string>(),
+            projects: projectsByItem[item]?.Items ?? Enumerable.Empty<string>(),
             edges: facts?.Edges ?? Enumerable.Empty<EvidenceEdge>());
     }
 
@@ -188,7 +206,7 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             function: null,
             dimension: null,
             sites: sites.Sites,
-            projects: sites.Projects,
+            projects: sites.Projects.Items,
             edges: [],
             moreSites: sites.Overflow);
     }
@@ -243,7 +261,7 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
 
         public IReadOnlyCollection<EvidenceSite> Sites => kept;
 
-        public SortedSet<string> Projects { get; } = new(StringComparer.Ordinal);
+        public ProjectList Projects { get; } = new();
 
         private bool overflow;
 
@@ -295,9 +313,34 @@ internal sealed class ImportFindingAggregator(bool collectEvidence)
             }
 
             function ??= fact.Function;
+            AddEdge(fact, project);
+        }
+
+        public void AddEdge(ReferenceFact fact, string project)
+        {
             if (fact.Target is not null)
             {
                 Edges.Add(new EvidenceEdge(From: project, To: fact.Target));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The projects that reach a construct, in the order of the solution. The solution adds the references of one project after
+    /// another, so a project that adds a construct twice adds it in a row, and comparing with the last one keeps the list free
+    /// of repeats without a set. The evidence sorts and cuts it.
+    /// </summary>
+    private sealed class ProjectList
+    {
+        private readonly List<string> items = [];
+
+        public IReadOnlyList<string> Items => items;
+
+        public void Add(string project)
+        {
+            if (items.Count == 0 || !string.Equals(items[^1], project, StringComparison.Ordinal))
+            {
+                items.Add(project);
             }
         }
     }

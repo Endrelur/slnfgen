@@ -11,18 +11,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 internal sealed class FindingCache
 {
     private readonly ConcurrentDictionary<NoteKey, UnresolvedReference> notes = new();
-    private readonly ConcurrentDictionary<FactKey, UnresolvedReference> facts = new();
+    private readonly ConcurrentDictionary<FactKey, ReferenceFact> facts = new();
     private readonly ConcurrentDictionary<(string SolutionDirectory, string FullPath), string> displays = new();
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the facts that the evidence of a finding names are kept. The run sets it once,
-    /// before any evaluation.
-    /// </summary>
-    public bool CollectsEvidence
-    {
-        get;
-        set;
-    }
 
     /// <summary>
     /// Gets the path of a file as findings show it: relative to the solution folder.
@@ -107,8 +97,9 @@ internal sealed class FindingCache
     }
 
     /// <summary>
-    /// Gets the fact about a construct of a file: what it reads, the function it calls, or the edge it keeps. A fact is shared by
-    /// every project that meets the same construct, so that a site read by many evaluations is one instance.
+    /// Gets the fact about a construct that a finding is raised for: what it reads, the function it calls, or the edge it keeps.
+    /// It is asked only where such a finding is raised, which is rare, and a fact is shared by every project that meets the same
+    /// construct.
     /// </summary>
     /// <param name="solutionDirectory">The solution folder.</param>
     /// <param name="construct">The kind of the construct that the fact belongs to.</param>
@@ -118,7 +109,7 @@ internal sealed class FindingCache
     /// <param name="function">The function that the construct calls and that is not supported, or null.</param>
     /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
     /// <returns>The same fact for the same arguments.</returns>
-    public UnresolvedReference Fact(
+    public ReferenceFact Fact(
         ProjectPath solutionDirectory,
         UnresolvedReferenceKind construct,
         string fullPath,
@@ -129,49 +120,19 @@ internal sealed class FindingCache
     {
         string joined = names.Count == 1 ? names[0] : string.Join('\u001f', names);
         var key = new FactKey(solutionDirectory.Value, construct, fullPath, line, joined, function, target);
-        return facts.TryGetValue(key, out UnresolvedReference? known)
-            ? known
-            : Create(solutionDirectory, key, names);
-    }
-
-    /// <summary>
-    /// Gets the fact about one property read, which is the most frequent fact. It allocates nothing when the fact is known.
-    /// </summary>
-    /// <param name="solutionDirectory">The solution folder.</param>
-    /// <param name="construct">The kind of the construct that the fact belongs to.</param>
-    /// <param name="fullPath">The full path of the file.</param>
-    /// <param name="line">The line of the read.</param>
-    /// <param name="name">The property name.</param>
-    /// <returns>The same fact for the same arguments.</returns>
-    public UnresolvedReference Read(ProjectPath solutionDirectory, UnresolvedReferenceKind construct, string fullPath, int line, string name)
-    {
-        var key = new FactKey(
-            SolutionDirectory: solutionDirectory.Value,
-            Construct: construct,
-            FullPath: fullPath,
-            Line: line,
-            Names: name,
-            Function: null,
-            Target: null);
-        if (facts.TryGetValue(key, out UnresolvedReference? known))
+        if (facts.TryGetValue(key, out ReferenceFact? known))
         {
             return known;
         }
 
-        return Create(solutionDirectory, key, [name]);
-    }
-
-    private UnresolvedReference Create(ProjectPath solutionDirectory, FactKey key, IReadOnlyList<string> names)
-    {
         var fact = new ReferenceFact(
-            Construct: key.Construct,
-            File: Display(solutionDirectory, key.FullPath),
-            Line: key.Line,
+            Construct: construct,
+            File: Display(solutionDirectory, fullPath),
+            Line: line,
             Names: names,
-            Function: key.Function,
-            Target: key.Target);
-        var created = new UnresolvedReference(Include: key.Names, Reason: string.Empty, Kind: UnresolvedReferenceKind.Fact, Line: key.Line, Fact: fact);
-        return facts.GetOrAdd(key, created);
+            Function: function,
+            Target: target);
+        return facts.GetOrAdd(key, fact);
     }
 
     /// <summary>

@@ -114,8 +114,4 @@ public enum UnresolvedReferenceKind
     /// why it is not read.
     /// </summary>
     SdkNotRead,
-    /// <summary>
-    /// A fact about a construct of another finding. It is not a finding: it is kept only as evidence, so it is never reported.
-    /// </summary>
-    Fact,
 }

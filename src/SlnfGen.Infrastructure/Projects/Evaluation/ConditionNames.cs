@@ -19,7 +19,7 @@ internal static class ConditionNames
             return [];
         }
 
-        SortedSet<string> names = new(StringComparer.Ordinal);
+        List<string> names = [];
         int index = condition.IndexOf("$(", StringComparison.Ordinal);
         while (index >= 0)
         {
@@ -31,7 +31,7 @@ internal static class ConditionNames
             }
 
             bool isName = end > start && (end == condition.Length || condition[end] is ')' or '.');
-            if (isName)
+            if (isName && !Contains(names, condition, start, end))
             {
                 names.Add(condition[start..end]);
             }
@@ -39,6 +39,22 @@ internal static class ConditionNames
             index = condition.IndexOf("$(", end, StringComparison.Ordinal);
         }
 
-        return [.. names];
+        names.Sort(StringComparer.Ordinal);
+        return names;
+    }
+
+    private static bool Contains(List<string> names, string condition, int start, int end)
+    {
+        // A condition reads a few names, so a scan finds a repeat without a set and without cutting the name out first.
+        ReadOnlySpan<char> name = condition.AsSpan(start, end - start);
+        foreach (string known in names)
+        {
+            if (name.SequenceEqual(known))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

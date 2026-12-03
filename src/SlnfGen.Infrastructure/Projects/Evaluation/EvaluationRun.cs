@@ -56,9 +56,14 @@ internal sealed class EvaluationRun
     /// </summary>
     public bool CollectsEvidence
     {
-        get => Findings.CollectsEvidence;
-        init => Findings.CollectsEvidence = value;
+        get;
+        init;
     }
+
+    /// <summary>
+    /// Gets the facts of the sites that read an undefined property, shared by the projects of the run.
+    /// </summary>
+    public SiteFacts Sites { get; } = new();
 
     /// <summary>
     /// Gets the expansions of the wildcards of the run, each pattern walked once.

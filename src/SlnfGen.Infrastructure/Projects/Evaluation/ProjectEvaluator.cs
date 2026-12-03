@@ -93,6 +93,7 @@ internal sealed class ProjectEvaluator(
             collector.AddUnresolved(finding);
         }
 
+        state.Diagnostics.Log?.AddTo(collector: collector, isOuter: false);
         return collector.Build(project);
     }
 }

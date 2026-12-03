@@ -60,7 +60,9 @@ internal static class EvidenceBuilder
     {
         List<string> names = [.. properties.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
         List<EvidenceSite> siteList = [.. sites.Distinct().Order(SiteOrder)];
-        List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        // A construct can be reached by every project of a large solution, and only the first projects are shown: they are
+        // picked without sorting the whole list.
+        List<string> projectList = [.. projects.Distinct(StringComparer.Ordinal)];
         List<EvidenceEdge> edgeList = [.. edges.Distinct().Order(EdgeOrder)];
         bool truncated = moreSites || siteList.Count > MaxSites || projectList.Count > MaxProjects || edgeList.Count > MaxEdges;
         return new FindingEvidence(
@@ -72,7 +74,7 @@ internal static class EvidenceBuilder
             Dimension: dimension,
             Under: [],
             Sites: [.. siteList.Take(MaxSites)],
-            Projects: [.. projectList.Take(MaxProjects)],
+            Projects: [.. projectList.Order(StringComparer.Ordinal).Take(MaxProjects)],
             ProjectCount: projectList.Count,
             Edges: [.. edgeList.Take(MaxEdges)],
             EdgeCount: edgeList.Count,

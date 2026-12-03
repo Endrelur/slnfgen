@@ -13,6 +13,7 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
 {
     private readonly ReferenceCollector collector = new();
     private readonly Dictionary<UnresolvedReference, int> kept = [];
+    private readonly List<SiteLog> mergedLogs = [];
 
     /// <summary>
     /// Adds the references and the findings of one evaluation.
@@ -43,6 +44,26 @@ internal sealed class ReferenceUnion(EvaluationRun run, ProjectPath solutionDire
                 }
             }
         }
+
+        AddLog(state.Diagnostics.Log, isOuter);
+    }
+
+    /// <summary>
+    /// Adds the facts that an evaluation logged for the evidence, once per evaluation: an evaluation that other systems share is
+    /// added once for each of them, and its log holds the reads of all of them. The outer evaluation of a multi-target project
+    /// reads TargetFramework undefined without a finding, so those reads are left out, as the finding is.
+    /// </summary>
+    /// <param name="log">The log of the evaluation, or null when the run does not collect evidence.</param>
+    /// <param name="isOuter">True for the outer evaluation of a multi-target project.</param>
+    public void AddLog(SiteLog? log, bool isOuter)
+    {
+        if (log is null || mergedLogs.Exists(merged => ReferenceEquals(merged, log)))
+        {
+            return;
+        }
+
+        mergedLogs.Add(log);
+        log.AddTo(collector: collector, isOuter: isOuter);
     }
 
     /// <summary>

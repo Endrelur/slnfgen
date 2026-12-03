@@ -11,9 +11,16 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="solutionDirectory">The folder that the reported paths are relative to.</param>
 /// <param name="cache">The findings of the run, so that a finding that many projects share is made once.</param>
 /// <param name="leader">The diagnostics of the first operating system, for the diagnostics of another one, or null.</param>
-internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, FindingCache cache, EvaluationDiagnostics? leader = null)
+/// <param name="log">The log that keeps the facts of the evidence, or null when the run does not collect evidence. The diagnostics
+/// of another operating system share the log of the first system's.</param>
+internal sealed class EvaluationDiagnostics(
+    ProjectPath solutionDirectory,
+    FindingCache cache,
+    EvaluationDiagnostics? leader = null,
+    SiteLog? log = null)
 {
     private readonly List<UnresolvedReference> findings = [];
+    private readonly SiteLog? siteLog = leader is null ? log : leader.siteLog;
     private readonly List<string> undefinedNames = [];
     private List<EvaluationDiagnostics>? followers;
 
@@ -39,6 +46,11 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     public IReadOnlyList<UnresolvedReference> Findings => separate ? findings : leader!.findings;
 
     /// <summary>
+    /// Gets the log of the facts of the evidence, or null when the run does not collect evidence.
+    /// </summary>
+    public SiteLog? Log => siteLog;
+
+    /// <summary>
     /// Records a property that is used but not defined. It counts as empty, and each name is recorded once per project.
     /// </summary>
     /// <param name="name">The property name.</param>
@@ -46,24 +58,10 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     /// <param name="line">The line of that use.</param>
     public void Undefined(string name, SourceFile file, int line)
     {
-        if (IsFirstUndefined(name))
-        {
-            findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
-        }
-
-        // Every read is a site of the evidence, not only the first read, so the site is recorded at each read.
-        if (cache.CollectsEvidence)
-        {
-            findings.Add(cache.Read(solutionDirectory, UnresolvedReferenceKind.UndefinedPropertyEmpty, file.FullPath, line, name));
-        }
-
-        if (followers is not null && !Muted)
-        {
-            foreach (EvaluationDiagnostics follower in followers)
-            {
-                follower.Undefined(name, file, line);
-            }
-        }
+        // Every read is a site of the evidence, not only the first read. The log is shared with the other systems, so the read
+        // is logged here once, and not again by the followers.
+        siteLog?.Read(file, line, name);
+        RecordUndefined(name, file, line);
     }
 
     /// <summary>
@@ -76,14 +74,12 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
     /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
     public void Fact(UnresolvedReferenceKind kind, string fullPath, int line, IReadOnlyList<string> names, string? target = null)
     {
-        if (!cache.CollectsEvidence)
-        {
-            return;
-        }
-
-        Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: names, function: null, target: target));
+        siteLog?.Fact(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: names, function: null, target: target));
     }
 
+    /// <summary>
+    /// Starts a statement that another operating system evaluates on its own, before the first system evaluates it.
+    /// </summary>
     public void BeginStatement()
     {
         if (!separate)
@@ -160,7 +156,7 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
         string second = "")
     {
         Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
-        if (!cache.CollectsEvidence)
+        if (siteLog is null)
         {
             return;
         }
@@ -170,12 +166,12 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
             string? function = UnsupportedFunctionName.Of(first) ?? UnsupportedFunctionName.Of(second);
             if (function is not null)
             {
-                Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [], function: function, target: null));
+                siteLog.Fact(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [], function: function, target: null));
             }
         }
         else if (kind == UnresolvedReferenceKind.WildcardLimit)
         {
-            Add(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [second], function: null, target: null));
+            siteLog.Fact(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: [second], function: null, target: null));
         }
     }
 
@@ -191,35 +187,20 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
 
     private static bool SameTail(List<UnresolvedReference> own, List<UnresolvedReference> shared, int start)
     {
-        // Facts are evidence only: a read that the other system also made must not make the two statements differ, or the
-        // statement stops being shared and is evaluated again. The findings are compared as before.
-        int ownIndex = 0;
-        int sharedIndex = start;
-        while (true)
+        if (own.Count != shared.Count - start)
         {
-            while (ownIndex < own.Count && own[ownIndex].Kind == UnresolvedReferenceKind.Fact)
-            {
-                ownIndex++;
-            }
+            return false;
+        }
 
-            while (sharedIndex < shared.Count && shared[sharedIndex].Kind == UnresolvedReferenceKind.Fact)
-            {
-                sharedIndex++;
-            }
-
-            if (ownIndex == own.Count || sharedIndex == shared.Count)
-            {
-                return ownIndex == own.Count && sharedIndex == shared.Count;
-            }
-
-            if (!own[ownIndex].Equals(shared[sharedIndex]))
+        for (int index = 0; index < own.Count; index++)
+        {
+            if (!own[index].Equals(shared[start + index]))
             {
                 return false;
             }
-
-            ownIndex++;
-            sharedIndex++;
         }
+
+        return true;
     }
 
     private static bool SameNames(List<string> own, List<string> shared, int start)
@@ -261,6 +242,22 @@ internal sealed class EvaluationDiagnostics(ProjectPath solutionDirectory, Findi
             foreach (EvaluationDiagnostics follower in followers)
             {
                 follower.Add(finding);
+            }
+        }
+    }
+
+    private void RecordUndefined(string name, SourceFile file, int line)
+    {
+        if (IsFirstUndefined(name))
+        {
+            findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
+        }
+
+        if (followers is not null && !Muted)
+        {
+            foreach (EvaluationDiagnostics follower in followers)
+            {
+                follower.RecordUndefined(name, file, line);
             }
         }
     }

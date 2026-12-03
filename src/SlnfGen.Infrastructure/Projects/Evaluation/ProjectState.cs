@@ -197,7 +197,12 @@ internal sealed class ProjectState(
         bool keepsMarks)
     {
         var environment = new PropertyEnvironment(configuredProperties, keepsMarks);
-        return new TemplateExpander(environment, project, run.Probes, new EvaluationDiagnostics(solutionDirectory, run.Findings));
+        var diagnostics = new EvaluationDiagnostics(
+            solutionDirectory: solutionDirectory,
+            cache: run.Findings,
+            leader: null,
+            log: run.CollectsEvidence ? new SiteLog(sites: run.Sites, solutionDirectory: solutionDirectory, findings: run.Findings) : null);
+        return new TemplateExpander(environment, project, run.Probes, diagnostics);
     }
 
     /// <summary>
