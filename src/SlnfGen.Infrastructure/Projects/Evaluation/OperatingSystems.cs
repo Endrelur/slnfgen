@@ -32,7 +32,7 @@ internal static class OperatingSystems
     /// this name stays relevant when the configuration sets $(OS): a configured OS must not switch the union over the systems off.
     /// It is not a property name, so no file can define it.
     /// </summary>
-    public const string FunctionReadName = "SlnfGen.OperatingSystemFunction";
+    public const string FunctionReadName = "SlnfGen:OperatingSystemFunction";
 
     /// <summary>
     /// Tells whether a name is one that a statement reads for the operating-system dimension: $(OS), or a function.

@@ -1,10 +1,11 @@
+using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Infrastructure.Configuration;
 
 /// <summary>
-/// Checks the property values of the configuration file: each value must be text, and names must be unique ignoring
-/// case, because property names are case-insensitive.
+/// Checks the property values of the configuration file: each value must be text, names must be unique ignoring
+/// case, because property names are case-insensitive, and no name may use the prefix that slnfgen reserves.
 /// </summary>
 internal static class ConfigPropertiesMapper
 {
@@ -26,6 +27,13 @@ internal static class ConfigPropertiesMapper
                     configPath);
             }
 
+            if (IsReserved(entry.Key))
+            {
+                return ConfigErrors.Invalid<Dictionary<string, string>>(
+                    $"The property '{entry.Key}' at $.properties.{entry.Key} starts with '{SlnfGenConfig.ReservedPropertyPrefix}.', a prefix that is reserved for slnfgen. Rename the property, or remove it.",
+                    configPath);
+            }
+
             if (!properties.TryAdd(entry.Key, entry.Value))
             {
                 return ConfigErrors.Invalid<Dictionary<string, string>>(
@@ -35,5 +43,13 @@ internal static class ConfigPropertiesMapper
         }
 
         return Result.Success(properties);
+    }
+
+    private static bool IsReserved(string name)
+    {
+        string prefix = SlnfGenConfig.ReservedPropertyPrefix;
+        return name.Length > prefix.Length
+            && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && name[prefix.Length] is '.' or ':';
     }
 }

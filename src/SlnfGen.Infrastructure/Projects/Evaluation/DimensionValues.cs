@@ -33,7 +33,7 @@ internal static class DimensionValues
     /// The internal global property that holds the operating system of an evaluation: windows, linux or osx. It is not written in a
     /// project file, and a configured value fixes the operating system.
     /// </summary>
-    public const string OperatingSystemProperty = "SlnfGen.OperatingSystem";
+    public const string OperatingSystemProperty = "SlnfGen:OperatingSystem";
 
     /// <summary>
     /// The configured operating systems, as SlnfGenConfig.OperatingSystemsProperty names them.
@@ -75,7 +75,7 @@ internal static class DimensionValues
 
     /// <summary>
     /// Gives the operating systems that the evaluation enumerates, in the order the configuration gives them; all three when it
-    /// gives none. The list is the static array when nothing is configured, so no project pays for the default.
+    /// gives none, or a list without a name. The list is the static array when nothing is configured, so no project pays for the default.
     /// </summary>
     /// <param name="configured">The configured properties.</param>
     /// <returns>The operating systems.</returns>
@@ -87,16 +87,17 @@ internal static class DimensionValues
         }
 
         List<string> systems = [];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         foreach (string part in text.Split(';'))
         {
             string name = part.Trim();
-            if (name.Length > 0 && !systems.Contains(name, StringComparer.OrdinalIgnoreCase))
+            if (name.Length > 0 && seen.Add(name))
             {
                 systems.Add(name);
             }
         }
 
-        return systems;
+        return systems.Count > 0 ? systems : OperatingSystems.All;
     }
 
     /// <summary>

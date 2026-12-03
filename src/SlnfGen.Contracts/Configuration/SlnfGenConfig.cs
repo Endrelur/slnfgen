@@ -26,14 +26,20 @@ public sealed record SlnfGenConfig(
     MSBuildSdksOption? MSBuildSdks = null)
 {
     /// <summary>
-    /// The internal property that carries the package folder of the msbuildSdks option into project evaluation, when the option reads
-    /// SDKs. It is added to the resolved properties only, never to the configuration file.
+    /// The prefix of the property names that slnfgen keeps for itself; the configuration may not set a property whose name starts
+    /// with it, compared ignoring case, with a dot or a colon after it.
     /// </summary>
-    public const string MSBuildSdksFolderProperty = "SlnfGen.MSBuildSdks.PackageFolder";
+    public const string ReservedPropertyPrefix = "SlnfGen";
+
+    /// <summary>
+    /// The internal property that carries the package folder of the msbuildSdks option into project evaluation, when the option reads
+    /// SDKs. It is added to the resolved properties only, never to the configuration file; the colon makes it a name that no project file can write.
+    /// </summary>
+    public const string MSBuildSdksFolderProperty = "SlnfGen:MSBuildSdks.PackageFolder";
 
     /// <summary>
     /// The internal property that carries the operating systems into project evaluation, separated by semicolons. It is added to the
-    /// resolved properties only, never to the configuration file.
+    /// resolved properties only, never to the configuration file; the colon makes it a name that no project file can write.
     /// </summary>
-    public const string OperatingSystemsProperty = "SlnfGen.OperatingSystems";
+    public const string OperatingSystemsProperty = "SlnfGen:OperatingSystems";
 }
