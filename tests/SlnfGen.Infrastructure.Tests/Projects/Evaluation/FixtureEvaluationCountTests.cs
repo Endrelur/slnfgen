@@ -10,7 +10,8 @@ namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
 /// Pins the number of evaluations on the pinned fixtures: the passes, and the evaluations that each dimension adds (the
-/// target framework, the configuration and the platform). A change of the engine that evaluates more, or less, shows here as a number, not as a wall time.
+/// target framework, the configuration, the platform and the operating system). The operating-system evaluations (accuracy-gaps T3)
+/// come from the root Directory.Build.props of aspnetcore, which reads IsOSPlatform, so every one of its projects is walked for each system. A change of the engine that evaluates more, or less, shows here as a number, not as a wall time.
 /// </summary>
 [Trait("Category", "Integration")]
 public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
@@ -18,9 +19,9 @@ public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
     private const string FixturesFolderVariable = "SLNFGEN_FIXTURES_DIR";
 
     [Theory]
-    [InlineData("sdk", "sdk.slnx", false, 253, 7, 0, 0)]
-    [InlineData("roslyn", "Roslyn.slnx", false, 534, 28, 1, 0)]
-    [InlineData("aspnetcore", "AspNetCore.slnx", true, 835, 91, 1, 0)]
+    [InlineData("sdk", "sdk.slnx", false, 265, 7, 0, 0, 12)]
+    [InlineData("roslyn", "Roslyn.slnx", false, 552, 38, 1, 0, 8)]
+    [InlineData("aspnetcore", "AspNetCore.slnx", true, 2213, 273, 3, 0, 1196)]
     public void Fixture_IsEvaluatedThePinnedNumberOfTimes(
         string fixture,
         string solutionFile,
@@ -28,7 +29,8 @@ public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
         int passes,
         int frameworkEvaluations,
         int configurationEvaluations,
-        int platformEvaluations)
+        int platformEvaluations,
+        int operatingSystemEvaluations)
     {
         string? folder = Environment.GetEnvironmentVariable(FixturesFolderVariable);
         string solution = Path.Combine(folder ?? string.Empty, fixture, solutionFile);
@@ -64,13 +66,16 @@ public sealed class FixtureEvaluationCountTests(ITestOutputHelper output)
         int measuredFrameworks = run.Dimensions.Of(EvaluationDimension.TargetFramework);
         int measuredConfigurations = run.Dimensions.Of(EvaluationDimension.Configuration);
         int measuredPlatforms = run.Dimensions.Of(EvaluationDimension.Platform);
+        int measuredSystems = run.Dimensions.Of(EvaluationDimension.OperatingSystem);
         output.WriteLine($"{fixture}: {projects.Count} projects, passes {run.PassCount}, target-framework evaluations "
             + $"{measuredFrameworks}, configuration evaluations {measuredConfigurations}, platform evaluations {measuredPlatforms}, "
-            + $"{multiTarget} projects evaluated per framework, at most {largest} evaluations for one project");
+            + $"operating-system evaluations {measuredSystems}, {multiTarget} projects evaluated per framework, "
+            + $"at most {largest} evaluations for one project");
         run.PassCount.ShouldBe(passes);
         measuredFrameworks.ShouldBe(frameworkEvaluations);
         measuredConfigurations.ShouldBe(configurationEvaluations);
         measuredPlatforms.ShouldBe(platformEvaluations);
+        run.Dimensions.Of(EvaluationDimension.OperatingSystem).ShouldBe(operatingSystemEvaluations);
     }
 
     private static List<string> ProjectsOf(string solution)
