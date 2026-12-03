@@ -13,13 +13,21 @@ namespace SlnfGen.Cli.Tests.Progress;
 public sealed class SwitchableProgressReporterTests
 {
     [Fact]
-    public void WithNothingAttached_ReportsAreDiscardedWithoutError()
+    public void WithNothingAttached_ReportsAreDiscarded_AndNotReplayedToALaterDisplay()
     {
         var reporter = new SwitchableProgressReporter();
-
         reporter.Start("Reading projects", 3);
         reporter.Advance();
         reporter.Complete();
+        IProgressReporter display = Substitute.For<IProgressReporter>();
+
+        reporter.Attach(display);
+        display.ReceivedCalls().ShouldBeEmpty();
+        reporter.Advance();
+
+        display.Received(1).Advance();
+        display.Received(0).Start(Arg.Any<string>(), Arg.Any<int>());
+        display.Received(0).Complete();
     }
 
     [Fact]

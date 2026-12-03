@@ -221,6 +221,38 @@ public sealed class DimensionEvaluationTests : IDisposable
         run.Dimensions.Of(EvaluationDimension.TargetFramework).ShouldBe(1);
     }
 
+    [Fact]
+    public void MultiTargetProjectThatReadsNoFramework_IsEvaluatedOncePerConfiguration()
+    {
+        // The configuration is enumerated, so the walk runs. The slice reads TargetFrameworks, which makes the outer evaluation
+        // cross-targeting, but no name derived from TargetFramework: each configuration is evaluated once, with no per-framework
+        // inner evaluation. A walk that enumerated the frameworks of every cross-targeting outer evaluation would add four.
+        WriteProject("""
+            <PropertyGroup><TargetFrameworks>net8.0;net472</TargetFrameworks></PropertyGroup>
+            <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFrameworks)' == 'net8.0;net472'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            """);
+        var run = new EvaluationRun();
+
+        Sorted(ReadIn(run, Project)).ShouldBeSamePathsAs(["B/B.csproj"]);
+        run.PassCount.ShouldBe(2);
+        run.Dimensions.Of(EvaluationDimension.TargetFramework).ShouldBe(0);
+    }
+
+    [Fact]
+    public void UndefinedTargetFramework_InAWalkOfAConfiguration_IsReported()
+    {
+        // The walk evaluates a project that is not multi-target with TargetFramework undefined, as the configuration gives no framework.
+        // Only the outer evaluation of a multi-target project leaves that read without a finding, so this one is reported.
+        WriteProject("""
+            <ItemGroup Condition="'$(Configuration)' == 'Release' and '$(TargetFramework)' == 'net8.0'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>
+            """);
+
+        ProjectReferences references = ReadIn(new EvaluationRun(), Project);
+
+        Sorted(references).ShouldBeEmpty();
+        UndefinedNames(references).ShouldContain("TargetFramework", Comparer);
+    }
+
     private const string NetCurrentProject = """
         <PropertyGroup><TargetFrameworks>$(NetCurrent)-windows;net472</TargetFrameworks></PropertyGroup>
         <ItemGroup Condition="'$(TargetFramework)' == '$(NetCurrent)-windows'"><ProjectReference Include="..\B\B.csproj" /></ItemGroup>

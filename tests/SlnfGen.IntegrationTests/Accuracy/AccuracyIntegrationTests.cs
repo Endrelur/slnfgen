@@ -62,7 +62,9 @@ public sealed class AccuracyIntegrationTests
     }
 
     /// <summary>
-    /// Records the aspnetcore share with RepoRoot and TargetFramework set. It prints the number and asserts only that the run completes.
+    /// Records the aspnetcore share with RepoRoot and TargetFramework set, and checks it with the aspnetcore floor of the spec
+    /// (scenario 71: at least 90% of the affected samples). The measurement must cover every listed sample and must not be vacuous:
+    /// a run that measures no affected sample has no share to check.
     /// </summary>
     [Fact]
     public void AspNetCore_WithRepoRootAndTargetFramework_RecordsTheShare()
@@ -70,7 +72,11 @@ public sealed class AccuracyIntegrationTests
         RequireTools();
         var extras = new Dictionary<string, string>(StringComparer.Ordinal) { [TargetFrameworkProperty] = TargetFrameworkValue };
         RepositoryAccuracy accuracy = AccuracyMeasurement.Measure(AspNetCore, extras, stubMissingImports: true);
-        Console.WriteLine("Recorded (not asserted) with TargetFramework=" + TargetFrameworkValue + ": " + Describe(accuracy));
+        Console.WriteLine("Recorded with TargetFramework=" + TargetFrameworkValue + ": " + Describe(accuracy));
+
+        RequireSampled(accuracy);
+        accuracy.AffectedCount.ShouldBeGreaterThan(0, "no affected sample was measured, so the share would be vacuous");
+        accuracy.AffectedShare.ShouldBeGreaterThanOrEqualTo(RequiredAspNetCoreShare, Details(accuracy));
     }
 
     private static void AssertExact(string repository)
