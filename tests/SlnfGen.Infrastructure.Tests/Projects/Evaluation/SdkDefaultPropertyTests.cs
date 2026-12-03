@@ -83,6 +83,22 @@ public sealed class SdkDefaultPropertyTests : IDisposable
     }
 
     [Fact]
+    public void PropsNameDefinedByTheFile_IsKept()
+    {
+        // Scenario 31 for the props name: the SDK sets _DirectoryBuildPropsFile before it imports the root Directory.Build.props, so a
+        // value that test/Directory.Build.props sets stays visible to the statements after it.
+        solution.WriteText("Directory.Build.props", PlainFile(string.Empty));
+        solution.WriteText("test/Directory.Build.props", PlainFile("""
+            <PropertyGroup><_DirectoryBuildPropsFile>Custom.props</_DirectoryBuildPropsFile></PropertyGroup>
+            <ItemGroup Condition="'$(_DirectoryBuildPropsFile)' == 'Custom.props'"><ProjectReference Include="$(MSBuildThisFileDirectory)..\C\C.csproj" /></ItemGroup>
+            <ItemGroup Condition="'$(_DirectoryBuildPropsFile)' == 'Directory.Build.props'"><ProjectReference Include="$(MSBuildThisFileDirectory)..\B\B.csproj" /></ItemGroup>
+            """));
+        solution.WriteText(Project, SdkProject(string.Empty));
+
+        Sorted(Read(solution, Project)).ShouldBeSamePathsAs(["C/C.csproj"]);
+    }
+
+    [Fact]
     public void TargetsNameDefinedBeforeTheTargetsImport_IsKept()
     {
         // Scenario 31: a file that defines _DirectoryBuildTargetsFile itself keeps its value; the SDK default is set only when the
