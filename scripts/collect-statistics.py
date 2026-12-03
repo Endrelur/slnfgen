@@ -71,6 +71,10 @@ SANDBOX_SOLUTION = "all-projects.slnx"
 SANDBOX_MARKER = ".sandbox.json"
 GEN006_LINE = re.compile(r"^In '([^']+)' line \d+: .+$")
 GEN006_COUNT = re.compile(r"^In '([^']+)': \d+ constructs could not be decided, the first at line \d+: .+$")
+# An import whose file does not exist (the 'accessed' form) or cannot be read. The file named is not on disk, so no oracle
+# definedBy can name it: such a finding is run-level evidence only (scenario 43, amended in revision 3 by the lead's decision).
+GEN006_UNREADABLE = re.compile(r"^Imported file '([^']+)' could not be (?:accessed: No such file or directory|read)\. "
+                               r"The references in that file are unknown, so a filter may lack a dependency\.$")
 GEN007_ONE = re.compile(r"^Property '([^']+)' is not defined, so it counts as empty \(first used in '[^']+' \(line \d+\)\)\.?$")
 GEN007_LIST = re.compile(r"^(\d+) properties are not defined, so they count as empty: (.+?)\.?$")
 
@@ -90,15 +94,22 @@ class RepositoryFailure(Exception):
 class RunContext:
     """What the explanation and the platform rules need from one run: the universe, the oracle edges per configuration
     (source -> list of (target, definedBy)), the files named by GEN006, the properties named by GEN007, whether a GEN007
-    finding exists, and a function that reads a repository file's text."""
+    finding exists, the imports named by unreadable-import findings, and a function that reads a repository file's text.
 
-    def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text):
+    run_level_present is the run-level evidence of level 3: a GEN007 finding or an unreadable-import finding."""
+
+    def __init__(self, universe, edges, gen006_files, gen007_props, gen007_present, read_text, unreadable_imports=()):
         self.universe = frozenset(universe)
         self.edges = edges
         self.gen006_files = frozenset(gen006_files)
         self.gen007_props = frozenset(gen007_props)
         self.gen007_present = gen007_present
         self.read_text = read_text
+        self.unreadable_imports = frozenset(unreadable_imports)
+
+    @property
+    def run_level_present(self):
+        return self.gen007_present or bool(self.unreadable_imports)
 
 
 # ---------------------------------------------------------------- pure rules
@@ -255,6 +266,9 @@ def parse_message(finding_id, message):
             match = pattern.match(message)
             if match:
                 return "GEN006", match.group(1)
+        match = GEN006_UNREADABLE.match(message)
+        if match:
+            return "UNREADABLE", match.group(1)
         raise CollectorRefusal("unknown GEN006 wording, the collector does not classify it: %s" % message)
     if finding_id == "GEN007":
         match = GEN007_ONE.match(message)
@@ -719,7 +733,7 @@ def measure_accuracy(name, entry, checkout, settings):
         closure_release, complete_release = closure_of(release, start)
         samples.append(classify_sample(start, closure_debug, closure_release, complete_debug, complete_release,
                                        filter_sets[start], context))
-    accuracy = aggregate(samples, context.gen007_present)
+    accuracy = aggregate(samples, context.run_level_present)
     evaluated = evaluated_share(universe, debug)
     if evaluated < MINIMUM_EVALUATED_SHARE:
         raise CollectorRefusal("%s: only %.3f of the projects evaluate; a repository below %.1f is not in the corpus" % (
@@ -732,6 +746,8 @@ def measure_accuracy(name, entry, checkout, settings):
         "globalJson": debug["tool"]["globalJson"],
         "evaluatedShare": round(evaluated, 3),
         "findingCounts": {key: counts[key] for key in sorted(counts)},
+        "unreadableImportFindings": sum(1 for finding in findings if finding.get("id") == "GEN006" and
+                                        parse_message("GEN006", finding.get("message", ""))[0] == "UNREADABLE"),
         "accuracy": accuracy,
         "_universe": universe,
         "_msbuild": debug["tool"].get("msbuild"),
@@ -758,22 +774,27 @@ def build_context(universe, debug, release, findings, solution_dir, checkout):
         for source, rows in oracle_output.get("edges", {}).items():
             table[source] = [(row["to"], row["definedBy"]) for row in rows]
         edges[configuration] = table
-    gen006, gen007 = set(), set()
+    gen006, gen007, unreadable = set(), set(), set()
     for finding in findings:
         if finding.get("id") in ("GEN006", "GEN007"):
             kind, value = parse_message(finding["id"], finding.get("message", ""))
             if kind == "GEN006":
                 gen006.add(repo_path(value, solution_dir, checkout))
+            elif kind == "UNREADABLE":
+                unreadable.add(repo_path(value, solution_dir, checkout))
             else:
                 gen007.update(value)
     cache = {}
 
     def reader(relative):
         if relative not in cache:
-            cache[relative] = read_text(os.path.join(checkout, relative))
+            path = os.path.join(checkout, relative)
+            # an unreadable import names a file that is not on disk: it has no text
+            cache[relative] = read_text(path) if os.path.isfile(path) else ""
         return cache[relative]
 
-    return RunContext(universe, edges, gen006, gen007, any(f.get("id") == "GEN007" for f in findings), reader)
+    return RunContext(universe, edges, gen006, gen007, any(f.get("id") == "GEN007" for f in findings), reader,
+                      unreadable_imports=unreadable)
 
 
 def evaluated_share(universe, debug):
@@ -921,7 +942,7 @@ def collect_command(settings, args):
                                              timing_solution(name, entry, checkouts[name], settings),
                                              settings)
             ordered = collections.OrderedDict()
-            for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts"):
+            for key in ("name", "commit", "dotnetSdk", "globalJson", "evaluatedShare", "findingCounts", "unreadableImportFindings"):
                 ordered[key] = measured[key]
             ordered["timing"] = measured_timing
             ordered["accuracy"] = measured["accuracy"]
@@ -1016,6 +1037,10 @@ def verify_against(settings, args, data):
         if measured["dotnetSdk"] != stored["dotnetSdk"]:
             raise EnvironmentProblem("%s: the oracle reports SDK %s; the run stored %s" % (name, measured["dotnetSdk"], stored["dotnetSdk"]))
         failures += compare_accuracy(name, stored["accuracy"], measured["accuracy"])
+        if measured["unreadableImportFindings"] != stored.get("unreadableImportFindings"):
+            failures += 1
+            print("%s unreadableImportFindings: stored %s, new %s" % (name, stored.get("unreadableImportFindings"),
+                                                                    measured["unreadableImportFindings"]))
         if "timing" in stored:
             fresh = measure_timing(name, entry, timing_root(name, entry, checkout, settings),
                                    timing_solution(name, entry, checkout, settings), settings)

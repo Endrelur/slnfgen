@@ -90,6 +90,7 @@
           "findingCounts": {
             "GEN006": 3
           },
+          "unreadableImportFindings": 0,
           "timing": {
             "single": {
               "medianMs": 900.0,
@@ -210,6 +211,7 @@
           "findingCounts": {
             "GEN006": 1
           },
+          "unreadableImportFindings": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 3,
@@ -280,6 +282,7 @@
           "findingCounts": {
             "GEN007": 1
           },
+          "unreadableImportFindings": 0,
           "accuracy": {
             "sampled": 2,
             "validSamples": 2,
@@ -375,6 +378,7 @@
             "GEN006": 2,
             "GEN007": 1
           },
+          "unreadableImportFindings": 0,
           "timing": {
             "single": {
               "medianMs": 812.4,
@@ -495,6 +499,7 @@
             "GEN006": 1,
             "GEN007": 1
           },
+          "unreadableImportFindings": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 3,
@@ -565,6 +570,7 @@
           "findingCounts": {
             "GEN007": 2
           },
+          "unreadableImportFindings": 0,
           "accuracy": {
             "sampled": 3,
             "validSamples": 2,

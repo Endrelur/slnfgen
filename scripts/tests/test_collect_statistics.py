@@ -204,6 +204,12 @@ class CollectorTests(unittest.TestCase):
         golden = load_json(os.path.join(COLLECT_FIXTURES, "golden-accuracy.json"))["accuracy"]
         self.assertEqual(golden, self.ws.run_result()["results"][0]["accuracy"])
 
+    def test_an_unreadable_import_is_counted_per_repository_and_leaves_the_golden_accuracy_unchanged(self):
+        self.assertEqual(0, self.ws.collect().returncode)
+        result = self.ws.run_result()["results"][0]
+        self.assertEqual(1, result["unreadableImportFindings"])
+        self.assertEqual(load_json(os.path.join(COLLECT_FIXTURES, "golden-accuracy.json"))["accuracy"], result["accuracy"])
+
     def test_the_oracle_receives_exactly_the_documented_arguments(self):
         self.assertEqual(0, self.ws.collect().returncode)
         golden = load_json(os.path.join(COLLECT_FIXTURES, "golden-oracle-arguments.json"))
@@ -577,7 +583,7 @@ class TruthTests(unittest.TestCase):
         self.assertEqual(4, len(collect.sample_starts(projects)))
 
 
-def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(), texts=None):
+def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(), texts=None, unreadable=()):
     texts = texts or {}
     return collect.RunContext(
         universe=frozenset(universe),
@@ -586,7 +592,14 @@ def make_context(gen006=(), gen007=(), has_gen007=None, edges=None, universe=(),
         gen007_props=frozenset(gen007),
         gen007_present=bool(gen007) if has_gen007 is None else has_gen007,
         read_text=lambda path: texts.get(path, ""),
+        unreadable_imports=frozenset(unreadable),
     )
+
+
+MISSING_IMPORT = ("Imported file '%s' could not be accessed: No such file or directory. "
+                  "The references in that file are unknown, so a filter may lack a dependency.")
+UNREADABLE_IMPORT = ("Imported file '%s' could not be read. "
+                     "The references in that file are unknown, so a filter may lack a dependency.")
 
 
 class ClassifyTests(unittest.TestCase):
@@ -658,6 +671,46 @@ class ExplainTests(unittest.TestCase):
             table.setdefault(source, []).append((target, defined))
         return {"Debug": table, "Release": {}}
 
+    def test_an_unreadable_import_never_explains_a_miss_at_level_one_or_two(self):
+        universe = ["src/A.csproj", "src/B.csproj"]  # the missing file has no text, so level 2 cannot read a property in it
+        context = make_context(unreadable=["src/Missing.props"], gen007=["Configuration"], universe=universe,
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/Missing.props")))
+        self.assertIsNone(collect.explain_miss("src/B.csproj", {"src/A.csproj", "src/B.csproj"}, context))
+
+    def test_a_missing_import_is_read_as_empty_text(self):
+        checkout = tempfile.mkdtemp(prefix="reader-test-")
+        try:
+            context = collect.build_context(["src/A.csproj"], {"edges": {}}, {"edges": {}},
+                                            [{"id": "GEN006", "message": UNREADABLE_IMPORT % "src/Missing.props"}],
+                                            solution_dir=checkout, checkout=checkout)
+            self.assertEqual("", context.read_text("src/Missing.props"))
+        finally:
+            shutil.rmtree(checkout, ignore_errors=True)
+
+    def test_an_unreadable_import_is_run_level_evidence_only(self):
+        self.assertTrue(make_context(unreadable=["src/Missing.props"]).run_level_present)
+        self.assertFalse(make_context().run_level_present)
+        self.assertTrue(make_context(gen007=["Configuration"]).run_level_present)
+
+    def test_an_unreadable_miss_counts_as_run_level_and_stays_unexplained(self):
+        context = make_context(unreadable=["src/Missing.props"], universe=["src/A.csproj", "src/B.csproj"],
+                               edges=self.edges(("src/A.csproj", "src/B.csproj", "src/Missing.props")))
+        sample = {"valid": True, "truth": 2, "found": 1, "missed": 1, "extra": 0, "platformExtra": 0, "scopeExtra": 0,
+                  "complete": False, "explainedLevel1": 0, "explainedLevel2": 0, "unexplained": 1}
+        accuracy = collect.aggregate([dict(sample, project="src/A.csproj")], context.run_level_present)
+        self.assertEqual(1, accuracy["unexplainedMisses"])
+        self.assertEqual(0, accuracy["explainedLevel1"] + accuracy["explainedLevel2"])
+        self.assertEqual(1, accuracy["unexplainedRunLevelOnly"])
+
+    def test_the_context_keeps_unreadable_imports_apart_from_level_one_files(self):
+        findings = [{"id": "GEN006", "message": UNREADABLE_IMPORT % "src/Missing.props"},
+                    {"id": "GEN006", "message": "In 'src/Lib.csproj' line 5: the condition could not be decided."}]
+        context = collect.build_context(["src/A.csproj"], {"edges": {}}, {"edges": {}}, findings,
+                                        solution_dir="/repo", checkout="/repo")
+        self.assertEqual(frozenset({"src/Lib.csproj"}), context.gen006_files)
+        self.assertEqual(frozenset({"src/Missing.props"}), context.unreadable_imports)
+        self.assertTrue(context.run_level_present)
+
     def test_a_level_one_miss_is_named_by_a_gen006_finding(self):
         context = make_context(gen006=["Directory.Build.targets"], universe=["src/A.csproj", "src/B.csproj"],
                                edges=self.edges(("src/A.csproj", "src/B.csproj", "Directory.Build.targets")))
@@ -705,6 +758,22 @@ class ParseTests(unittest.TestCase):
                          collect.parse_message("GEN007", "Property 'TargetFramework' is not defined, so it counts as empty (first used in 'a/b.csproj' (line 57))."))
         self.assertEqual(("GEN007", ["A", "B"]),
                          collect.parse_message("GEN007", "2 properties are not defined, so they count as empty: A, B"))
+
+    def test_both_unreadable_import_wordings_are_read_with_the_file_as_written(self):
+        path = "src/Cli/dotnet-aot/common/native/NativeAotSupported.props"
+        self.assertEqual(("UNREADABLE", path), collect.parse_message("GEN006", MISSING_IMPORT % path))
+        self.assertEqual(("UNREADABLE", "eng/build/Workers.props"),
+                         collect.parse_message("GEN006", UNREADABLE_IMPORT % "eng/build/Workers.props"))
+
+    def test_an_unrelated_import_wording_is_still_refused_and_named(self):
+        for message in ("Imported file 'a.props' could not be accessed: Access denied. "
+                        "The references in that file are unknown, so a filter may lack a dependency.",
+                        "Imported file 'a.props' could not be read. The references are known.",
+                        "Imported file 'a.props' was skipped. The references in that file are unknown, so a filter may lack a dependency."):
+            with self.subTest(message=message):
+                with self.assertRaises(collect.CollectorRefusal) as caught:
+                    collect.parse_message("GEN006", message)
+                self.assertIn(message, str(caught.exception))
 
     def test_a_changed_gen006_wording_is_refused(self):
         with self.assertRaises(collect.CollectorRefusal):
