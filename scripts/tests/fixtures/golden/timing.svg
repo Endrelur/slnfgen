@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480" role="img" aria-labelledby="timing-title timing-desc">
+<title id="timing-title">Median time of generate per repository</title>
+<desc id="timing-desc">Median time in milliseconds of generate, per repository. sample-alpha (42 projects): single 812.4 milliseconds, parallelAuto 641.5 milliseconds. sample-beta (118 projects): single 1527.9 milliseconds, parallelAuto 1210.5 milliseconds.</desc>
+<rect x="0" y="0" width="800" height="480" fill="#ffffff"/>
+<text x="40.0" y="34.0" font-family="Helvetica, Arial, sans-serif" font-size="20" text-anchor="start" font-weight="bold" fill="#1f2328">Median time of generate per repository</text>
+<text x="40.0" y="56.0" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#57606a">Median of recorded fresh-process runs, in milliseconds. Lower is faster.</text>
+<rect class="legend" x="90" y="78" width="14" height="14" fill="#0550ae"/>
+<text x="110.0" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2328">single (default run)</text>
+<rect class="legend" x="350" y="78" width="14" height="14" fill="#1a7f37"/>
+<text x="370.0" y="90.0" font-family="Helvetica, Arial, sans-serif" font-size="13" text-anchor="start" font-weight="normal" fill="#1f2328">parallelAuto (--parallel)</text>
+<line x1="90" y1="370.0" x2="770" y2="370.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="80.0" y="374.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#57606a">0</text>
+<line x1="90" y1="310.0" x2="770" y2="310.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="80.0" y="314.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#57606a">500</text>
+<line x1="90" y1="250.0" x2="770" y2="250.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="80.0" y="254.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#57606a">1000</text>
+<line x1="90" y1="190.0" x2="770" y2="190.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="80.0" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#57606a">1500</text>
+<line x1="90" y1="130.0" x2="770" y2="130.0" stroke="#d0d7de" stroke-width="1"/>
+<text x="80.0" y="134.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="end" font-weight="normal" fill="#57606a">2000</text>
+<line x1="90" y1="370" x2="770" y2="370" stroke="#57606a" stroke-width="1"/>
+<rect class="bar" x="200.0" y="272.5" width="56.0" height="97.5" fill="#0550ae"/>
+<text x="228.0" y="264.5" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2328">812.4</text>
+<rect class="bar" x="264.0" y="293.0" width="56.0" height="77.0" fill="#1a7f37"/>
+<text x="292.0" y="285.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2328">641.5</text>
+<text x="260.0" y="394.0" font-family="Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2328">sample-alpha</text>
+<text x="260.0" y="412.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#57606a">42 projects</text>
+<rect class="bar" x="540.0" y="186.7" width="56.0" height="183.3" fill="#0550ae"/>
+<text x="568.0" y="178.7" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2328">1527.9</text>
+<rect class="bar" x="604.0" y="224.7" width="56.0" height="145.3" fill="#1a7f37"/>
+<text x="632.0" y="216.7" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#1f2328">1210.5</text>
+<text x="600.0" y="394.0" font-family="Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle" font-weight="bold" fill="#1f2328">sample-beta</text>
+<text x="600.0" y="412.0" font-family="Helvetica, Arial, sans-serif" font-size="12" text-anchor="middle" font-weight="normal" fill="#57606a">118 projects</text>
+</svg>
