@@ -94,6 +94,23 @@ public sealed class WebSiteEntryTests : IDisposable
         model.WebSites.Count.ShouldBe(3);
     }
 
+    [Theory]
+    [InlineData(" http://u:PWSECRET@h/")]
+    [InlineData("ftp://u:PWSECRET@h/p")]
+    [InlineData("file://u:PWSECRET@h/x")]
+    [InlineData("gopher://u:PWSECRET@h")]
+    [InlineData("http:PWSECRET@host")]
+    public void ReadSlnx_AddressEntry_IsAWebSiteAndNotAProject(string address)
+    {
+        // An address of any scheme, or one with a leading space, is never read as a project path, so GEN003 never prints it.
+        string solutionPath = directory.WriteText("App.slnx", SlnxWith($"  <Project Path=\"{address}\" />"));
+
+        SolutionModel model = ResultAssertions.ValueOf(new SolutionReader().Read(solutionPath));
+
+        ProjectTextsOf(model).ShouldBeEmpty();
+        model.WebSites.Count.ShouldBe(1);
+    }
+
     private static List<string> ProjectTextsOf(SolutionModel model)
     {
         return model.Projects.Select(project => project.Value).ToList();

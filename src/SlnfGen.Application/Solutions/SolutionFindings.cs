@@ -18,7 +18,8 @@ internal static class SolutionFindings
 
     /// <summary>
     /// Creates the information for a solution entry that is a web site. The entry is not a project file, so it is not read
-    /// and no filter lists it; the solution still loads, and the exit code does not change.
+    /// and no filter lists it; the solution still loads, and the exit code does not change. The message shows the scheme and
+    /// the host of the address only, and the name of the entry only when it holds no address.
     /// </summary>
     /// <param name="site">The web site entry, with its name when the solution gives one.</param>
     /// <param name="solutionFile">The file name of the solution, which the evidence names.</param>
@@ -26,9 +27,9 @@ internal static class SolutionFindings
     public static Finding WebSiteEntry(SolutionWebSite site, string solutionFile)
     {
         string address = WebAddress.Shown(site.Address);
-        string subject = string.IsNullOrEmpty(site.Name)
-            ? $"Solution entry '{address}' is a web site"
-            : $"Solution entry '{site.Name}' is a web site ('{address}')";
+        string subject = WebAddress.IsShownName(site.Name)
+            ? $"Solution entry '{site.Name}' is a web site ({address})"
+            : $"A solution entry is a web site ({address})";
         return new Finding(
             Id: "GEN008",
             Severity: Severity.Info,

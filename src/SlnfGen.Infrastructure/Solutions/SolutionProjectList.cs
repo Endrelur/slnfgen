@@ -28,7 +28,7 @@ internal static class SolutionProjectList
     }
 
     /// <summary>
-    /// Lists the web site entries of a solution: those whose path is an http or https address rather than a file.
+    /// Lists the web site entries of a solution: those whose path is an address rather than a file.
     /// </summary>
     /// <param name="entries">The entries as the solution writes them.</param>
     /// <returns>The web sites in the order the solution lists them.</returns>
@@ -41,15 +41,28 @@ internal static class SolutionProjectList
     }
 
     /// <summary>
-    /// Tells whether an entry is an address of a web site: it starts with http:// or https://, in any case. The "://" separator
-    /// keeps a relative path that has a colon in a folder name a project. An address that the URI parser rejects, such as one with
-    /// an unescaped @ in its password, is still a site, so that it is never read as a project path and printed in full.
+    /// Tells whether an entry is an address rather than a file: after its spaces are trimmed, it has a scheme followed by
+    /// "://" (http, https, ftp, file or any other), or it starts with "http:" or "https:", in any case. The "://" separator keeps
+    /// a relative path that has a colon in a folder name a project. An address that the URI parser rejects, such as one with an
+    /// unescaped @ in its password, is still a site, so that it is never read as a project path and printed in full.
     /// </summary>
     /// <param name="path">The Path of the entry as the solution writes it.</param>
-    /// <returns>True when the entry is a web address.</returns>
+    /// <returns>True when the entry is an address.</returns>
     private static bool IsWebSite(string path)
     {
-        return path.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+        string text = path.Trim();
+        int separator = text.IndexOf("://", StringComparison.Ordinal);
+        if (separator > 0 && IsScheme(text[..separator]))
+        {
+            return true;
+        }
+
+        return text.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("https:", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsScheme(string text)
+    {
+        return char.IsAsciiLetter(text[0]) && text.All(character => char.IsAsciiLetterOrDigit(character) || character is '+' or '-' or '.');
     }
 }

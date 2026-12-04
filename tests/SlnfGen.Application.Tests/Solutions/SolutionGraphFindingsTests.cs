@@ -92,13 +92,19 @@ public sealed class SolutionGraphFindingsTests
     }
 
     [Theory]
-    [InlineData("http://admin:hunter2@host:8080/app?token=QUERYSECRET#fragsecret", "http://host:8080/app")]
-    [InlineData("https://ghp_tokensecret@github.com/x/", "https://github.com/x/")]
-    [InlineData("http://u:p@ss@host/", "http://host/")]
+    [InlineData("http://admin:hunter2@host:8080/app?token=QUERYSECRET#fragsecret", "http://host:8080")]
+    [InlineData("https://tokensecret@github.com/x/", "https://github.com")]
+    [InlineData("http://u:p@ss@host/", "http://host")]
     [InlineData("HTTP://host?token=QUERYSECRET", "HTTP://host")]
-    public void Load_WebSiteEntryWithCredentialsOrQuery_PrintsSchemeHostAndPathOnly(string address, string shown)
+    [InlineData("http://admin:hunter2/x@host/", "http://host")]
+    [InlineData("http://u:pa?ss@host/", "http://host")]
+    [InlineData("http://u:pa#ss@host/", "http://host")]
+    [InlineData("http://host/app#fragsecret", "http://host")]
+    [InlineData(" http://admin:hunter2@host/", "http://host")]
+    public void Load_WebSiteEntryWithCredentialsOrQuery_PrintsSchemeAndHostOnly(string address, string shown)
     {
-        // the user info, the query and the fragment of a web site address are never printed.
+        // The parsers of addresses disagree on where the user info ends, so nothing before the last @ is printed, and nothing
+        // after the host: no user info, path, query or fragment.
         bench.Solutions.Add(new SolutionFixture(SolutionPath)
             .WithProject(AppPath)
             .WithWebSite(name: null, address: address));
@@ -106,10 +112,43 @@ public sealed class SolutionGraphFindingsTests
         Finding finding = Load().Findings.Single(item => string.Equals(item.Id, "GEN008", StringComparison.Ordinal));
 
         finding.Message.ShouldContain($"'{shown}'");
-        foreach (string secret in new[] { "admin", "hunter2", "QUERYSECRET", "fragsecret", "tokensecret", "p@ss", "u:" })
+        foreach (string secret in new[] { "admin", "hunter2", "QUERYSECRET", "fragsecret", "tokensecret", "p@ss", "u:", "pa?ss", "pa#ss", "/x", "/app" })
         {
             finding.Message.ShouldNotContain(secret);
         }
+    }
+
+    [Theory]
+    [InlineData("ftp://u:PWSECRET@host/p", "(ftp)")]
+    [InlineData("file://u:PWSECRET@host/x", "(file)")]
+    [InlineData("http:PWSECRET@host", "(http)")]
+    [InlineData("we+ird.scheme-with-a-name-far-too-long-to-be-one://u:PWSECRET@host", "(an address)")]
+    public void Load_EntryOfAnotherSchemeOrForm_PrintsTheSchemeOnly(string address, string shown)
+    {
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: "Site", address: address));
+
+        Finding finding = Load().Findings.Single(item => string.Equals(item.Id, "GEN008", StringComparison.Ordinal));
+
+        finding.Message.ShouldContain("'Site'");
+        finding.Message.ShouldContain(shown);
+        finding.Message.ShouldNotContain("PWSECRET");
+        finding.Message.ShouldNotContain("host");
+    }
+
+    [Fact]
+    public void Load_WebSiteEntryNamedByItsAddress_DoesNotPrintTheName()
+    {
+        // Visual Studio names a web site entry by its address, so a name that is an address may hold the same secret.
+        bench.Solutions.Add(new SolutionFixture(SolutionPath)
+            .WithProject(AppPath)
+            .WithWebSite(name: "http://admin:hunter2@host/", address: "http://admin:hunter2@host/"));
+
+        Finding finding = Load().Findings.Single(item => string.Equals(item.Id, "GEN008", StringComparison.Ordinal));
+
+        finding.Message.ShouldNotContain("hunter2");
+        finding.Message.ShouldContain("'http://host'");
     }
 
     [Fact]
