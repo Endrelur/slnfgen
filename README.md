@@ -225,7 +225,7 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 [MIT License](LICENSE)
 
 <!-- statistics:begin readme-chart -->
-![Recall per repository in run 0.2.0: highest recall avalonia 100.0%, lowest recall orleans 22.1%; 44 unexplained misses in the run.](docs/img/accuracy-recall.svg)
+![Recall per repository in run 0.3.0: highest recall avalonia 100.0%, lowest recall aspire 67.2%; 3 unexplained misses in the run.](docs/img/accuracy-recall.svg)
 <!-- statistics:end readme-chart -->
 
 <!-- statistics:begin readme-table -->
@@ -234,12 +234,12 @@ Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`, summed ove
 | Measure | Value |
 | :--- | ---: |
 | Repositories | 30 |
-| Valid samples | 291 |
-| Ground-truth projects | 2484 |
-| Found | 2270 |
-| Missed | 214 |
-| Recall (pooled) | 91.4% |
-| Share of complete filters | 82.5% |
-| Unexplained misses | 44 |
-| Of which only level 3 would explain | 44 |
+| Valid samples | 292 |
+| Ground-truth projects | 2485 |
+| Found | 2453 |
+| Missed | 32 |
+| Recall (pooled) | 98.7% |
+| Share of complete filters | 88.4% |
+| Unexplained misses | 3 |
+| Of which only level 3 would explain | 3 |
 <!-- statistics:end readme-table -->
