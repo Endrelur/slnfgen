@@ -20,7 +20,7 @@ internal sealed class TextFailureRenderer(IAnsiConsole console) : IFailureRender
     /// <param name="error">The error that stopped the command.</param>
     public void Render(Error error)
     {
-        console.MarkupLine($"[red]Error:[/] {TextFormatting.Escape(error.Message)}");
+        console.MarkupLine($"[red]Error:[/] {TextFormatting.EscapeLine(error.Message)}");
         if (error.Path is not null)
         {
             console.MarkupLine($"[dim]Path:[/] {TextFormatting.EscapeLine(error.Path)}");

@@ -35,7 +35,7 @@ internal static class AppExceptionHandler
 
         if (exception is CommandRuntimeException usageException)
         {
-            console.MarkupLine($"[red]Error:[/] {TextFormatting.Escape(usageException.Message)}");
+            console.MarkupLine($"[red]Error:[/] {TextFormatting.EscapeLine(usageException.Message)}");
             return ExitCodes.ConfigError;
         }
 
@@ -44,7 +44,7 @@ internal static class AppExceptionHandler
             return ExitCodes.InternalError;
         }
 
-        console.MarkupLine($"[red]Unexpected internal error:[/] {TextFormatting.Escape(exception.Message)}");
+        console.MarkupLine($"[red]Unexpected internal error:[/] {TextFormatting.EscapeLine(exception.Message)}");
         if (IsVerbose(resolver))
         {
             console.WriteException(exception);

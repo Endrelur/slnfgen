@@ -22,8 +22,9 @@ internal static class TextFormatting
 
     /// <summary>
     /// Makes a value that came from the user, a file or a message safe to print as terminal markup. Control characters
-    /// other than tab and newline, including escape, bell and delete, are replaced with a question mark, so that a file name
-    /// cannot move the cursor, clear the screen or set a title. Markup brackets are escaped so they print as written.
+    /// other than tab and newline, including escape, bell, delete and next line, the line and paragraph separators and the
+    /// direction marks are replaced with a question mark, so that a file name cannot move the cursor, clear the screen, set a
+    /// title or start a line. Markup brackets are escaped so they print as written.
     /// </summary>
     /// <param name="text">The text to print.</param>
     /// <returns>The text with control characters replaced and markup escaped.</returns>
@@ -73,6 +74,11 @@ internal static class TextFormatting
 
     private static bool IsReplaceable(char character)
     {
-        return char.IsControl(character) && character is not ('\t' or '\n');
+        // The line and paragraph separators start a line on a terminal as a newline does, and the direction marks can make a
+        // line read as something else, so they are replaced as control characters are.
+        return (char.IsControl(character) && character is not ('\t' or '\n'))
+            || character is '\u2028' or '\u2029'
+            || character is >= '\u202A' and <= '\u202E'
+            || character is >= '\u2066' and <= '\u2069';
     }
 }
