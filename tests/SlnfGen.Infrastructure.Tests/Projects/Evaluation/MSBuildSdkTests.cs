@@ -1,4 +1,5 @@
 using Shouldly;
+using SlnfGen.Contracts.Configuration;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Domain.Projects;
 using SlnfGen.Infrastructure.Projects.Evaluation;
@@ -106,6 +107,28 @@ public sealed class MSBuildSdkTests : IDisposable
         probe.Paths[0].ShouldBe(Path.Combine(home, ".nuget", "packages"));
         probe.Paths.ShouldNotContain(path => path.StartsWith(repository.Packages.FullPath, StringComparison.Ordinal));
         Edges(references).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void OptionOn_HomeFolderSpelledWithBackslashes_IsJoinedOneSegmentAtATime()
+    {
+        // The folder is built from its segments: a spelling with either separator gives the same path on every platform.
+        repository.WriteArcade(MSBuildSdkRepository.Version);
+        RecordingPackageProbe probe = new()
+        {
+            NuGetPackages = null,
+        };
+        var run = new EvaluationRun { PackageProbe = probe };
+        var properties = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [SlnfGenConfig.MSBuildSdksFolderProperty] = "~\\.nuget\\packages",
+        };
+
+        _ = repository.ReadWith(run, properties);
+
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        probe.Paths.ShouldNotBeEmpty();
+        probe.Paths[0].ShouldBe(Path.Combine(home, ".nuget", "packages"));
     }
 
     [Fact]

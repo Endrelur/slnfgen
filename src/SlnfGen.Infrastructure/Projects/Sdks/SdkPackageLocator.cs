@@ -138,8 +138,15 @@ internal sealed class SdkPackageLocator(IPackageFolderProbe probe)
             return folder;
         }
 
-        string rest = folder[Home.Length..].TrimStart('/', '\\');
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return rest.Length == 0 ? home : Path.Combine(home, rest);
+        // Each segment is joined on its own: Path.Combine keeps a '/' inside one argument as it is, which would leave the
+        // default folder with mixed separators on Windows.
+        string[] segments = folder[Home.Length..].Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        string path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (string segment in segments)
+        {
+            path = Path.Combine(path, segment);
+        }
+
+        return path;
     }
 }
