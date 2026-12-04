@@ -38,6 +38,8 @@ public sealed class ReservedPropertyEndToEndTests : IDisposable
     [InlineData("SlnfGen.MSBuildSdks.PackageFolder", "packages")]
     [InlineData("slnfgen.operatingsystem", "linux")]
     [InlineData("SLNFGEN.Anything", "1")]
+    [InlineData("SlnfGen:OperatingSystems", "linux")]
+    [InlineData("slnfgen:MSBuildSdks.PackageFolder", "packages")]
     public void Generate_WithAReservedPropertyName_IsAConfigErrorThatNamesIt(string name, string value)
     {
         string configPath = repository.WriteConfig(
@@ -55,6 +57,27 @@ public sealed class ReservedPropertyEndToEndTests : IDisposable
         result.ExitCode.ShouldBe(2);
         result.Output.ShouldContain(name);
         result.Output.ShouldContain("reserved");
+        result.Output.ShouldContain($"starts with '{name[..8]}'");
         File.Exists(Path.Combine(folder.FullPath, "a.slnf")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Generate_WithThePrefixAloneAsAName_IsAnOrdinaryProperty()
+    {
+        // Only a name with a dot or a colon after the prefix is reserved; the prefix alone names no value of slnfgen.
+        string configPath = repository.WriteConfig(
+            """
+            {
+              "solution": "App.slnx",
+              "properties": { "SlnfGen": "1" },
+              "filters": [ { "name": "a", "include": [ { "project": "A" } ] } ]
+            }
+            """);
+        var host = CliTestHost.WithRealUseCases();
+
+        CliRunResult result = host.Run("generate", configPath, "--no-animation");
+
+        result.ExitCode.ShouldBe(0);
+        File.Exists(Path.Combine(folder.FullPath, "a.slnf")).ShouldBeTrue();
     }
 }

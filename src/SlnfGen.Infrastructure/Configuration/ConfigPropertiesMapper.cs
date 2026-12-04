@@ -30,7 +30,7 @@ internal static class ConfigPropertiesMapper
             if (IsReserved(entry.Key))
             {
                 return ConfigErrors.Invalid<Dictionary<string, string>>(
-                    $"The property '{entry.Key}' at $.properties.{entry.Key} starts with '{SlnfGenConfig.ReservedPropertyPrefix}.', a prefix that is reserved for slnfgen. Rename the property, or remove it.",
+                    $"The property '{entry.Key}' at $.properties.{entry.Key} starts with '{entry.Key[..(SlnfGenConfig.ReservedPropertyPrefix.Length + 1)]}', a prefix that is reserved for slnfgen. Rename the property, or remove it.",
                     configPath);
             }
 
