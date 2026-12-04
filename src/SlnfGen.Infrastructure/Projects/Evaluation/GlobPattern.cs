@@ -27,7 +27,7 @@ internal static class GlobPattern
     /// <param name="pattern">The pattern segment.</param>
     /// <param name="name">The name to test.</param>
     /// <returns>True when the name matches.</returns>
-    public static bool NameMatches(string pattern, string name)
+    public static bool NameMatches(string pattern, ReadOnlySpan<char> name)
     {
         // The last star is the one that absorbs the characters a later mismatch would otherwise reject, so a single backtrack
         // point is enough for these patterns.
@@ -239,7 +239,12 @@ internal static class GlobPattern
         return pattern == '?' || (pattern != '*' && char.ToUpperInvariant(pattern) == char.ToUpperInvariant(name));
     }
 
-    private static bool IsAnyFolders(string segment)
+    /// <summary>
+    /// Tells whether a segment is <c>**</c>, which takes zero or more folders.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>True for <c>**</c>.</returns>
+    public static bool IsAnyFolders(string segment)
     {
         return string.Equals(segment, AnyFolders, StringComparison.Ordinal);
     }

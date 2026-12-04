@@ -1,4 +1,5 @@
 using SlnfGen.Cli.Commands.Shared;
+using SlnfGen.Cli.Rendering;
 using SlnfGen.Contracts.Doctor;
 using Spectre.Console.Cli;
 using System.ComponentModel;
@@ -27,7 +28,7 @@ internal sealed class DoctorSettings : CommonCommandSettings
     /// <returns>The request.</returns>
     public DoctorRequest ToRequest()
     {
-        return new DoctorRequest(ConfigPath: ConfigPath ?? DefaultNames.ConfigFileName);
+        return new DoctorRequest(ConfigPath: ConfigPath ?? DefaultNames.ConfigFileName, CollectEvidence: Format == OutputFormat.Json);
     }
 
 }

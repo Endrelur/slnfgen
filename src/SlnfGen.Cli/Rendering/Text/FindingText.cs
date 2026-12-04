@@ -15,7 +15,7 @@ internal static class FindingText
     public static string Line(Finding finding)
     {
         string styled = FormattableString.Invariant($"{finding.Id} {SeverityWord(finding.Severity)}");
-        return $"{Styled(finding.Severity, styled)}: {TextFormatting.Escape(finding.Message)}";
+        return $"{Styled(finding.Severity, styled)}: {TextFormatting.EscapeLine(finding.Message)}";
     }
 
     /// <summary>
@@ -25,7 +25,7 @@ internal static class FindingText
     /// <returns>The console markup of the detail line.</returns>
     public static string DetailLine(string detail)
     {
-        return $"[dim]      {TextFormatting.Escape(detail)}[/]";
+        return $"[dim]      {TextFormatting.EscapeLine(detail)}[/]";
     }
 
     /// <summary>
@@ -35,7 +35,7 @@ internal static class FindingText
     /// <returns>The console markup of the hint line.</returns>
     public static string HintLine(string hint)
     {
-        return $"[dim]    Hint: {TextFormatting.Escape(hint)}[/]";
+        return $"[dim]    Hint: {TextFormatting.EscapeLine(hint)}[/]";
     }
 
     private static string SeverityWord(Severity severity)

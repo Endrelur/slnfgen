@@ -98,6 +98,58 @@ public sealed class SliceDifferentialTests : IDisposable
         }
     }
 
+    public static TheoryData<string> DimensionRepositories()
+    {
+        var names = new TheoryData<string>();
+        foreach (string name in DimensionChains.Repositories.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [MemberData(nameof(DimensionRepositories))]
+    public void DimensionRepository_SlicedAndFullEvaluationGiveTheSameEdges_ForEveryFramework(string name)
+    {
+        // Scenario 85: the project is evaluated per framework in both runs, and every evaluation keeps the same references.
+        WriteChain(DimensionChains.Repositories[name]);
+
+        List<string> sliced = SliceReads.Edges(solution.FullPath, allPropertyNames: null);
+        List<string> full = SliceReads.Edges(solution.FullPath, DimensionChains.PropertyNames);
+
+        sliced.ShouldNotBeEmpty(name);
+        full.ShouldBe(sliced, customMessage: name);
+    }
+
+    public static TheoryData<string> NamedListRepositories()
+    {
+        var names = new TheoryData<string>();
+        foreach (string name in NamedListChains.Repositories.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [MemberData(nameof(NamedListRepositories))]
+    public void NamedListRepository_SlicedAndFullEvaluationGiveTheSameEdges(string name)
+    {
+        // A list item's condition reads a property that only an import defines: the slice keeps that import because the list
+        // is read by a ProjectReference, so the sliced edges are the full edges and the MSBuild rules' edges.
+        (string[] edges, (string Path, string Content)[] files) = NamedListChains.Repositories[name];
+        WriteChain(files);
+
+        List<string> sliced = SliceReads.Edges(solution.FullPath, allPropertyNames: null);
+        List<string> full = SliceReads.Edges(solution.FullPath, NamedListChains.PropertyNames);
+
+        sliced.ShouldBeSamePathsAs(edges);
+        full.ShouldBe(sliced, customMessage: name);
+    }
+
     [Fact]
     public void GeneratedChains_IncludeEdgesOftenEnough_ToMakeTheComparisonMeaningful()
     {

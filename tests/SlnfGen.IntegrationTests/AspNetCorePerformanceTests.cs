@@ -22,4 +22,16 @@ public sealed class AspNetCorePerformanceTests
     {
         GenerateBudgetChecks.StaysWithinBudget("aspnetcore", RegressionBudget.ParallelWorkers);
     }
+
+    [Fact]
+    public void GenerateRunWithEvidence_StaysWithinTheEvidenceBudget()
+    {
+        GenerateBudgetChecks.StaysWithinEvidenceBudget("aspnetcore", RegressionBudget.SingleThreadWorkers);
+    }
+
+    [Fact]
+    public void GenerateRunWithEvidenceAndParallelReading_StaysWithinTheEvidenceBudget()
+    {
+        GenerateBudgetChecks.StaysWithinEvidenceBudget("aspnetcore", RegressionBudget.ParallelWorkers);
+    }
 }

@@ -16,17 +16,21 @@ internal sealed record TreeFacts(
     bool HasItems,
     bool HasOpaqueImport)
 {
+    private HashSet<string>? declaredLists;
+
     /// <summary>
-    /// Tells whether a file of the tree defines a property.
+    /// Tells whether a file of the tree defines a property, or declares an item of a list for the closure name of a list.
     /// </summary>
-    /// <param name="name">The property name.</param>
+    /// <param name="name">The property name, or the closure name of an item list.</param>
     /// <returns>True when a file of the tree defines the name.</returns>
     public bool Defines(string name)
     {
+        bool isList = ItemListNames.IsListName(name);
         // An indexed loop, because a foreach over the interface allocates an enumerator per call.
         for (int index = 0; index < Outlines.Count; index++)
         {
-            if (Outlines[index].Definitions.ContainsKey(name))
+            FileOutline outline = Outlines[index];
+            if (isList ? outline.NamedItems.ContainsKey(name) : outline.Definitions.ContainsKey(name))
             {
                 return true;
             }
@@ -53,7 +57,29 @@ internal sealed record TreeFacts(
             }
         }
 
-        return false;
+        return names.HasItemLists && DeclaresAnyList(names);
+    }
+
+    private bool DeclaresAnyList(IPropertyNameSet names)
+    {
+        // The check runs for every waiting import each time the closure grows, so the declared lists of the tree are
+        // gathered once, and the set walks its own few lists against them.
+        HashSet<string>? declared = Volatile.Read(ref declaredLists);
+        if (declared is null)
+        {
+            declared = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int index = 0; index < Outlines.Count; index++)
+            {
+                foreach (string name in Outlines[index].NamedItems.Keys)
+                {
+                    declared.Add(name[1..]);
+                }
+            }
+
+            Volatile.Write(ref declaredLists, declared);
+        }
+
+        return names.ContainsAnyList(declared);
     }
 
     /// <summary>

@@ -1,10 +1,11 @@
+using SlnfGen.Contracts.Configuration;
 using SlnfGen.Domain.Projects;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
 /// <summary>
-/// The state of the evaluation of one project: its properties, its references, what it could not decide, and the imports it
-/// has followed. One state is made for each project, so projects read in parallel share nothing.
+/// The state of one evaluation pass or walk of a project: its properties, its references, what it could not decide, and the
+/// imports it has followed. A project makes a state for each pass and each walk, so projects read in parallel share nothing.
 /// </summary>
 internal sealed class ProjectState(
     SourceFile project,
@@ -13,7 +14,8 @@ internal sealed class ProjectState(
     IReadOnlyDictionary<string, string> configuredProperties,
     ProjectScope scope,
     FileOutline body,
-    IReadOnlySet<ProjectPath>? solutionProjects)
+    IReadOnlySet<ProjectPath>? solutionProjects,
+    bool keepsMarks = false)
 {
     private readonly MemoInputs inputs = new();
 
@@ -66,7 +68,7 @@ internal sealed class ProjectState(
     /// <summary>
     /// Gets the expander for value texts. It holds the properties of the project and what the evaluation could not decide.
     /// </summary>
-    public TemplateExpander Expander { get; } = CreateExpander(project, run, solutionDirectory, configuredProperties);
+    public TemplateExpander Expander { get; } = CreateExpander(project, run, solutionDirectory, configuredProperties, keepsMarks);
 
     /// <summary>
     /// Gets the properties of the project as the passes see them.
@@ -77,6 +79,25 @@ internal sealed class ProjectState(
     /// Gets what the evaluation could not decide.
     /// </summary>
     public EvaluationDiagnostics Diagnostics => Expander.Diagnostics;
+
+    /// <summary>
+    /// Gets the package folder of the msbuildSdks option, or null when the option does not read SDKs.
+    /// </summary>
+    /// <returns>The folder as the configuration resolves it.</returns>
+    public string? SdkPackageFolder()
+    {
+        return configuredProperties.TryGetValue(SlnfGenConfig.MSBuildSdksFolderProperty, out string? folder) ? folder : null;
+    }
+
+    /// <summary>
+    /// Gets the Sdk.props or Sdk.targets of the package folder that an SDK import reads, and reports a pinned SDK that is not read.
+    /// </summary>
+    /// <param name="import">The import, of kind CommonProps or CommonTargets.</param>
+    /// <returns>The full path of the file, or null when the import reads no file of the package folder.</returns>
+    public string? SdkFileOf(ImportStatement import)
+    {
+        return SdkImportFile.Of(import, this);
+    }
 
     /// <summary>
     /// Gets the references of the project.
@@ -92,6 +113,34 @@ internal sealed class ProjectState(
     /// Gets the files on the import chain that is being evaluated, the project file first.
     /// </summary>
     public List<string> ImportChain { get; } = [];
+
+    /// <summary>
+    /// Gets what is left of the entries that the wildcards of this evaluation may read.
+    /// </summary>
+    public WalkAllowance Walks { get; } = new(run.Wildcards.Budget);
+
+    /// <summary>
+    /// Expands a wildcard, charged to the walk budget of this evaluation.
+    /// </summary>
+    /// <param name="fullPattern">The pattern as a full path.</param>
+    /// <param name="fullExcludes">The exclude patterns as full paths.</param>
+    /// <returns>The matches.</returns>
+    public WildcardMatches ExpandWildcard(string fullPattern, IReadOnlyList<string> fullExcludes)
+    {
+        return Run.Wildcards.Get(fullPattern, fullExcludes, Walks);
+    }
+
+    /// <summary>
+    /// Gets the files that a wildcard import reads, in import order, with the findings of its limits.
+    /// </summary>
+    /// <param name="file">The file that holds the import.</param>
+    /// <param name="pattern">The import path, with * or ?.</param>
+    /// <param name="line">The line of the import.</param>
+    /// <returns>The files to read; empty when nothing matches or a limit stops the expansion.</returns>
+    public IReadOnlyList<string> WildcardFilesOf(SourceFile file, string pattern, int line)
+    {
+        return WildcardImport.FilesOf(this, file, pattern, line);
+    }
 
     /// <summary>
     /// Gets or sets the number of imports that have been followed in this project.
@@ -160,10 +209,42 @@ internal sealed class ProjectState(
         SourceFile project,
         EvaluationRun run,
         ProjectPath solutionDirectory,
-        IReadOnlyDictionary<string, string> configuredProperties)
+        IReadOnlyDictionary<string, string> configuredProperties,
+        bool keepsMarks)
     {
-        var environment = new PropertyEnvironment(configuredProperties);
-        return new TemplateExpander(environment, project, run.Probes, new EvaluationDiagnostics(solutionDirectory, run.Findings));
+        var environment = new PropertyEnvironment(configuredProperties, keepsMarks);
+        var diagnostics = new EvaluationDiagnostics(
+            solutionDirectory: solutionDirectory,
+            cache: run.Findings,
+            leader: null,
+            log: run.CollectsEvidence ? new SiteLog(sites: run.Sites, solutionDirectory: solutionDirectory, findings: run.Findings) : null);
+        return new TemplateExpander(environment, project, run.Probes, diagnostics);
+    }
+
+    /// <summary>
+    /// Expands a value text with each undefined part marked, when the evaluation records marked texts and the value depends
+    /// on an undefined property.
+    /// </summary>
+    /// <param name="text">The value text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when there is none to record.</returns>
+    public string? MarkedTextOf(string text, SourceFile file, int line)
+    {
+        return MarkedTextIn(Expander, text, file, line);
+    }
+
+    /// <summary>
+    /// Expands a parsed value with each undefined part marked, when the evaluation records marked texts and the value
+    /// depends on an undefined property.
+    /// </summary>
+    /// <param name="template">The parsed value.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when there is none to record.</returns>
+    public string? MarkedTextOf(Template template, SourceFile file, int line)
+    {
+        return MarkedTextIn(Expander, template, file, line);
     }
 
     /// <summary>
@@ -177,6 +258,27 @@ internal sealed class ProjectState(
     }
 
     /// <summary>
+    /// Gets the environments of the other operating systems, when the evaluation shares its systems, or null.
+    /// </summary>
+    public SystemViews? Views
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>
+    /// Makes the evaluation share its operating system with others: a statement whose inputs are the same under each of them
+    /// is evaluated once, and the others follow the first system's findings.
+    /// </summary>
+    /// <param name="systems">The other operating systems.</param>
+    /// <param name="properties">The global properties of the evaluation, which the other systems take with their own system.</param>
+    public void ShareSystems(IReadOnlyList<string> systems, IReadOnlyDictionary<string, string> properties)
+    {
+        Views = new SystemViews(this, systems, properties);
+        Properties.Views = Views;
+    }
+
+    /// <summary>
     /// Evaluates the condition of an element.
     /// </summary>
     /// <param name="condition">The condition text, or null when the element has none.</param>
@@ -186,16 +288,62 @@ internal sealed class ProjectState(
     /// <returns>The verdict. A missing condition is true.</returns>
     public Verdict ConditionOf(string? condition, SourceFile file, string existsDirectory, int line)
     {
-        ConditionNode? parsed = Run.Expressions.Condition(condition);
+        return ConditionOf(Run.Expressions.Parsed(condition), file, existsDirectory, line);
+    }
+
+    /// <summary>
+    /// Evaluates the parsed condition of an element.
+    /// </summary>
+    /// <param name="parsed">The parsed condition, or null when the element has none.</param>
+    /// <param name="file">The file that holds the element.</param>
+    /// <param name="existsDirectory">The folder that a relative Exists path starts from.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The verdict. A missing condition is true.</returns>
+    public Verdict ConditionOf(ParsedCondition? parsed, SourceFile file, string existsDirectory, int line)
+    {
         if (parsed is null)
         {
             return Verdict.True;
         }
 
-        var conditionScope = new ConditionScope(Expander, file, existsDirectory, line);
-        return ReferenceEquals(file, Project)
-            ? parsed.Evaluate(conditionScope)
-            : Run.Memo.Condition(parsed, conditionScope, inputs);
+        if (Views is { IsActive: true } views && views.Reads(parsed.Reads))
+        {
+            return views.Condition(parsed.Node, file, existsDirectory, line);
+        }
+
+        return ConditionIn(Expander, parsed.Node, file, existsDirectory, line, forView: false);
+    }
+
+    /// <summary>
+    /// Evaluates a parsed condition with the expander of one operating system.
+    /// </summary>
+    /// <param name="expander">The expander of the system.</param>
+    /// <param name="condition">The parsed condition.</param>
+    /// <param name="file">The file that holds the element.</param>
+    /// <param name="existsDirectory">The folder that a relative Exists path starts from.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <param name="forView">True for an operating system other than the first, in an evaluation that the systems share.</param>
+    /// <returns>The verdict.</returns>
+    public Verdict ConditionIn(
+        TemplateExpander expander,
+        ConditionNode condition,
+        SourceFile file,
+        string existsDirectory,
+        int line,
+        bool forView)
+    {
+        var conditionScope = new ConditionScope(expander, file, existsDirectory, line);
+        if (!ReferenceEquals(file, Project))
+        {
+            return Run.Memo.Condition(condition, conditionScope, inputs, forView);
+        }
+
+        if (forView)
+        {
+            Run.CountSystemViewEvaluation();
+        }
+
+        return condition.Evaluate(conditionScope);
     }
 
     /// <summary>
@@ -207,12 +355,85 @@ internal sealed class ProjectState(
     /// <returns>The expanded value, or the unknown value with its reason.</returns>
     public ValueOutcome Expand(string text, SourceFile file, int line)
     {
-        Template template = Run.Expressions.Template(text);
-        if (template.LiteralText is not null || ReferenceEquals(file, Project))
+        return Expand(Run.Expressions.Template(text), file, line);
+    }
+
+    /// <summary>
+    /// Expands a parsed value.
+    /// </summary>
+    /// <param name="template">The parsed value.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The expanded value, or the unknown value with its reason.</returns>
+    public ValueOutcome Expand(Template template, SourceFile file, int line)
+    {
+        if (template.LiteralText is null && Views is { IsActive: true } views && views.Reads(template.ReadNames))
         {
-            return Expander.Expand(template, file, line);
+            return views.Expand(template, file, line);
         }
 
-        return Run.Memo.Value(template, Expander, file, line, inputs);
+        return ExpandIn(Expander, template, file, line, forView: false);
+    }
+
+    /// <summary>
+    /// Expands a parsed value with the expander of one operating system.
+    /// </summary>
+    /// <param name="expander">The expander of the system.</param>
+    /// <param name="template">The parsed value.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <param name="forView">True for an operating system other than the first, in an evaluation that the systems share.</param>
+    /// <returns>The expanded value, or the unknown value with its reason.</returns>
+    public ValueOutcome ExpandIn(TemplateExpander expander, Template template, SourceFile file, int line, bool forView)
+    {
+        if (template.LiteralText is not null)
+        {
+            return expander.Expand(template, file, line);
+        }
+
+        if (!ReferenceEquals(file, Project))
+        {
+            return Run.Memo.Value(template, expander, file, line, inputs, forView);
+        }
+
+        if (forView)
+        {
+            Run.CountSystemViewEvaluation();
+        }
+
+        return expander.Expand(template, file, line);
+    }
+
+    /// <summary>
+    /// Expands a value text with each undefined part marked, with the expander of one operating system, when the evaluation
+    /// records marked texts and the value depends on an undefined property.
+    /// </summary>
+    /// <param name="expander">The expander of the system.</param>
+    /// <param name="text">The value text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when there is none to record.</returns>
+    public string? MarkedTextIn(TemplateExpander expander, string text, SourceFile file, int line)
+    {
+        return expander.Properties.KeepsMarks ? MarkedTextIn(expander, Run.Expressions.Template(text), file, line) : null;
+    }
+
+    /// <summary>
+    /// Expands a parsed value with each undefined part marked, with the expander of one operating system, when the
+    /// evaluation records marked texts and the value depends on an undefined property.
+    /// </summary>
+    /// <param name="expander">The expander of the system.</param>
+    /// <param name="template">The parsed value.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when there is none to record.</returns>
+    public static string? MarkedTextIn(TemplateExpander expander, Template template, SourceFile file, int line)
+    {
+        if (!expander.Properties.KeepsMarks)
+        {
+            return null;
+        }
+
+        return expander.ReadsUndefined(template, file) ? expander.MarkedText(template, file, line) : null;
     }
 }

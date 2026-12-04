@@ -108,6 +108,19 @@ internal static class ImportPaths
         return FullPath(combined);
     }
 
+    /// <summary>
+    /// Tells whether a full path is inside the solution folder: below it as it is written, and still below it once the symbolic
+    /// links on the way are followed. A link that cannot be followed counts as leaving the folder.
+    /// </summary>
+    /// <param name="fullPath">The full path.</param>
+    /// <param name="solutionDirectory">The folder that holds the solution.</param>
+    /// <returns>True for a path that leads to a place below the solution folder.</returns>
+    public static bool IsInsideSolution(string fullPath, string solutionDirectory)
+    {
+        return IsInside(ProjectPath.Relative(ProjectPath.From(solutionDirectory), ProjectPath.From(fullPath)).Value)
+            && LinkedPaths.StaysInside(fullPath, solutionDirectory);
+    }
+
     private static bool IsInside(string relative)
     {
         return relative.Length > 0

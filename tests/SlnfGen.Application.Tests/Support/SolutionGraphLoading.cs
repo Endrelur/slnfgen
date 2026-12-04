@@ -28,7 +28,7 @@ internal static class SolutionGraphLoading
             .Select((path, index) => FilterSpecBuilder.Named($"Filter{index}").ForSolution(path).Build())
             .ToArray();
         SlnfGenConfig config = TestConfig.With(filters);
-        var loader = new SolutionGraphLoader(bench.SolutionReader, bench.ProjectReader, bench.Progress);
+        var loader = new SolutionGraphLoader(bench.SolutionReader, bench.ProjectReader, bench.Progress, collectEvidence: true);
         return loader.Load(new ConfigPathResolver(config), parallelism, cancellationToken);
     }
 }

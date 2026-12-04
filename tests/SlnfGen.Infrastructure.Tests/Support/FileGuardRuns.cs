@@ -33,18 +33,15 @@ internal static class FileGuardRuns
     }
 
     /// <summary>
-    /// Tells whether the device, pipe and symbolic link cases can run here. Skips the test with a reason when they cannot.
+    /// Skips the test with a reason when the device, pipe and symbolic link cases cannot run here, because they use Linux file kinds.
+    /// On Linux it does nothing and the test runs.
     /// </summary>
-    /// <returns>True on Linux. On other systems the test is skipped and the method returns false.</returns>
-    public static bool RequireLinux()
+    public static void SkipUnlessLinux()
     {
-        if (OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux())
         {
-            return true;
+            Assert.Skip("Device, named pipe and symbolic link cases use Linux file kinds (statx) and are skipped on Windows.");
         }
-
-        Assert.Skip("Device, named pipe and symbolic link cases use Linux file kinds (statx) and are skipped on Windows.");
-        return false;
     }
 
     /// <summary>
@@ -59,6 +56,6 @@ internal static class FileGuardRuns
             SolutionDirectory: solutionDirectory,
             Project: ProjectPath.From(projectName),
             Properties: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
-        return new ProjectReferenceReaderFactory().Create(followImports: false).Read(request);
+        return new ProjectReferenceReaderFactory().Create(followImports: false, collectEvidence: false).Read(request);
     }
 }

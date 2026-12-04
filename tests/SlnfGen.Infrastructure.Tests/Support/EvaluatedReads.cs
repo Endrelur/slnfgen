@@ -26,6 +26,17 @@ internal static class EvaluatedReads
     }
 
     /// <summary>
+    /// Reads a project with the imported files followed and the facts of the evidence kept, as a run with a JSON report does.
+    /// </summary>
+    /// <param name="solution">The solution folder.</param>
+    /// <param name="projectPath">The project, relative to the solution folder.</param>
+    /// <returns>The references, with their facts.</returns>
+    public static ProjectReferences ReadWithEvidence(TempDirectory solution, string projectPath)
+    {
+        return ResultAssertions.ValueOf(ProjectReads.Read(solution, projectPath, followImports: true, collectEvidence: true));
+    }
+
+    /// <summary>
     /// Lists the solution-relative paths of the edges, in the order the reader produced them.
     /// </summary>
     /// <param name="references">The references of one project.</param>

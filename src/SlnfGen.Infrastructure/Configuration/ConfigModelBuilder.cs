@@ -38,12 +38,38 @@ internal sealed class ConfigModelBuilder(string configPath)
             return FailureOf(propertiesResult);
         }
 
+        IReadOnlyList<string>? operatingSystems = null;
+        if (document.OperatingSystems is not null)
+        {
+            Result<IReadOnlyList<string>> systemsResult = ConfigOperatingSystemsMapper.Map(document.OperatingSystems, configPath);
+            if (!systemsResult.TryGetValue(out IReadOnlyList<string>? systems))
+            {
+                return FailureOf(systemsResult);
+            }
+
+            operatingSystems = systems;
+        }
+
+        MSBuildSdksOption? msbuildSdks = null;
+        if (document.MSBuildSdks is not null)
+        {
+            Result<MSBuildSdksOption> sdksResult = ConfigMSBuildSdksMapper.Map(document.MSBuildSdks, configPath);
+            if (!sdksResult.TryGetValue(out MSBuildSdksOption? option))
+            {
+                return FailureOf(sdksResult);
+            }
+
+            msbuildSdks = option;
+        }
+
         return Result.Success(new SlnfGenConfig(
             ConfigDirectory: configDirectory,
             Solution: solution,
             Properties: properties,
             Filters: filters,
-            FollowImports: document.FollowImports ?? true));
+            FollowImports: document.FollowImports ?? true,
+            OperatingSystems: operatingSystems,
+            MSBuildSdks: msbuildSdks));
     }
 
     private static Result<SlnfGenConfig> FailureOf<T>(Result<T> failed)

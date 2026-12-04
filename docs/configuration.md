@@ -35,17 +35,102 @@ The config file says which projects each solution filter lists.
 |---|---|---|---|---|
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
-| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. |
+| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. Names that start with `SlnfGen.` or `SlnfGen:` (in any case) are reserved for slnfgen and are refused (exit code 2; `doctor` reports it as `DOC010`, exit code 3). |
 | `followImports` | boolean | no | `true` | Whether `ProjectReference` items in imported files are followed, as MSBuild evaluates them. `false` keeps the 0.1.x graph: the references are not followed and each file is reported as `GEN005`. See [Imported files](#imported-files). |
+| `operatingSystems` | array of strings | no | all three | The operating systems whose conditions are evaluated: `windows`, `linux` and `osx`. See [Operating systems](#operating-systems). |
+| `msbuildSdks` | object | no | off | Reads the SDKs that `global.json` pins in `msbuild-sdks` from the NuGet package folder. See [msbuildSdks](#msbuildsdks). |
 | `filters` | array | yes, at least one | none | The filters to generate. |
 
 ## Imported files
 
-slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project, the explicit `<Import>` elements of those files and of the project, and the `ProjectReference` items they declare. Properties are read in document order, a condition is decided true, false or unknown, and an item is kept when its condition cannot be decided. An undefined property counts as empty and is reported as `GEN007`. A wildcard in `Include` is expanded against the disk from the project folder, once per run; only the matched files that are projects of the solution become edges, and a wildcard that matches more than 50,000 files is reported as `GEN006`. Not evaluated, and reported as `GEN006` or `GEN002`: item transforms (`@()`, `%()`), function calls other than the supported ones, and targets. Environment variables and properties that the SDK defines are not read.
+slnfgen evaluates the `Directory.Build.props` and `Directory.Build.targets` that MSBuild imports for each project, the explicit `<Import>` elements of those files and of the project, and the `ProjectReference` items they declare. Properties are read in document order, a condition is decided true, false or unknown, and an item is kept when its condition cannot be decided. An undefined property counts as empty and is reported as `GEN007`. A wildcard in `Include` is expanded against the disk from the project folder, once per run; only the matched files that are projects of the solution become edges, and a wildcard that matches more than 50,000 files is reported as `GEN006`. A wildcard walk enters only the folders whose names the pattern can still match and lists the files of a folder only where the pattern can end; it visits at most 100,000 folders and 128 levels below its literal part and reads at most 1,000,000 entries (its root and each file and folder name it lists), and the walks of one evaluation of a project read at most 10,000,000 entries together (each evaluation has its own budget, so one project cannot use up another project's, and the result does not depend on `--parallel`); a walk past a bound, or one that meets a folder it cannot read, adds no file and is reported as `GEN006`. A wildcard in an `Import` (for example `<Import Project="..\build\*.targets" />`) is expanded the same way, in the order that MSBuild imports the files; a pattern that matches no file imports nothing. A named item list (an item with a name such as `<Wanted Include="..." />`, with `Include`, `Exclude` or `Remove`) that a `ProjectReference` reads as `Include="@(Wanted)"` is evaluated, including a list that is declared in the project file and read by an imported file. Item transforms (`@()`, `%()`) and targets are not evaluated. A condition that calls a function that slnfgen does not evaluate, or uses syntax that it cannot decide, is reported as `GEN006` when it can change a reference. Environment variables and properties that the SDK or Arcade defines are not read. A property that is read and not defined is reported as `GEN007`.
 
 Set `"followImports": false` to keep the 0.1.x graph; the imported references are then reported as `GEN005` and not followed.
 
-Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports, and visits at most 1,000 `Import` elements in all its files. A wildcard with more than 64 segments from its first wildcard on is not expanded (`GEN006`). Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
+Limits on imported files: each file is read with the 10 MB limit and keeps at most 1,000 `Import` elements (the rest are not read, and a `GEN006` says so). A project reaches at most 64 files and at most 16 levels of imports, and visits at most 1,000 `Import` elements in all its files. A wildcard with more than 64 segments from its first wildcard on is not expanded (`GEN006`). Imports may name files outside the repository, as MSBuild reads them, so a property or a value from such a file can appear in a finding or a path. A failure about such a file says only that it could not be read. For the files that a wildcard import matches outside the solution folder, a failure names the import pattern and the number of files it matched there, not the names of the files, and any other finding or evidence about one of those files (such as an undefined property it reads) is shown at the import. A file is outside the solution folder by where its path leads once symbolic links are followed: a link in the repository that points outside it does not make the files behind it inside. Set a value under `properties` for a property that a condition or a reference depends on: a value in `properties` wins over every file.
+
+## Dimensions
+
+Some conditions depend on the configuration, the platform, the target framework or the operating system. When a statement of a
+project reads one of them, slnfgen evaluates the project once for each value of that dimension, and keeps the union of the
+references that the evaluations give. So an edge that only one configuration or one operating system adds is kept, and a
+finding says so when the operating system is the cause (see [Operating systems](#operating-systems)).
+
+- **Configuration and platform.** Without a value in `properties`, the values are the project's `Configurations` (the SDK
+  default is `Debug` and `Release`) and `Platforms` (the SDK default is `AnyCPU`).
+- **Target framework.** A project with `TargetFrameworks` and no `TargetFramework` is evaluated once without a framework, and
+  then once for each entry of the list. The union is kept.
+- **Fixing a dimension.** A value in `properties` fixes the dimension, for every project. For example
+  `"properties": { "Configuration": "Release" }` evaluates Release only, and `"TargetFramework": "net8.0"` or
+  `"TargetFrameworks": "net8.0"` evaluates that framework only. Put a dimension here when a filter must match one build, such as
+  the Release build in CI. Leave it out when an edge that any configuration or framework adds must stay in the filter.
+- **Limit.** A project is evaluated at most 64 times. The count is exact: each combination of operating system, configuration and
+  platform costs one evaluation, plus one for each target framework that is enumerated under it. The count is checked before each
+  evaluation. The first 64 run, in a fixed order, and the rest are not run. When more are needed, `doctor` and `generate` report one `GEN006` of kind
+  `dimensionLimit` that names the project and the dimensions, and the rest are not evaluated. Fix it by setting a dimension under
+  `properties`, by setting `operatingSystems`, or by splitting the project.
+
+## Operating systems
+
+```json slnfgen-config
+{
+  "solution": "Sample.slnx",
+  "operatingSystems": [ "linux" ],
+  "filters": [ { "name": "all" } ]
+}
+```
+
+`operatingSystems` names the systems whose conditions are evaluated: `windows`, `linux` and `osx`, in any case. The order does not
+matter, and a repeated name counts once. When the key is absent, all three are evaluated. An empty list is an error (exit code 2). A
+name that is not one of the three is an error (exit code 2), and the message gives its JSON path.
+
+With all three, the conditions on `$(OS)` and the operating-system functions are evaluated for each system. `$(OS)` is
+`Windows_NT` on `windows` and `Unix` on `linux` and `osx`. The functions are `MSBuild::IsOSPlatform`, `MSBuild::IsOSUnixLike`,
+`RuntimeInformation::IsOSPlatform` (with a string, or with `OSPlatform::Windows`, `OSPlatform::Linux` or `OSPlatform::OSX`), and
+`OperatingSystem.IsWindows()`, `IsLinux()`, `IsMacOS()` and `IsFreeBSD()`. `RuntimeInformation.OSArchitecture` is not evaluated: its
+reference is kept and reported as `GEN006`.
+
+An edge that only some of the listed systems add is kept, and it is reported once as `GEN010` (information), with the systems that
+add it. With one system listed, no `GEN010` is reported, and the references are those of that system. Set `operatingSystems` to the
+system that your build runs on when you want that view. Keep the default when the repository builds on several systems.
+
+`properties` can set `OS` as well, as `-p:OS=...` does in MSBuild. With `"properties": { "OS": "Unix" }`, `$(OS)` is `Unix` in every
+evaluation, so a condition on `$(OS)` follows that value, and no `GEN010` is reported for it: the dimension is not enumerated. The
+operating-system functions do not follow it. As in MSBuild, they keep the value of the machine, so they are still evaluated for every
+system that `operatingSystems` lists (all three by default), and an edge that only some of them add is still `GEN010`. To choose the
+systems that the functions see, set `operatingSystems`. To describe a build on one system, set both: `operatingSystems` for the machine,
+and `properties.OS` for the variable.
+
+## msbuildSdks
+
+```json slnfgen-config
+{
+  "solution": "Sample.slnx",
+  "msbuildSdks": { "read": true, "packageFolder": "../packages" },
+  "filters": [ { "name": "all" } ]
+}
+```
+
+A project can import an SDK by name and version, `Sdk="Name/1.2.3"`, or `global.json` can pin the version in `msbuild-sdks`, which
+is read from the solution folder or the nearest folder above it. With the option off (the default), each SDK that has a version gets
+one `GEN009` warning per SDK, version and reason. The message names the SDK, its version,
+and the undefined properties that the projects read after its import, which the SDK may define. Nothing outside the repository is
+read.
+
+With `"read": true`, slnfgen reads the `sdk/Sdk.props` and `sdk/Sdk.targets` of the exact version, from the NuGet package folder, and
+the files that they import, as it reads other imports (10 MB per file, and the same limits on imports). A property that the SDK
+defines is then known, and it is not reported as undefined.
+
+- `packageFolder` is the NuGet global packages folder, which holds `<id>/<version>/sdk`. A relative path is relative to the config
+  file, and `~` is the user's home folder. Without it, the folder is `NUGET_PACKAGES` when that environment variable is set, and
+  `~/.nuget/packages` otherwise. The environment variable is read only for this default.
+- The id is lowercased, and the version is written as NuGet lays it out. A version that is not an exact NuGet version (a range, a
+  wildcard or a path separator), and a name that is not a plain NuGet id, are not read.
+- slnfgen never restores, downloads, runs or writes anything for an SDK. A package that is not in the folder gives a `GEN009` that
+  says so. Restore the repository once with the normal build tools, so that the package is in the folder.
+- A folder, file or name on the way that is a symbolic link is not followed, and the SDK is reported as `GEN009`. A file that is not
+  a regular file (a folder, a device or a named pipe) is not read.
+- A version that the import does not give, and that no `global.json` pin gives, is not read, and nothing is reported for it.
 
 ## Filter fields
 
@@ -158,7 +243,7 @@ A config in a subfolder of the solution folder is the common case where this mat
 
 - Two names are built in. `$(MSBuildThisFileDirectory)` is the folder of the project file, with a trailing slash. `$(MSBuildProjectDirectory)` is the folder of the project file, without one.
 - Substitution is textual, so a value without a trailing separator joins to the characters that follow it. Use a path value with a trailing separator, or write the separator in the project file.
-- Trade-off of `properties`: `RepoRoot` alone is enough for most references. A reference whose condition reads a property that the SDK or Arcade defines, such as `TargetFramework`, needs that property here too. On dotnet/aspnetcore, `RepoRoot` alone finds 80 of 87 projects in the affected samples (92%), and adding `TargetFramework` finds 119 of 120 projects over all samples (99.2%); see the accuracy tests.
+- `RepoRoot` is enough for most references. A reference whose condition reads a property that the SDK or Arcade defines, such as `TargetFramework`, is evaluated over the configurations, platforms and frameworks that the project declares. Set `TargetFramework`, `Configuration` or `Platform` under `properties` only to fix that dimension (see [Dimensions](#dimensions)).
 - A name that is not defined counts as empty. When a statement that can change a `ProjectReference` reads it, it is reported as one `GEN007` warning per run that gives the count and the first ten names; `-v` and the JSON `details` list every name with its first use. Set it under `properties` if the value matters.
 - Environment variables are not read. A name such as `TF_BUILD` is undefined unless it is set under `properties`, so the output does not depend on the machine it runs on. For CI behaviour, set it under `properties`.
 - A `properties` value applies to every project of the solution, not only to the one that needs it. For a value that is specific to one project, define it in that project file instead. This is a known trade-off until per-project evaluation is available. For example, a global `TargetFramework` gives an extra edge to a netstandard project that a build would not reference.
@@ -216,7 +301,7 @@ The config file, the `.slnf` files, the solution and the project files must be r
 | Config file and `.slnf` files | 10 MB |
 | Solution and project files | 100 MB |
 
-A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2. A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
+A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2 (`doctor` reports it as the error finding `DOC010` and exits 3). A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
 
 The `.slnf` path that `generate` writes is checked too. A folder, a device or a named pipe at that path stops the run with exit code 5, in `--dry-run` and `--check` as well, because a write would replace it.
 
@@ -226,5 +311,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Wildcards in `Include` are not expanded (`GEN002`). Item transforms and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
+- Item transforms (`@()`, `%()`) and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). A `msbuildSdks` SDK is not read unless the option is on (see `GEN009`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

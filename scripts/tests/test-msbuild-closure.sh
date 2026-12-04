@@ -401,3 +401,175 @@ test_msbuild_closure_json_refuses_a_new_file_in_a_folder_linked_into_the_reposit
     assert_contains "--json must not be inside the repository" "$CAPTURED_OUT"
     assert_no_file "$repo/sub/new.json"
 }
+
+# Writes the configuration repository: Directory.Build.props sets SeenInProps under Debug, and adds a reference of A under
+# Debug (Analyzers), under Release (RelOnly) and when SeenInProps is set (PropsSeen). The SDK sets Configuration after this
+# file, so the default evaluation sees Debug only in the item conditions, and never SeenInProps.
+make_configuration_repo() {
+    local repo="$1"
+    mkdir -p "$repo/A" "$repo/Analyzers" "$repo/RelOnly" "$repo/PropsSeen"
+    cat > "$repo/Directory.Build.props" << 'EOF'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'"><SeenInProps>true</SeenInProps></PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'A' and '$(Configuration)' == 'Debug'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Analyzers/Analyzers.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'A' and '$(Configuration)' == 'Release'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)RelOnly/RelOnly.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'A' and '$(SeenInProps)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)PropsSeen/PropsSeen.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+    write_sdk_project "$repo/A/A.csproj"
+    write_sdk_project "$repo/Analyzers/Analyzers.csproj"
+    write_sdk_project "$repo/RelOnly/RelOnly.csproj"
+    write_sdk_project "$repo/PropsSeen/PropsSeen.csproj"
+}
+
+test_msbuild_closure_union_sees_configuration_from_the_first_statement()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    local projects=(A/A.csproj Analyzers/Analyzers.csproj PropsSeen/PropsSeen.csproj RelOnly/RelOnly.csproj)
+    make_configuration_repo "$repo"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects "${projects[@]}" --start A --json "$SCRATCH/default.json"
+    assert_status 0
+    assert_eq "A/A.csproj Analyzers/Analyzers.csproj" "$(closure_of "$SCRATCH/default.json" A/A.csproj)"
+    assert_eq "[]" "$(json_value "$SCRATCH/default.json" tool union)"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects "${projects[@]}" --start A \
+        --union Configuration=Debug,Release --json "$SCRATCH/union.json"
+    assert_status 0
+    assert_eq "A/A.csproj Analyzers/Analyzers.csproj PropsSeen/PropsSeen.csproj RelOnly/RelOnly.csproj" \
+        "$(closure_of "$SCRATCH/union.json" A/A.csproj)"
+    assert_eq '["Configuration=Debug,Release"]' "$(json_value "$SCRATCH/union.json" tool union)"
+    # Each edge names the combinations that added it, and the file that defines it.
+    assert_eq '{"combinations": ["Configuration=Debug"], "definedBy": "Directory.Build.props", "inScope": true, "to": "Analyzers/Analyzers.csproj"}
+{"combinations": ["Configuration=Debug"], "definedBy": "Directory.Build.props", "inScope": true, "to": "PropsSeen/PropsSeen.csproj"}
+{"combinations": ["Configuration=Release"], "definedBy": "Directory.Build.props", "inScope": true, "to": "RelOnly/RelOnly.csproj"}' \
+        "$(edges_of "$SCRATCH/union.json" A/A.csproj)"
+}
+
+test_msbuild_closure_union_varies_platform_and_target_frameworks()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    mkdir -p "$repo/P" "$repo/Q" "$repo/M" "$repo/N"
+    cat > "$repo/P/P.csproj" << 'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup Condition="'$(Platform)' == 'ARM64'">
+    <ProjectReference Include="../Q/Q.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+    write_sdk_project "$repo/Q/Q.csproj"
+    write_sdk_project "$repo/N/N.csproj"
+    cat > "$repo/M/M.csproj" << 'EOF'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFrameworks>net10.0;net9.0</TargetFrameworks></PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0'">
+    <ProjectReference Include="../N/N.csproj" />
+  </ItemGroup>
+</Project>
+EOF
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects P/P.csproj Q/Q.csproj M/M.csproj N/N.csproj \
+        --union Platform=x64,ARM64 --json "$SCRATCH/out.json"
+    assert_status 0
+    assert_eq "P/P.csproj Q/Q.csproj" "$(closure_of "$SCRATCH/out.json" P/P.csproj)"
+    assert_eq '{"combinations": ["Platform=ARM64"], "definedBy": "P/P.csproj", "inScope": true, "to": "Q/Q.csproj"}' \
+        "$(edges_of "$SCRATCH/out.json" P/P.csproj)"
+    # The inner evaluation of M for net9.0 runs under each platform, and the edge names both combinations.
+    assert_eq "M/M.csproj N/N.csproj" "$(closure_of "$SCRATCH/out.json" M/M.csproj)"
+    assert_eq '{"combinations": ["Platform=ARM64,TargetFramework=net9.0", "Platform=x64,TargetFramework=net9.0"], "definedBy": "M/M.csproj", "inScope": true, "to": "N/N.csproj"}' \
+        "$(edges_of "$SCRATCH/out.json" M/M.csproj)"
+}
+
+test_msbuild_closure_union_usage_errors_exit_2()
+{
+    local repo="$SCRATCH/repo"
+    local bad
+    local values
+    make_synthetic_repo "$repo"
+
+    # Each case names its own message, so that a usage error from argparse (which also says --union) does not pass.
+    for bad in "Configuration|--union expects NAME=V1,V2" "Configuration=|--union expects NAME=V1,V2" \
+        "Configuration=Debug,,Release|--union expects NAME=V1,V2" "Bad;Name=1,2|--union expects NAME=V1,V2" \
+        "Configuration=Debug,Debug|--union lists a value twice" \
+        "TargetFramework=net8.0,net9.0|--union cannot name TargetFramework"; do
+        capture python3 "$msbuild_tool" --repo "$repo" --projects A/A.csproj --union "${bad%%|*}"
+        assert_status 2
+        assert_contains "${bad#*|}" "$CAPTURED_OUT"
+    done
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects A/A.csproj --union Configuration=Debug --union Configuration=Release
+    assert_status 2
+    assert_contains "--union names Configuration twice" "$CAPTURED_OUT"
+
+    capture python3 "$msbuild_tool" --repo "$repo" --projects A/A.csproj --union Configuration=Debug --property Configuration=Release
+    assert_status 2
+    assert_contains "--union and --property both set Configuration" "$CAPTURED_OUT"
+
+    # 65 values of one property are more than the 64 combinations that one project may need.
+    values="$(seq -s, -f 'c%g' 1 65)"
+    capture python3 "$msbuild_tool" --repo "$repo" --projects A/A.csproj --union "Configuration=$values"
+    assert_status 2
+    assert_contains "--union has 65 combinations; the limit is 64" "$CAPTURED_OUT"
+}
+
+# Prints the start projects of the closures of the JSON output, sorted: $1 JSON file.
+starts_of() {
+    python3 -c 'import json, sys
+print(" ".join(sorted(json.load(open(sys.argv[1]))["closures"])))' "$1"
+}
+
+test_msbuild_closure_solution_evaluates_every_project_file_entry()
+{
+    require_dotnet
+    local repo="$SCRATCH/repo"
+    mkdir -p "$repo/Core" "$repo/Lib" "$repo/Stub"
+    write_sdk_project "$repo/Core/Core.csproj"
+    # An MSBuild project with an extension that the solution reader used to drop.
+    cat > "$repo/Lib/Lib.msbuildproj" << 'EOF_PROJECT'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+</Project>
+EOF_PROJECT
+    cat > "$repo/Stub/Stub.ilproj" << 'EOF_PROJECT'
+<Project>
+  <ItemGroup><ProjectReference Include="../Core/Core.csproj" /></ItemGroup>
+</Project>
+EOF_PROJECT
+    # A web site entry (its path is an address) and a solution folder are listed, and neither is a project file.
+    cat > "$repo/Web.sln" << 'EOF_SOLUTION'
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Core", "Core\Core.csproj", "{11111111-1111-1111-1111-111111111111}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Lib", "Lib\Lib.msbuildproj", "{22222222-2222-2222-2222-222222222222}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Stub", "Stub\Stub.ilproj", "{33333333-3333-3333-3333-333333333333}"
+EndProject
+Project("{E24C65DC-7377-472B-9ABA-BC803B73C61A}") = "Web", "http://localhost:3961", "{44444444-4444-4444-4444-444444444444}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{55555555-5555-5555-5555-555555555555}"
+EndProject
+Global
+EndGlobal
+EOF_SOLUTION
+
+    capture python3 "$msbuild_tool" --repo "$repo" --solution Web.sln --json "$SCRATCH/out.json"
+    assert_status 0
+    assert_eq "Core/Core.csproj Lib/Lib.msbuildproj Stub/Stub.ilproj" "$(starts_of "$SCRATCH/out.json")"
+    assert_eq "Core/Core.csproj Stub/Stub.ilproj" "$(closure_of "$SCRATCH/out.json" Stub/Stub.ilproj)"
+    assert_eq "Core/Core.csproj Lib/Lib.msbuildproj" "$(closure_of "$SCRATCH/out.json" Lib/Lib.msbuildproj)"
+
+    # A start by file name finds the entry of an extension that the solution used to drop.
+    capture python3 "$msbuild_tool" --repo "$repo" --solution Web.sln --start Stub --json "$SCRATCH/one.json"
+    assert_status 0
+    assert_eq "Stub/Stub.ilproj" "$(starts_of "$SCRATCH/one.json")"
+}

@@ -11,7 +11,9 @@ namespace SlnfGen.IntegrationTests.Performance;
 /// every thread of the process and how long it takes. Only the first warm-up run writes the filter files; later runs find
 /// them unchanged, which is the steady state of a repeated run.
 /// </summary>
-internal sealed class GenerateMeasurement(string configPath)
+/// <param name="configPath">The configuration file of the fixture.</param>
+/// <param name="collectEvidence">True to collect the evidence of the findings, as a run with a JSON report does.</param>
+internal sealed class GenerateMeasurement(string configPath, bool collectEvidence = false)
 {
     private readonly IGenerateFiltersUseCase useCase = new ServiceCollection()
         .AddSlnfGen()
@@ -54,7 +56,8 @@ internal sealed class GenerateMeasurement(string configPath)
             DryRun: false,
             ShowDiff: false,
             CheckOnly: false,
-            Parallelism: parallelism);
+            Parallelism: parallelism,
+            CollectEvidence: collectEvidence);
         Result<GenerationReport> result = useCase.Execute(request, CancellationToken.None);
         if (!result.TryGetValue(out GenerationReport? report) || report.Filters.Count == 0)
         {

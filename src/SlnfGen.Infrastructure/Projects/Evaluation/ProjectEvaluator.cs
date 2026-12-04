@@ -6,7 +6,8 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <summary>
 /// Evaluates one project: the slice of its own statements and of the imports they lead to, then its item groups, and turns the
 /// result into the references that the graph uses. The slice holds only what can change a ProjectReference, so nothing else is
-/// evaluated or reported.
+/// evaluated or reported. A project whose slice reads a dimension (the configuration, the platform or the target framework) is
+/// evaluated for each combination of its values, as a solution build does, and its references are the union.
 /// </summary>
 /// <param name="run">The run that shares the parsed files and the answers about the disk.</param>
 /// <param name="solutionDirectory">The folder of the solution, which the references are relative to.</param>
@@ -18,12 +19,6 @@ internal sealed class ProjectEvaluator(
     IReadOnlyDictionary<string, string> configuredProperties,
     IReadOnlySet<ProjectPath>? solutionProjects)
 {
-    // Each pass that starts again has reached a file that no earlier pass reached, by following an import, and a pass follows
-    // at most 64 files, so the inputs we know of end within 65 passes. The limit is a guard: past it, the files of the last
-    // pass that were not read are reported and the project is finished with what was read.
-    private const int MaxPasses = 65;
-    private static readonly string MaxPassesText = MaxPasses.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
     /// <summary>
     /// Evaluates a parsed project.
     /// </summary>
@@ -35,73 +30,54 @@ internal sealed class ProjectEvaluator(
     {
         var source = SourceFile.Of(fullPath);
         var body = FileOutline.Of(document.Body, source, run);
-        ChainRelevance chain = run.Chains.For(ChainKeyOf(body, source), run);
-        List<string> reached = [];
-        for (int pass = 1; ; pass++)
+        GlobalNames globals = run.ChainKeys.NamesOf(configuredProperties);
+        ChainRelevance chain = run.Chains.For(run.ChainKeys.For(body, source, run, globals), run);
+        EvaluationPasses passes = new(run, solutionDirectory, solutionProjects, document, source, body, chain, globals);
+        IReadOnlyList<string> systems = DimensionValues.SystemsOf(configuredProperties);
+        IReadOnlyList<string> otherSystems = run.SharesSystems && systems.Count > 1 ? [.. systems.Skip(1)] : [];
+        ProjectState first = passes.Evaluate(
+            passes.FirstScope(),
+            DimensionValues.FirstEvaluation(configuredProperties, systems[0]),
+            scope => DimensionUse.KeepsMarks(scope, configuredProperties),
+            otherSystems,
+            out ProjectScope scope);
+        var use = DimensionUse.Of(scope.Names, configuredProperties);
+        if (IsComplete(use, first, otherSystems.Count))
         {
-            run.CountPass();
-            var scope = ProjectScope.Of(chain, body, reached, run, configuredProperties);
-            ProjectState state = new(source, solutionDirectory, run, configuredProperties, scope, body, solutionProjects);
-            NoteExternalImports(body, state);
-            state.ImportChain.Add(source.FullPath);
-            IReadOnlyList<Statement> slice = new StatementSlicer(scope.Names, body, run).Slice(document.Body);
-            new PropertyPass(state).Walk(slice, source, Verdict.True, level: 0);
-            if (scope.Misses.Count == 0 || pass == MaxPasses)
-            {
-                NoteUnreadMisses(scope, state);
-                new ItemPass(state).Run();
-                return Collect(state, project);
-            }
-
-            reached.AddRange(scope.Misses);
+            return Collect(first, project);
         }
+
+        return new EvaluationWalk(run, passes, solutionDirectory, configuredProperties, use, source, scope, systems).Run(first, project);
     }
 
     /// <summary>
-    /// Reports the files of the last pass that were not read because the pass limit was reached. A pass that ends normally
-    /// has none.
+    /// Tells whether the first evaluation gives the project's references on its own: no dimension is enumerated, or only the
+    /// operating systems, and the other systems took the first evaluation as it is, so they add no edge, finding or GEN010.
     /// </summary>
-    private static void NoteUnreadMisses(ProjectScope scope, ProjectState state)
+    private bool IsComplete(DimensionUse use, ProjectState first, int otherSystems)
     {
-        if (scope.Misses.Count > 0)
+        if (!use.Any)
         {
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.ImportLimit,
-                scope.Misses[0],
-                line: 0,
-                "the evaluation found new imported files in {0} passes, so the rest is not read",
-                MaxPassesText);
-        }
-    }
-
-    private ChainKey ChainKeyOf(FileOutline body, SourceFile source)
-    {
-        bool props = false;
-        bool targets = false;
-        foreach (OutlineSite site in body.Imports)
-        {
-            var import = (ImportStatement)site.Statement;
-            props |= import.Kind == ImportKind.CommonProps;
-            targets |= import.Kind == ImportKind.CommonTargets;
+            return true;
         }
 
-        return run.ChainKeys.For(source.Directory, props, targets, run, configuredProperties);
-    }
-
-    private static void NoteExternalImports(FileOutline body, ProjectState state)
-    {
-        foreach (OutlineSite site in body.Imports)
+        if (use.Configuration || use.Platform || FrameworkDimension.IsCrossTargeting(first.Properties))
         {
-            var import = (ImportStatement)site.Statement;
-            if (import.Kind == ImportKind.External)
-            {
-                state.Diagnostics.Reference(
-                    UnresolvedReferenceKind.Import,
-                    import.ProjectText,
-                    "imported file is not scanned for references",
-                    import.Line);
-            }
+            return false;
         }
+
+        if (!use.OperatingSystem)
+        {
+            return true;
+        }
+
+        if (first.Views is not { SharesEverything: true })
+        {
+            return false;
+        }
+
+        run.Dimensions.Count(EvaluationDimension.SharedOperatingSystem, otherSystems);
+        return true;
     }
 
     private ProjectReferences Collect(ProjectState state, ProjectPath project)
@@ -117,6 +93,7 @@ internal sealed class ProjectEvaluator(
             collector.AddUnresolved(finding);
         }
 
+        state.Diagnostics.Log?.AddTo(collector: collector, isOuter: false);
         return collector.Build(project);
     }
 }

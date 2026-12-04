@@ -22,4 +22,16 @@ public sealed class SdkPerformanceTests
     {
         GenerateBudgetChecks.StaysWithinBudget("sdk", RegressionBudget.ParallelWorkers);
     }
+
+    [Fact]
+    public void GenerateRunWithEvidence_StaysWithinTheEvidenceBudget()
+    {
+        GenerateBudgetChecks.StaysWithinEvidenceBudget("sdk", RegressionBudget.SingleThreadWorkers);
+    }
+
+    [Fact]
+    public void GenerateRunWithEvidenceAndParallelReading_StaysWithinTheEvidenceBudget()
+    {
+        GenerateBudgetChecks.StaysWithinEvidenceBudget("sdk", RegressionBudget.ParallelWorkers);
+    }
 }

@@ -43,7 +43,7 @@ public sealed class ChainSliceTests : IDisposable
         string? props = run.Probes.FileAbove("Directory.Build.props", folder);
         string? targets = run.Probes.FileAbove("Directory.Build.targets", folder);
 
-        ChainRelevance chain = run.Chains.For(new ChainKey(props, targets, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)), run);
+        ChainRelevance chain = run.Chains.For(new ChainKey(props, targets, GlobalNames.Of(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase))), run);
         IReadOnlyList<Statement> slice = SliceOf(run, props!, chain.Names);
 
         chain.Names.Contains("Flavour").ShouldBeTrue();

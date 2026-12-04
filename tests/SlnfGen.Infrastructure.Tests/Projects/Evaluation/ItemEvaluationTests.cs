@@ -62,7 +62,7 @@ public sealed class ItemEvaluationTests : IDisposable
     {
         solution.WriteText(ProjectPath, SdkProject("""
             <ItemGroup><ProjectReference Include="A.csproj" /></ItemGroup>
-            <ItemGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))"><ProjectReference Remove="A.csproj" /></ItemGroup>
+            <ItemGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))"><ProjectReference Remove="A.csproj" /></ItemGroup>
             """));
 
         ProjectReferences references = Read(solution, ProjectPath);
@@ -113,7 +113,8 @@ public sealed class ItemEvaluationTests : IDisposable
     [Fact]
     public void ItemTransformInInclude_HasNoEdgeAndIsReported()
     {
-        WriteItems("<ProjectReference Include=\"@(Other)\" />");
+        // A whole list that no item declares is empty, as in MSBuild (scenario 91); a transform is never evaluated.
+        WriteItems("<ProjectReference Include=\"@(Other->'%(FullPath)')\" />");
 
         ProjectReferences references = Read(solution, ProjectPath);
 

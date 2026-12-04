@@ -26,8 +26,8 @@ internal sealed class TextInitReportRenderer(IAnsiConsole console) : IInitReport
             return;
         }
 
-        console.MarkupLine($"[green]Created[/] {TextFormatting.Escape(result.ConfigPath)}");
-        console.MarkupLine($"Solution: {TextFormatting.Escape(result.SolutionPath)}");
+        console.MarkupLine($"[green]Created[/] {TextFormatting.EscapeLine(result.ConfigPath)}");
+        console.MarkupLine($"Solution: {TextFormatting.EscapeLine(result.SolutionPath)}");
         console.MarkupLine("Next: run [bold]slnfgen generate[/] to write the filters.");
     }
 }

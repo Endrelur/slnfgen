@@ -30,20 +30,29 @@ internal sealed class ProjectScope(RelevantNames names, IReadOnlySet<string> cha
     }
 
     /// <summary>
+    /// Makes a scope with the same names and files and no misses, for a further evaluation of the project.
+    /// </summary>
+    /// <returns>The scope.</returns>
+    public ProjectScope Again()
+    {
+        return new ProjectScope(names, chainFiles, extraFiles);
+    }
+
+    /// <summary>
     /// Makes the scope of a project.
     /// </summary>
     /// <param name="chain">The relevance of the project's chain.</param>
     /// <param name="body">The outline of the project file.</param>
     /// <param name="reached">The files outside the chain that earlier evaluations of the project reached.</param>
     /// <param name="run">The run.</param>
-    /// <param name="configured">The properties that the configuration sets.</param>
+    /// <param name="globals">The names of the global properties.</param>
     /// <returns>The scope.</returns>
     public static ProjectScope Of(
         ChainRelevance chain,
         FileOutline body,
         IReadOnlyList<string> reached,
         EvaluationRun run,
-        IReadOnlyDictionary<string, string> configured)
+        GlobalNames globals)
     {
         List<FileOutline> extras = [body];
         HashSet<string> extraFiles = new(ImportPaths.Comparer);
@@ -62,8 +71,8 @@ internal sealed class ProjectScope(RelevantNames names, IReadOnlySet<string> cha
         }
 
         RelevantNames names = run.AllPropertyNames is { } all
-            ? new RelevantNames(new HashSet<string>(all, StringComparer.OrdinalIgnoreCase))
-            : new ProjectRelevance(chain, extras, run, configured).Names();
+            ? new RelevantNames(new HashSet<string>(all, StringComparer.OrdinalIgnoreCase), allItemLists: true)
+            : new ProjectRelevance(chain, extras, run, globals).Names();
         return new ProjectScope(names, chain.Files, extraFiles);
     }
 

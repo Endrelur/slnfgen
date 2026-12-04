@@ -12,6 +12,7 @@ internal sealed class EvaluationMemo
 {
     private readonly ConcurrentDictionary<Place, MemoSlot> slots = new();
     private int evaluations;
+    private int viewEvaluations;
 
     /// <summary>
     /// Gets how many conditions and values of imported files were evaluated rather than taken from an earlier evaluation.
@@ -19,18 +20,25 @@ internal sealed class EvaluationMemo
     public int Evaluations => Volatile.Read(ref evaluations);
 
     /// <summary>
+    /// Gets how many of the evaluations were made for an operating system other than the first, in an evaluation that the
+    /// systems share.
+    /// </summary>
+    public int ViewEvaluations => Volatile.Read(ref viewEvaluations);
+
+    /// <summary>
     /// Evaluates a condition, or returns the outcome of an earlier evaluation with the same inputs.
     /// </summary>
     /// <param name="node">The parsed condition.</param>
     /// <param name="scope">What the condition is evaluated against.</param>
     /// <param name="inputs">A buffer for the input values of the project.</param>
+    /// <param name="forView">True when the condition is evaluated for an operating system other than the first.</param>
     /// <returns>The verdict.</returns>
-    public Verdict Condition(ConditionNode node, ConditionScope scope, MemoInputs inputs)
+    public Verdict Condition(ConditionNode node, ConditionScope scope, MemoInputs inputs, bool forView = false)
     {
         MemoSlot slot = slots.GetOrAdd(new Place(node, scope.File, scope.Line), static place => MemoSlot.For(place.Node));
         if (slot.IsVolatile)
         {
-            Interlocked.Increment(ref evaluations);
+            Count(forView);
             return node.Evaluate(scope);
         }
 
@@ -42,7 +50,7 @@ internal sealed class EvaluationMemo
             return known.Verdict;
         }
 
-        Interlocked.Increment(ref evaluations);
+        Count(forView);
         scope.Expander.StartRecording();
         Verdict verdict = node.Evaluate(scope);
         slot.Add(new MemoEntry(current.ToArray(), existsDirectory, verdict, default, scope.Expander.StopRecording()));
@@ -57,13 +65,20 @@ internal sealed class EvaluationMemo
     /// <param name="file">The file that holds the value.</param>
     /// <param name="line">The line of the value.</param>
     /// <param name="inputs">A buffer for the input values of the project.</param>
+    /// <param name="forView">True when the value is expanded for an operating system other than the first.</param>
     /// <returns>The value.</returns>
-    public ValueOutcome Value(Template template, TemplateExpander expander, SourceFile file, int line, MemoInputs inputs)
+    public ValueOutcome Value(
+        Template template,
+        TemplateExpander expander,
+        SourceFile file,
+        int line,
+        MemoInputs inputs,
+        bool forView = false)
     {
         MemoSlot slot = slots.GetOrAdd(new Place(template, file, line), static place => MemoSlot.For(place.Node));
         if (slot.IsVolatile)
         {
-            Interlocked.Increment(ref evaluations);
+            Count(forView);
             return expander.Expand(template, file, line);
         }
 
@@ -74,11 +89,20 @@ internal sealed class EvaluationMemo
             return known.Value;
         }
 
-        Interlocked.Increment(ref evaluations);
+        Count(forView);
         expander.StartRecording();
         ValueOutcome value = expander.Expand(template, file, line);
         slot.Add(new MemoEntry(current.ToArray(), ExistsDirectory: null, Verdict.True, value, expander.StopRecording()));
         return value;
+    }
+
+    private void Count(bool forView)
+    {
+        Interlocked.Increment(ref evaluations);
+        if (forView)
+        {
+            Interlocked.Increment(ref viewEvaluations);
+        }
     }
 
     private static void Replay(MemoEntry entry, TemplateExpander expander, SourceFile file, int line)

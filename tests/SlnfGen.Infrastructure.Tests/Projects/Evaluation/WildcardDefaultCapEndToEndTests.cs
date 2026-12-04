@@ -31,6 +31,9 @@ public sealed class WildcardDefaultCapEndToEndTests : IDisposable
     [Fact]
     public async Task Read_WildcardMatchingMoreThanTheDefaultCap_IsCappedWithOneWarningAndFollowsNone()
     {
+        // Writing so many files takes minutes on Windows (the Infrastructure project took 5m08s on the Windows runner). The
+        // cap itself is tested on every platform by the expander tests, with a small cap.
+        PlatformSkips.SkipOnWindows("it writes more than 10,000 files, which takes minutes on Windows");
         for (int index = 1; index <= Files; index++)
         {
             solution.WriteText($"Libs/Lib{index:D5}.csproj", string.Empty);

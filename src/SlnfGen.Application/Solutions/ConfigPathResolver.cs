@@ -11,8 +11,13 @@ namespace SlnfGen.Application.Solutions;
 internal sealed class ConfigPathResolver(SlnfGenConfig config)
 {
     private readonly ProjectPath configDirectory = ProjectPath.From(config.ConfigDirectory);
-    private readonly IReadOnlyDictionary<string, string> resolvedProperties =
-        PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties);
+    private const string HomePrefix = "~";
+
+    private readonly IReadOnlyDictionary<string, string> resolvedProperties = WithMSBuildSdks(
+        WithOperatingSystems(
+            PropertyValueResolver.ResolveAll(ProjectPath.From(config.ConfigDirectory), config.Properties),
+            config.OperatingSystems),
+        config);
 
     /// <summary>
     /// Gets the property values that project references substitute, with every path resolved against the folder of the
@@ -20,6 +25,57 @@ internal sealed class ConfigPathResolver(SlnfGenConfig config)
     /// created, because every solution of a run uses the same values.
     /// </summary>
     public IReadOnlyDictionary<string, string> ResolvedProperties => resolvedProperties;
+
+    /// <summary>
+    /// Adds the package folder of the msbuildSdks option when the option reads SDKs. An absent folder is empty (the NuGet default,
+    /// which the reader finds); a folder that starts with ~ is kept for the reader, which knows the user's home; another folder is
+    /// resolved against the folder of the configuration file.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string> WithMSBuildSdks(IReadOnlyDictionary<string, string> resolved, SlnfGenConfig config)
+    {
+        if (config.MSBuildSdks is not { Read: true } option)
+        {
+            return resolved;
+        }
+
+        string? folder = option.PackageFolder?.Trim();
+        if (folder is null)
+        {
+            // Empty is the NuGet default for the user, which the reader finds (NUGET_PACKAGES, else ~/.nuget/packages).
+            return new Dictionary<string, string>(resolved, StringComparer.OrdinalIgnoreCase)
+            {
+                [SlnfGenConfig.MSBuildSdksFolderProperty] = string.Empty,
+            };
+        }
+
+        bool fromHome = string.Equals(folder, HomePrefix, StringComparison.Ordinal)
+            || folder.StartsWith(HomePrefix + "/", StringComparison.Ordinal)
+            || folder.StartsWith(HomePrefix + "\\", StringComparison.Ordinal);
+        string value = fromHome
+            ? folder
+            : ProjectPath.From(config.ConfigDirectory).Combine(folder).Value;
+        Dictionary<string, string> withFolder = new(resolved, StringComparer.OrdinalIgnoreCase)
+        {
+            [SlnfGenConfig.MSBuildSdksFolderProperty] = value,
+        };
+        return withFolder;
+    }
+
+    private static IReadOnlyDictionary<string, string> WithOperatingSystems(
+        IReadOnlyDictionary<string, string> resolved,
+        IReadOnlyList<string>? operatingSystems)
+    {
+        if (operatingSystems is null)
+        {
+            return resolved;
+        }
+
+        Dictionary<string, string> withSystems = new(resolved, StringComparer.OrdinalIgnoreCase)
+        {
+            [SlnfGenConfig.OperatingSystemsProperty] = string.Join(';', operatingSystems),
+        };
+        return withSystems;
+    }
 
     /// <summary>
     /// Gets the full path of the solution a filter uses.

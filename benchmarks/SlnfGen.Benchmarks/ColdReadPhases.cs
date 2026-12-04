@@ -68,7 +68,7 @@ internal sealed class ColdReadPhases
 
         var solutionDirectory = ProjectPath.From(model!.Directory);
         IReadOnlyDictionary<string, string> properties = PropertyValueResolver.ResolveAll(solutionDirectory, config!.Properties);
-        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false);
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false, collectEvidence: false);
         var reads = new List<Result<ProjectReferences>>();
         foreach (ProjectPath project in model.Projects)
         {
@@ -78,7 +78,7 @@ internal sealed class ColdReadPhases
         clock.Mark("read projects");
 
         var findings = new List<Finding>();
-        Result<ProjectGraph> built = new SolutionGraphAssembler(model.Projects, reads, findings).Build();
+        Result<ProjectGraph> built = new SolutionGraphAssembler(model.Projects, reads, findings, collectEvidence: false).Build();
         built.TryGetValue(out ProjectGraph? graph);
         clock.Mark("build graph");
         return new ColdReadPhases(config, configPath, graph!);

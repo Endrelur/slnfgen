@@ -13,6 +13,7 @@ namespace SlnfGen.Cli.Rendering.Json;
 [JsonSerializable(typeof(UpdateJsonDocument))]
 [JsonSerializable(typeof(InitJsonDocument))]
 [JsonSerializable(typeof(ErrorDocument))]
+[JsonSerializable(typeof(EvidenceJson))]
 [SuppressMessage(
     "Microsoft.Maintainability",
     "CA1506:AvoidExcessiveClassCoupling",

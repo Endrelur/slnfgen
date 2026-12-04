@@ -33,7 +33,7 @@ What each layer holds:
 
 | Layer | Holds |
 |---|---|
-| Domain | `Result` and `Error`, `ProjectPath`, `ProjectGraph`, `SelectionRule`, `FilterSpec`, `Finding`. |
+| Domain | `Result` and `Error`, `ProjectPath`, `ProjectGraph`, `SelectionRule`, `FilterSpec`, `Finding`, and the evidence types `FindingEvidence`, `EvidenceKind`, `EvidenceEdge`, `EvidenceSite` and `EvidenceDimension`. |
 | Contracts | The interfaces that the other layers use, such as `IConfigLoader`, `ISolutionReader`, `IFilterStore`, and the request and report types. |
 | Application | `GenerateFiltersUseCase`, `DoctorUseCase` with one class per check, `InitConfigUseCase`, `SelectionResolver`, `FilterDiffer`. All internal. |
 | Infrastructure | The JSON config loader and writer, the solution reader, the streaming project reader, the `.slnf` file store. All internal. |
@@ -41,7 +41,7 @@ What each layer holds:
 
 ## How a generate run flows
 
-The classes below are the ones a run passes through, in call order. Each arrow is a call; the Contracts interface at the end of a branch is what the class depends on. A run passes through twelve application classes and three static helpers. The table lists where each one lives.
+The classes below are the ones a run passes through, in call order. Each arrow is a call; the Contracts interface at the end of a branch is what the class depends on. The table lists the classes that a run passes through, and where each one lives.
 
 | Folder | Classes on the run | Static helpers |
 |---|---|---|
@@ -49,7 +49,7 @@ The classes below are the ones a run passes through, in call order. Each arrow i
 | `Application/Solutions` | `ConfigPathResolver`, `SolutionGraphLoader`, `ProjectReadRunner`, `SolutionGraphAssembler` | `PropertyValueResolver`, `SolutionFindings` |
 | `Application/Selection` | `SelectionResolver`, `SelectionRuleApplier`, `ProjectPatternMatcher`, `SelectionDiagnostics` | |
 | `Application/Diff` | `FilterDiffer` | |
-| `Application/Findings` | | `FindingCap` |
+| `Application/Findings` | | `FindingCap`, and `EvidenceBuilder` for a JSON report |
 
 1. **Parse.** Spectre.Console.Cli reads the arguments. `GenerateSettings` checks them and builds a `GenerateRequest`.
 2. **Use case.** `GenerateFiltersUseCase.Execute` calls `IConfigLoader.Load`. `JsonConfigLoader` reads the file, maps it to typed filters, and checks the rules (unique names, file names, a solution for each filter).
@@ -101,13 +101,45 @@ The graph has three parts:
 
 Cycles are found with an iterative version of Tarjan's strongly connected components algorithm. A cycle is a finding, not an error that stops the run.
 
+## Evaluating the project files
+
+The default reader parses each project file as XML, and it evaluates the statements that can change a `ProjectReference`. The
+evaluator lives in `Infrastructure/Projects/Evaluation`. It is a small evaluator, not MSBuild: properties are read in document order,
+conditions are decided true, false or unknown, items are kept when their condition cannot be decided, and imports are followed,
+literal and wildcard. Named item lists are evaluated when a `ProjectReference` reads them. Anything that it cannot decide is reported
+(`GEN006`, `GEN007`, `GEN002`) and never dropped silently.
+
+Only the slice of a project is evaluated: the statements that can change a reference, or that set a value that such a statement
+reads. The relevant names of a project are computed first, with the configured properties as the only global names. A statement that
+reads only values that are the same for every evaluation of the import chain is evaluated once per chain, and the result is shared
+between projects. The memo entries are keyed by the set of global names, so an evaluation made under one combination of dimension
+values is not reused for another combination whose inputs differ.
+
+Four dimensions can change what a statement reads: the target framework, the configuration, the platform and the operating system.
+A dimension is enumerated only when a statement of the slice reads it. The evaluations of a project are nested: the operating system
+is the outermost dimension, because it can change the framework list, then come the configuration and the platform, and then the
+target frameworks, which are read from each outer evaluation. The references of a project are the union over its evaluations, and a
+finding that several evaluations report is kept once. The number of evaluations is limited to 64 per project, and the limit is
+checked before each evaluation. The rules, the values and the limit are in [Dimensions](configuration.md#dimensions) and
+[Operating systems](configuration.md#operating-systems).
+
+Evidence is collected only for a JSON report. A run that writes text, and the library entry points, keep only what the findings need,
+so the text output does not pay for the facts that the JSON `evidence` array shows. The facts are sites that read an undefined
+property, the projects that reach a construct, and the edges that it keeps or adds. Each list is sorted and cut at its cap, as
+[the JSON output](commands.md#evidence-in-json-findings) describes.
+
+Wildcards are expanded against the disk, once per run and per pattern, with the same cache for an `Include` and an `Import`. An
+imported file found by a wildcard is read like a literal import, with the same size limit, depth and count of imports. Named item
+lists live in one evaluation and are never shared between projects. Their limits (entries, comparisons and removals) are stated in
+[Imported files](configuration.md#imported-files).
+
 ## Why read XML and not evaluate MSBuild
 
 The default reader parses the project file as XML. It does not run MSBuild.
 
 - The design research measured direct XML parsing at roughly 50 to 100 times faster than in-process MSBuild evaluation on the three large repositories it studied. Those numbers come from the research notes, not from this repository.
 - In the same research, in-process evaluation failed for all 594 aspnetcore projects unless a bootstrap build ran first.
-- The cost, in this version: references that come from imports are evaluated in-process by a small evaluator (properties, tri-state conditions, a few functions, items), not by MSBuild. Anything it cannot decide is reported (`GEN006`, `GEN007`, `GEN002`), so none is lost silently. Wildcards in `Include` are expanded against the disk, once per run and per pattern (`WildcardCache`), and only solution projects become edges. The evaluator adds allocation and time to every run; the numbers are in `docs/performance.md`, 'Cost of import following'.
+- The cost, in this version: references that come from imports, and project references that the body reads from a named item list, are evaluated in-process by a small evaluator (properties, tri-state conditions, a few functions, items), not by MSBuild. Anything it cannot decide is reported (`GEN006`, `GEN007`, `GEN002`), so none is lost silently. Wildcards in `Include` and in `Import` are expanded against the disk, once per run and per pattern (`WildcardCache`), and only solution projects become edges. The evaluator adds allocation and time to every run; the numbers are in `docs/performance.md`, 'Cost of import following' and 'Cost of the evaluation dimensions'.
 
 A full evaluation mode (`--evaluate`) is a later change. It is not built.
 

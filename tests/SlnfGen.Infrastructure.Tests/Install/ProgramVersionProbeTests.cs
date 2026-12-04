@@ -1,7 +1,9 @@
 using Shouldly;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Install;
+using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Install;
@@ -20,12 +22,10 @@ public sealed class ProgramVersionProbeTests
     private static readonly ProbeLimits OutputLimits = new(Timeout: TimeSpan.FromSeconds(30), MaxOutputBytes: 4096);
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void PrintsTheVersion_ReturnsTheTrimmedText()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "echo 0.2.0");
@@ -36,12 +36,10 @@ public sealed class ProgramVersionProbeTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void ExitsWithAnError_IsAFailureThatNamesTheExitCode()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "echo 0.2.0\nexit 1");
@@ -53,12 +51,10 @@ public sealed class ProgramVersionProbeTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void Hangs_IsStoppedAtTheTimeLimit()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "sleep 30");
@@ -73,12 +69,10 @@ public sealed class ProgramVersionProbeTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void PrintsMoreThanTheOutputLimit_IsAFailure()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "head -c 1048576 /dev/zero | tr '\\0' 'x'");
@@ -90,12 +84,10 @@ public sealed class ProgramVersionProbeTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void ReadsNoInput_BecauseItsInputIsClosed()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = WriteScript(temp, "if read line; then echo \"input: $line\"; else echo \"no input\"; fi");
@@ -106,12 +98,10 @@ public sealed class ProgramVersionProbeTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void NotExecutable_IsAFailureThatDoesNotStartTheProgram()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The programs are POSIX shell scripts, which Windows does not run.");
 
         using var temp = new TempDirectory();
         string program = temp.WriteText("slnfgen", "#!/bin/sh\necho 0.2.0\n");

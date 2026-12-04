@@ -103,11 +103,12 @@ public sealed class WildcardExpanderTests : IDisposable
     {
         folder.WriteText("Libs/A.csproj", string.Empty);
         WildcardCache cache = new(maxMatches: 10);
-        WildcardMatches first = cache.Get(Full("Libs/*.csproj"), []);
+        var allowance = new WalkAllowance(cache.Budget);
+        WildcardMatches first = cache.Get(Full("Libs/*.csproj"), [], allowance);
         folder.WriteText("Libs/B.csproj", string.Empty);
 
-        WildcardMatches second = cache.Get(Full("Libs/*.csproj"), []);
-        WildcardMatches withExclude = cache.Get(Full("Libs/*.csproj"), [Full("Libs/A.csproj")]);
+        WildcardMatches second = cache.Get(Full("Libs/*.csproj"), [], allowance);
+        WildcardMatches withExclude = cache.Get(Full("Libs/*.csproj"), [Full("Libs/A.csproj")], allowance);
 
         ReferenceEquals(first, second).ShouldBeTrue();
         second.Files.ShouldBeSamePathsAs([Full("Libs/A.csproj")]);

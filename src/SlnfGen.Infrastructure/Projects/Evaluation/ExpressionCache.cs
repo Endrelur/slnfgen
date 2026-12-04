@@ -9,7 +9,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 internal sealed class ExpressionCache
 {
     private readonly ConcurrentDictionary<string, Template> templates = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ConditionNode> conditions = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ParsedCondition> conditions = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Gets the parsed form of a value text.
@@ -33,16 +33,26 @@ internal sealed class ExpressionCache
     /// <returns>The condition, or null when there is none.</returns>
     public ConditionNode? Condition(string? text)
     {
+        return Parsed(text)?.Node;
+    }
+
+    /// <summary>
+    /// Gets the parsed form of a condition text with the names that it reads.
+    /// </summary>
+    /// <param name="text">The condition text, or null when the element has none.</param>
+    /// <returns>The condition, or null when there is none.</returns>
+    public ParsedCondition? Parsed(string? text)
+    {
         if (text is null)
         {
             return null;
         }
 
-        if (conditions.TryGetValue(text, out ConditionNode? known))
+        if (conditions.TryGetValue(text, out ParsedCondition? known))
         {
             return known;
         }
 
-        return conditions.GetOrAdd(text, ConditionParser.Parse(text));
+        return conditions.GetOrAdd(text, new ParsedCondition(ConditionParser.Parse(text)));
     }
 }

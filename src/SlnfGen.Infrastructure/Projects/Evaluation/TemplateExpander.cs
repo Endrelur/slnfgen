@@ -21,6 +21,7 @@ internal sealed class TemplateExpander(
     private static readonly ValueOutcome UndefinedMark = ValueOutcome.Unknown("\u0000undefined");
 
     private List<string>? recording;
+    private int markedReads;
 
     /// <summary>
     /// Gets the answers about the disk.
@@ -92,14 +93,91 @@ internal sealed class TemplateExpander(
             return ValueOutcome.Known(reserved);
         }
 
+        if (TryOperatingSystemVariable(name, out ValueOutcome system))
+        {
+            return system;
+        }
+
         if (environment.TryGet(name, out ValueOutcome value))
         {
+            if (environment.KeepsMarks && environment.TryGetMarked(name, out _))
+            {
+                markedReads++;
+            }
+
             return value;
         }
 
+        markedReads++;
         recording?.Add(name);
         diagnostics.Undefined(name, file, line);
         return ValueOutcome.Known(string.Empty);
+    }
+
+    /// <summary>
+    /// Tells whether a template reads a property that is undefined, or whose value read one.
+    /// </summary>
+    /// <param name="template">The parsed text.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <returns>True when the expanded text depends on an undefined property.</returns>
+    public bool ReadsUndefined(Template template, SourceFile file)
+    {
+        foreach (string name in template.ReadNames)
+        {
+            if (!ReservedProperties.TryValueOf(name, file, project, out _)
+                && !TryOperatingSystemVariable(name, out _)
+                && (!environment.TryGet(name, out _) || environment.TryGetMarked(name, out _)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Expands a template with each undefined part marked: an undefined property becomes the mark, a property whose value
+    /// read an undefined property gives its marked text, and a function that read one is marked as a whole.
+    /// </summary>
+    /// <param name="template">The parsed text, which <see cref="ReadsUndefined"/> said depends on an undefined property.</param>
+    /// <param name="file">The file that holds the text.</param>
+    /// <param name="line">The line of the element.</param>
+    /// <returns>The marked text, or null when the value is unknown.</returns>
+    public string? MarkedText(Template template, SourceFile file, int line)
+    {
+        StringBuilder builder = new();
+        foreach (TemplateSegment segment in template.Segments)
+        {
+            if (segment is LiteralSegment literal)
+            {
+                builder.Append(literal.Text);
+                continue;
+            }
+
+            if (segment is PropertySegment property && environment.TryGetMarked(property.Name, out string? marked))
+            {
+                builder.Append(marked);
+                continue;
+            }
+
+            int before = markedReads;
+            ValueOutcome piece = PieceOf(segment, file, line);
+            if (!piece.IsKnown)
+            {
+                return null;
+            }
+
+            if (markedReads == before)
+            {
+                builder.Append(piece.Text);
+            }
+            else
+            {
+                builder.Append(PropertyEnvironment.UndefinedMark);
+            }
+        }
+
+        return builder.ToString();
     }
 
     /// <summary>
@@ -107,12 +185,19 @@ internal sealed class TemplateExpander(
     /// </summary>
     /// <param name="name">The property name.</param>
     /// <param name="file">The file that holds the expression.</param>
-    /// <returns>The value, or a mark of its own when the property is not defined.</returns>
+    /// <returns>The value, or a mark of its own when the property is not defined. For the operating-system read, the value is
+    /// the system itself, because the functions tell linux and osx apart although $(OS) is Unix for both.</returns>
     public ValueOutcome Peek(string name, SourceFile file)
     {
         if (ReservedProperties.TryValueOf(name, file, project, out string reserved))
         {
             return ValueOutcome.Known(reserved);
+        }
+
+        if (TryOperatingSystemVariable(name, out _))
+        {
+            environment.TryGet(DimensionValues.OperatingSystemProperty, out ValueOutcome system);
+            return system;
         }
 
         return environment.TryGet(name, out ValueOutcome value) ? value : UndefinedMark;
@@ -135,6 +220,27 @@ internal sealed class TemplateExpander(
         List<string> names = recording ?? [];
         recording = null;
         return names;
+    }
+
+    /// <summary>
+    /// Gives $(OS) for the operating system of the evaluation: Windows_NT on Windows, Unix elsewhere. It is undefined while the
+    /// evaluation has no operating system, which only a statement outside the dimension can see, and it is not derived when the
+    /// configuration sets $(OS): the configured value is the global, as in MSBuild. The function name is always derived, so that
+    /// an undefined-name check counts it as defined when the evaluation has an operating system.
+    /// </summary>
+    private bool TryOperatingSystemVariable(string name, out ValueOutcome value)
+    {
+        if (!OperatingSystems.IsReadName(name)
+            || (string.Equals(name, OperatingSystems.ReadName, StringComparison.OrdinalIgnoreCase) && environment.IsConfigured(name))
+            || !environment.TryGet(DimensionValues.OperatingSystemProperty, out ValueOutcome system)
+            || !system.IsKnown)
+        {
+            value = UndefinedMark;
+            return false;
+        }
+
+        value = ValueOutcome.Known(OperatingSystems.VariableOf(system.Text!));
+        return true;
     }
 
     private ValueOutcome PieceOf(TemplateSegment segment, SourceFile file, int line)

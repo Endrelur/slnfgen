@@ -15,19 +15,21 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// </remarks>
 internal sealed class PropertyPass(ProjectState state)
 {
+    private readonly PropertyAssignment assignment = new(state);
     private const int MaxDepth = 16;
-    private const int MaxImports = 64;
+    /// <summary>
+    /// The most imported files that one property pass follows.
+    /// </summary>
+    internal const int MaxImports = 64;
     private const int MaxImportElements = 1_000;
     private const string DirectoryBuildPropsFile = "Directory.Build.props";
     private const string DirectoryBuildTargetsFile = "Directory.Build.targets";
+    private const string DirectoryBuildPropsFileProperty = "_DirectoryBuildPropsFile";
+    private const string DirectoryBuildTargetsFileProperty = "_DirectoryBuildTargetsFile";
     private const string PropsSwitch = "ImportDirectoryBuildProps";
     private const string TargetsSwitch = "ImportDirectoryBuildTargets";
     private const string PropsPathProperty = "DirectoryBuildPropsPath";
     private const string TargetsPathProperty = "DirectoryBuildTargetsPath";
-    private const string FrameworkProperty = "TargetFramework";
-    private const string FrameworksProperty = "TargetFrameworks";
-    private const string IdentifierProperty = "TargetFrameworkIdentifier";
-    private const string VersionProperty = "TargetFrameworkVersion";
     private const string TrueText = "true";
     private static readonly string MaxDepthText = MaxDepth.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static readonly string MaxImportsText = MaxImports.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -48,7 +50,7 @@ internal sealed class PropertyPass(ProjectState state)
             switch (statement)
             {
                 case PropertyStatement property:
-                    Assign(property, file, ambient);
+                    assignment.Assign(property, file, ambient);
                     break;
                 case BlockStatement { Kind: BlockKind.Items } items:
                     state.DeferredItems.Add(new DeferredItem(items, file, ambient));
@@ -67,28 +69,6 @@ internal sealed class PropertyPass(ProjectState state)
                     break;
             }
         }
-    }
-
-    private void Assign(PropertyStatement property, SourceFile file, Verdict ambient)
-    {
-        var condition = Verdict.And(ambient, state.ConditionOf(property.ConditionText, file, file.Directory, property.Line));
-        if (condition.IsFalse)
-        {
-            return;
-        }
-
-        ValueOutcome value;
-        if (condition.IsUnknown)
-        {
-            NoteUnknownCondition(file, property.Line, "the condition on property '{0}' could not be decided: {1}", property.Name, condition.Reason);
-            value = ValueOutcome.Unknown(condition.Reason);
-        }
-        else
-        {
-            value = state.Expand(property.ValueText, file, property.Line);
-        }
-
-        state.Properties.Assign(property.Name, value);
     }
 
     private void WalkBlock(BlockStatement block, SourceFile file, Verdict ambient, int level)
@@ -120,9 +100,11 @@ internal sealed class PropertyPass(ProjectState state)
         switch (import.Kind)
         {
             case ImportKind.CommonProps:
+                FollowSdk(import, file, ambient, level);
                 TriggerDirectoryBuild(DirectoryBuildKind.Props, ambient, level);
                 break;
             case ImportKind.CommonTargets:
+                FollowSdk(import, file, ambient, level);
                 TriggerDirectoryBuild(DirectoryBuildKind.Targets, ambient, level);
                 break;
             case ImportKind.External:
@@ -136,6 +118,33 @@ internal sealed class PropertyPass(ProjectState state)
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// Follows the Sdk.props or Sdk.targets of an SDK that global.json or the import pins to a version, when the msbuildSdks option
+    /// reads it from the package folder; otherwise reports the SDK as not read (GEN009). An SDK without a version, such as
+    /// Microsoft.NET.Sdk, keeps its meaning: the place of the Directory.Build import only.
+    /// </summary>
+    private void FollowSdk(ImportStatement import, SourceFile file, Verdict ambient, int level)
+    {
+        string? path = state.SdkFileOf(import);
+        if (path is null || IsBeyondElementBudget(file, import.Line))
+        {
+            return;
+        }
+
+        var condition = Verdict.And(ambient, state.ConditionOf(import.ConditionText, file, file.Directory, import.Line));
+        if (condition.IsFalse)
+        {
+            return;
+        }
+
+        if (condition.IsUnknown)
+        {
+            NoteUnknownCondition(file, import.Line, "the condition of the import could not be decided: {1}", string.Empty, condition.Reason);
+        }
+
+        LoadAndWalk(path, condition, level + 1, file.FullPath, import.Line);
     }
 
     private void FollowFile(ImportStatement import, SourceFile file, Verdict ambient, int level)
@@ -183,11 +192,7 @@ internal sealed class PropertyPass(ProjectState state)
 
         if (path.IndexOfAny(['*', '?']) >= 0)
         {
-            state.Diagnostics.Note(
-                UnresolvedReferenceKind.ImportUndecided,
-                file.FullPath,
-                import.Line,
-                "wildcards in an import are not expanded in this version; the file is not read");
+            FollowWildcard(import, file, path, condition, level);
             return;
         }
 
@@ -195,8 +200,21 @@ internal sealed class PropertyPass(ProjectState state)
         LoadAndWalk(full, condition, level + 1, file.FullPath, import.Line);
     }
 
+    /// <summary>
+    /// Follows a wildcard import: each file that the pattern matches is read at the place of the import, in import order, as a
+    /// literal import would be.
+    /// </summary>
+    private void FollowWildcard(ImportStatement import, SourceFile file, string pattern, Verdict condition, int level)
+    {
+        foreach (string match in state.WildcardFilesOf(file, pattern, import.Line))
+        {
+            LoadAndWalk(match, condition, level + 1, file.FullPath, import.Line);
+        }
+    }
+
     private void TriggerDirectoryBuild(DirectoryBuildKind kind, Verdict ambient, int level)
     {
+        state.Views?.CheckDirectReads();
         if (kind == DirectoryBuildKind.Props ? state.PropsDone : state.TargetsDone)
         {
             return;
@@ -205,11 +223,13 @@ internal sealed class PropertyPass(ProjectState state)
         if (kind == DirectoryBuildKind.Props)
         {
             state.PropsDone = true;
+            DefineSdkDefault(DirectoryBuildPropsFileProperty, DirectoryBuildPropsFile);
         }
         else
         {
             state.TargetsDone = true;
-            DeriveTargetFramework();
+            DefineSdkDefault(DirectoryBuildTargetsFileProperty, DirectoryBuildTargetsFile);
+            FrameworkDerivation.Derive(state.Properties);
         }
 
         string switchName = kind == DirectoryBuildKind.Props ? PropsSwitch : TargetsSwitch;
@@ -231,6 +251,19 @@ internal sealed class PropertyPass(ProjectState state)
         }
 
         LoadAndWalk(path, enabled, level + 1, state.Project.FullPath, 0);
+    }
+
+    /// <summary>
+    /// Sets the file name that the SDK defines for a Directory.Build file, when the name is still undefined or empty, as
+    /// Microsoft.Common.props and Microsoft.Common.targets do before they import the file. A value that a file set before
+    /// the import is kept.
+    /// </summary>
+    private void DefineSdkDefault(string property, string fileName)
+    {
+        if (!state.Properties.TryGet(property, out ValueOutcome current) || (current.IsKnown && current.Text!.Length == 0))
+        {
+            state.Properties.Assign(property, ValueOutcome.Known(fileName));
+        }
     }
 
     /// <summary>
@@ -293,7 +326,7 @@ internal sealed class PropertyPass(ProjectState state)
         if (!document.TryGetValue(out ProjectDocument? parsed))
         {
             document.TryGetError(out Error error);
-            state.Diagnostics.Note(UnresolvedReferenceKind.ImportUnreadable, fullPath, line, "{0}", error.Message);
+            state.Diagnostics.NoteUnreadImport(fullPath, line, error.Message);
             return;
         }
 
@@ -392,81 +425,6 @@ internal sealed class PropertyPass(ProjectState state)
         // The relevant names do not account for this file: the evaluator starts again with it.
         state.Scope.Misses.Add(fullPath);
         return true;
-    }
-
-    /// <summary>
-    /// Sets the framework identifier and version from the TargetFramework of the project, or from the first entry of
-    /// TargetFrameworks when TargetFramework is empty. The SDK sets them only when they are not already set.
-    /// </summary>
-    private void DeriveTargetFramework()
-    {
-        if (state.Properties.TryGet(IdentifierProperty, out ValueOutcome current) && current.Text is { Length: > 0 })
-        {
-            return;
-        }
-
-        ValueOutcome framework = FrameworkText();
-        if (!framework.IsKnown)
-        {
-            state.Properties.Assign(IdentifierProperty, ValueOutcome.Unknown(framework.Reason));
-            state.Properties.Assign(VersionProperty, ValueOutcome.Unknown(framework.Reason));
-            return;
-        }
-
-        string text = framework.Text!.Trim();
-        if (text.Length == 0)
-        {
-            Unknown("TargetFramework is not set in the files that are read");
-            return;
-        }
-
-        if (!TargetFrameworkTable.TryDerive(text, out string identifier, out string version))
-        {
-            Unknown($"the framework '{text}' is not in the framework table of the evaluator");
-            return;
-        }
-
-        state.Properties.Assign(IdentifierProperty, ValueOutcome.Known(identifier));
-        state.Properties.Assign(VersionProperty, ValueOutcome.Known(version));
-
-        void Unknown(string reason)
-        {
-            state.Properties.Assign(IdentifierProperty, ValueOutcome.Unknown(reason));
-            state.Properties.Assign(VersionProperty, ValueOutcome.Unknown(reason));
-        }
-    }
-
-    private ValueOutcome FrameworkText()
-    {
-        if (!state.Properties.TryGet(FrameworkProperty, out ValueOutcome single))
-        {
-            single = ValueOutcome.Known(string.Empty);
-        }
-
-        if (!single.IsKnown || single.Text!.Trim().Length > 0)
-        {
-            return single;
-        }
-
-        if (state.Properties.TryGet(FrameworksProperty, out ValueOutcome many))
-        {
-            return many.IsKnown ? ValueOutcome.Known(FirstOf(many.Text!)) : many;
-        }
-
-        return single;
-    }
-
-    private static string FirstOf(string list)
-    {
-        foreach (string part in list.Split(';'))
-        {
-            if (part.Trim().Length > 0)
-            {
-                return part.Trim();
-            }
-        }
-
-        return string.Empty;
     }
 
     private void NoteUnknownCondition(SourceFile file, int line, string message, string subject, string reason)

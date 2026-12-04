@@ -1,0 +1,25 @@
+Reading projects: 0/4
+Reading projects: 4/4
+Writing filters: 0/1
+Writing filters: 1/1
+┌────────┬──────────┬───────────┬────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Filter │ Projects │ Status    │ Output                                                                                             │
+├────────┼──────────┼───────────┼────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│ all    │ 2        │ Unchanged │ {WORKDIR}/filters/all.slnf │
+└────────┴──────────┴───────────┴────────────────────────────────────────────────────────────────────────────────────────────────────┘
+all: unchanged
+GEN001 warning: Project 'src/A/A.csproj' references 'src/A/src/B/B.csproj', which is not in the solution.
+    Hint: A filter can only list projects of its solution. Add the referenced project to the solution.
+GEN003 error: Project 'src/D/D.csproj' could not be read: Project file '{WORKDIR}/src/D/D.csproj' is not valid XML: The 'ProjectReference' start tag on line 3 position 6 does not match the end tag of 'Project'. Line 4, position 3.
+    Hint: Its references are unknown, so filters that depend on it may be incomplete. Fix the project file.
+GEN006 warning: In 'src/A/A.csproj': 2 constructs could not be decided, the first at line 5: the condition on the item group could not be decided: the function 'MSBuild::Unsupported' is not supported; its items are kept.
+      line 5: the condition on the item group could not be decided: the function 'MSBuild::Unsupported' is not supported; its items are kept
+      line 6: the condition on the reference could not be decided: the function 'MSBuild::Unsupported' is not supported; the reference is kept
+    Hint: Set the property under 'properties' in the configuration if the condition depends on it, or add the ProjectReference to the project file.
+GEN006 warning: Imported file 'src/C/missing/Common.props' could not be accessed: No such file or directory. The references in that file are unknown, so a filter may lack a dependency.
+    Hint: Fix the import, or add the ProjectReference to the project file. Imports with a Condition or an SDK are not read.
+GEN007 warning: 2 properties are not defined, so they count as empty: Flavour, RepoRoot.
+      Flavour: first used in 'src/C/C.csproj' (line 4)
+      RepoRoot: first used in 'src/A/A.csproj' (line 3)
+    Hint: Set the property under 'properties' in the configuration if a reference depends on its value, as the build does with a global property. Environment variables are not read: a name such as TF_BUILD counts as empty here, so set it under 'properties' to get the CI behaviour.
+Completed in 0.18 s

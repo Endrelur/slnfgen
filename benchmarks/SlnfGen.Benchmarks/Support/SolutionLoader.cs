@@ -31,7 +31,7 @@ internal static class SolutionLoader
         var solutionDirectory = ProjectPath.From(model.Directory);
         IReadOnlyDictionary<string, string> properties =
             PropertyValueResolver.ResolveAll(solutionDirectory, fixture.Properties);
-        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false);
+        IProjectReferenceReader reader = new ProjectReferenceReaderFactory().Create(followImports: false, collectEvidence: false);
         List<Result<ProjectReferences>> reads = [];
         foreach (ProjectPath project in model.Projects)
         {
@@ -43,7 +43,7 @@ internal static class SolutionLoader
         }
 
         var findings = new List<Finding>();
-        Result<ProjectGraph> graph = new SolutionGraphAssembler(model.Projects, reads, findings).Build();
+        Result<ProjectGraph> graph = new SolutionGraphAssembler(model.Projects, reads, findings, collectEvidence: false).Build();
         if (!graph.TryGetValue(out ProjectGraph? builtGraph))
         {
             throw new InvalidDataException($"{name} graph could not be built.");

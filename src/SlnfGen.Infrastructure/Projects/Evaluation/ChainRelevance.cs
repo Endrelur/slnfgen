@@ -43,31 +43,33 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
     /// <param name="outlines">The outlines of every file of the chain.</param>
     /// <param name="files">The full paths of every file of the chain, also those that cannot be read.</param>
     /// <param name="run">The run.</param>
-    /// <param name="configured">The properties that the configuration sets.</param>
+    /// <param name="globals">The names of the global properties.</param>
     /// <returns>The relevance, with its names closed.</returns>
     public static ChainRelevance Build(
         int id,
         IReadOnlyList<FileOutline> outlines,
         IReadOnlySet<string> files,
         EvaluationRun run,
-        IReadOnlyDictionary<string, string> configured)
+        GlobalNames globals)
     {
         ChainRelevance chain = new(id, outlines, files, run);
-        chain.Close(configured);
+        chain.Close(globals);
         return chain;
     }
 
     /// <summary>
     /// Adds what the chain's definitions of a name read, with the conditions around them, and the conditions of the imports
-    /// whose files define the name.
+    /// whose files define the name. The items of a list are the definitions of its closure name.
     /// </summary>
-    /// <param name="name">The property name that became relevant.</param>
+    /// <param name="name">The property name, or the closure name of an item list, that became relevant.</param>
     /// <param name="closure">The closure that receives the names.</param>
     public void AddReadsOf(string name, NameClosure closure)
     {
+        bool isList = ItemListNames.IsListName(name);
         foreach (FileOutline outline in outlines)
         {
-            if (outline.Definitions.TryGetValue(name, out List<OutlineSite>? sites))
+            IReadOnlyDictionary<string, List<OutlineSite>> definitions = isList ? outline.NamedItems : outline.Definitions;
+            if (definitions.TryGetValue(name, out List<OutlineSite>? sites))
             {
                 foreach (OutlineSite site in sites)
                 {
@@ -85,9 +87,9 @@ internal sealed class ChainRelevance(int id, IReadOnlyList<FileOutline> outlines
         }
     }
 
-    private void Close(IReadOnlyDictionary<string, string> configured)
+    private void Close(GlobalNames globals)
     {
-        NameClosure closure = new(known: null, configured);
+        NameClosure closure = new(known: null, globals);
         closure.AddAll(AlwaysRelevant);
         foreach (FileOutline outline in outlines)
         {

@@ -11,6 +11,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 internal sealed class FindingCache
 {
     private readonly ConcurrentDictionary<NoteKey, UnresolvedReference> notes = new();
+    private readonly ConcurrentDictionary<FactKey, ReferenceFact> facts = new();
     private readonly ConcurrentDictionary<(string SolutionDirectory, string FullPath), string> displays = new();
 
     /// <summary>
@@ -96,6 +97,78 @@ internal sealed class FindingCache
     }
 
     /// <summary>
+    /// Gets the finding about a property that is read first in a file that a wildcard import matched outside the solution folder:
+    /// it names the import, its pattern and the count of such files, and not the file.
+    /// </summary>
+    /// <param name="solutionDirectory">The solution folder.</param>
+    /// <param name="name">The property name.</param>
+    /// <param name="import">The import that matched the file.</param>
+    /// <returns>The same finding for the same arguments.</returns>
+    public UnresolvedReference UndefinedOutside(ProjectPath solutionDirectory, string name, OutsideWildcardImport import)
+    {
+        string importer = import.Importer.FullPath;
+        var key = new NoteKey(
+            solutionDirectory.Value,
+            UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            importer,
+            import.Line,
+            import.Pattern,
+            name,
+            string.Empty);
+        if (notes.TryGetValue(key, out UnresolvedReference? known))
+        {
+            return known;
+        }
+
+        string count = import.Count.ToString(CultureInfo.InvariantCulture);
+        var finding = new UnresolvedReference(
+            Include: name,
+            Reason: $"first used in one of the {count} files that the import {import.Pattern} in '{Display(solutionDirectory, importer)}' (line {import.Line}) matches outside the solution folder; their names are not shown",
+            Kind: UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            Line: import.Line);
+        return notes.GetOrAdd(key, finding);
+    }
+
+    /// <summary>
+    /// Gets the fact about a construct that a finding is raised for: what it reads, the function it calls, or the edge it keeps.
+    /// It is asked only where such a finding is raised, which is rare, and a fact is shared by every project that meets the same
+    /// construct.
+    /// </summary>
+    /// <param name="solutionDirectory">The solution folder.</param>
+    /// <param name="construct">The kind of the construct that the fact belongs to.</param>
+    /// <param name="fullPath">The full path of the file.</param>
+    /// <param name="line">The line of the construct.</param>
+    /// <param name="names">The property names that the construct reads, or the name of the construct.</param>
+    /// <param name="function">The function that the construct calls and that is not supported, or null.</param>
+    /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
+    /// <returns>The same fact for the same arguments.</returns>
+    public ReferenceFact Fact(
+        ProjectPath solutionDirectory,
+        UnresolvedReferenceKind construct,
+        string fullPath,
+        int line,
+        IReadOnlyList<string> names,
+        string? function,
+        string? target)
+    {
+        string joined = names.Count == 1 ? names[0] : string.Join('\u001f', names);
+        var key = new FactKey(solutionDirectory.Value, construct, fullPath, line, joined, function, target);
+        if (facts.TryGetValue(key, out ReferenceFact? known))
+        {
+            return known;
+        }
+
+        var fact = new ReferenceFact(
+            Construct: construct,
+            File: Display(solutionDirectory, fullPath),
+            Line: line,
+            Names: names,
+            Function: function,
+            Target: target);
+        return facts.GetOrAdd(key, fact);
+    }
+
+    /// <summary>
     /// What makes two findings the same finding, so that the projects of a run share one instance.
     /// </summary>
     private readonly record struct NoteKey(
@@ -106,4 +179,16 @@ internal sealed class FindingCache
         string Message,
         string First,
         string Second);
+
+    /// <summary>
+    /// What makes two facts the same fact, so that the sites of one construct share one instance.
+    /// </summary>
+    private readonly record struct FactKey(
+        string SolutionDirectory,
+        UnresolvedReferenceKind Construct,
+        string FullPath,
+        int Line,
+        string Names,
+        string? Function,
+        string? Target);
 }

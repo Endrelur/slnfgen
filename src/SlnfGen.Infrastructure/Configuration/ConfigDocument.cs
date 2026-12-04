@@ -49,6 +49,26 @@ internal sealed class ConfigDocument
     }
 
     /// <summary>
+    /// Gets the operating systems whose conditions are evaluated. Absent means all three.
+    /// </summary>
+    [Description("The operating systems whose conditions are evaluated: windows, linux and osx. Absent means all three. "
+        + "Each named system is one evaluation, and an edge that only some of them add is reported as GEN010.")]
+    public List<string?>? OperatingSystems
+    {
+        get; init;
+    }
+
+    /// <summary>
+    /// Gets whether the SDKs pinned in global.json are read from the NuGet package folder. Absent means they are not.
+    /// </summary>
+    [JsonPropertyName("msbuildSdks")]
+    [Description("Reading of the SDKs that global.json msbuild-sdks pins, from the NuGet package folder. Absent means off.")]
+    public ConfigMSBuildSdksDocument? MSBuildSdks
+    {
+        get; init;
+    }
+
+    /// <summary>
     /// Gets the filters to generate, in the order they are written.
     /// </summary>
     [JsonRequired]

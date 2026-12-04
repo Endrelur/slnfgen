@@ -35,7 +35,7 @@ public sealed class SliceFindingTests : IDisposable
     public void UnsupportedConstructOutsideTheSlice_IsNotReported()
     {
         solution.WriteText("Directory.Build.props", PlainFile("""
-            <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+            <PropertyGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))">
               <Unrelated>$([System.IO.File]::ReadAllText('x'))</Unrelated>
             </PropertyGroup>
             """));
@@ -52,7 +52,7 @@ public sealed class SliceFindingTests : IDisposable
     public void UnknownConditionOnTheSlice_IsReportedAndKeepsTheReference()
     {
         solution.WriteText("Directory.Build.props", PlainFile("""
-            <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+            <PropertyGroup Condition="$([MSBuild]::VersionGreaterThanOrEquals('1', '2'))">
               <Flavour>yes</Flavour>
             </PropertyGroup>
             """));

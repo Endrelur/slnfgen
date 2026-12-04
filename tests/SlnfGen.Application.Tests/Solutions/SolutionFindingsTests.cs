@@ -111,4 +111,22 @@ public sealed class SolutionFindingsTests
 
         finding.Hint.ShouldNotBeNull().ShouldContain("Generation skipped this reference");
     }
+
+    [Fact]
+    public void OperatingSystemEdgeIn_IsGen010Information_AndNamesTheEdgeAndItsSystems()
+    {
+        // Scenario 21: the information names the edge, the project that holds it, the systems that add it and the configuration key.
+        UnresolvedReference reference = new(
+            Include: "Unix/Unix.csproj",
+            Reason: "exists only under linux, osx",
+            Kind: UnresolvedReferenceKind.OperatingSystemEdge);
+
+        Finding finding = SolutionFindings.OperatingSystemEdgeIn(Project, reference, ["linux", "osx"]);
+
+        finding.Id.ShouldBe("GEN010");
+        finding.Severity.ShouldBe(Severity.Info);
+        finding.Message.ShouldContain("Reference 'Unix/Unix.csproj' in 'App/App.csproj' is kept: it exists only under linux, osx");
+        finding.Hint.ShouldNotBeNull().ShouldContain("operatingSystems");
+        finding.Evidence.ShouldNotBeNull().Single().Dimension.ShouldNotBeNull().Name.ShouldBe("operatingSystem");
+    }
 }
