@@ -4,9 +4,10 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Closures can grow again: run `slnfgen generate` and commit the result; `generate --check` fails until you do. The closure now
-includes the projects that a condition on the target framework, the configuration, the platform or the operating system selects,
-the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0 kept under conditions it could not decide are gone.
+Closures can grow again (frameworks, configurations, operating systems, SDK defaults, named lists, wildcard imports); a few
+extras that 0.2.0 kept under undecidable conditions are gone; run `slnfgen generate` and commit the result; `--check` fails until
+you do. The closure now includes the projects that a condition on the target framework, the configuration, the platform or the
+operating system selects.
 
 ### Added
 
@@ -49,14 +50,29 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
 - `GEN006` reports a condition that a function or a syntax keeps undecided, and an import that cannot be read, with the reasons in
   [the troubleshooting guide](docs/troubleshooting.md#gen006-reasons). A reference that a decided condition makes false is no longer
   in the closure; 0.2.0 kept it, under a condition it could not decide, with `GEN006`.
-- A web site entry in a message, such as `GEN008`, shows its scheme, host, port and path only. Its user info, query and fragment
-  are never printed.
+- A web site entry in a message, such as `GEN008`, shows only the scheme and host of an `http` or `https` address, taken after
+  the last `@`, and only the scheme of any other address (`ftp`, `file`). Its user info, path, query and fragment are never
+  printed, and an entry whose name is itself an address is not named. An address of any scheme is a web site entry, never a
+  project path, so `GEN003` never prints one.
+- `GEN007` no longer lists the dimension names: 0.2.0 reported `Configuration` and `OS` among the undefined properties (for example
+  "3 properties are not defined ... Configuration, OS, SharedFolder"); they are evaluated now, so `GEN007` names only the
+  properties that no file and no configuration defines.
 - A property under `properties` whose name starts with `SlnfGen.` or `SlnfGen:`, in any case, is refused with exit code 2. slnfgen
   sets its own values under these names, so a user value would change how a project is evaluated.
 - With `--format json`, an internal error writes one JSON error document, with the key `error`, on standard output, and no text
   error. The text error is printed only for text output.
-- A wildcard import that matches files outside the solution folder and cannot read one of them reports the pattern and the
-  number of matched files, not their names.
+- A wildcard import that matches files outside the solution folder reports the pattern and the number of matched files, never
+  their names: a failure to read one of them, and any other finding or evidence about one of them, such as an undefined property
+  it reads, is shown at the import. A file is outside by where its path leads once symbolic links are followed, so a link in the
+  repository that points outside it does not make the files behind it inside.
+- Limits against hostile repositories. A wildcard walk enters only the folders whose names the pattern can match; it visits at
+  most 100,000 folders and 128 levels and reads at most 1,000,000 entries (files and folders listed). The walks of each evaluation
+  of a project read at most 10,000,000 entries together; each evaluation has its own budget, so one project cannot use up
+  another's and the output does not depend on `--parallel`. A named item list holds at most 50,000 entries and 256 excludes per
+  entry, with at most 1,000,000 comparisons and 1,000,000 stored excludes per evaluation. Past a limit, `GEN006` says so and the
+  construct adds nothing, or is kept when dropping it would be a guess.
+- Text output shows a line break inside a name or a message (newline, carriage return, next line, line or paragraph separator)
+  as `\n`, `\r` or `?`, and replaces the direction marks, so a file name cannot start a line of its own.
 - The closures of some repositories are larger, and a few extras are gone. The closure is `generate`'s output, so run
   `slnfgen generate` and commit the result; `generate --check` fails until you do.
 - Cost. The evaluation adds time and allocation to every run. End to end, on a framework-dependent `Release` build compared with 0.2.0
@@ -71,6 +87,9 @@ the SDK defaults, named item lists and wildcard imports. A few extras that 0.2.0
   `'$(X)' == 'x' and ('$(Y)' == 'y' or '$(Y)' == 'z')` kept its references with `GEN006`. It is now decided.
 - The `TargetFrameworkVersion` of a .NET Framework target framework is `v4.7.2` for `net472`. 0.2.0 gave `v4.72`, so a condition on
   `v4.7.2` was false and the references under it were missed.
+- A `null` in `operatingSystems` is a configuration error (exit code 2) that names its JSON path; it ended the run with exit code 70.
+- A property function on a name with a colon, such as `$(SlnfGen:OperatingSystem.Trim())`, reads no property and is reported as
+  `GEN006`, as MSBuild rejects the name; it read slnfgen's own values.
 
 ### Known limits
 

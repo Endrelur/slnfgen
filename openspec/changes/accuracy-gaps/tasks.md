@@ -153,6 +153,8 @@ Status: done. The documentation and the `[Unreleased]` changelog describe the sh
 - Check: `collect-statistics.py --verify` (from `benchmark-statistics`) reproduces the table.
 - Done: the after numbers in this spec, a revision that states which targets were met and which were not.
 
+Status: not done: runs after merge (corpus re-run with the release build, spec revision with the after numbers).
+
 ## Envelope
 
 - Writers. T1 needs a careful model (SlowSmart): it changes how every project is evaluated, its errors are silent misses or extras that only a corpus comparison finds, and it must keep the slicing, the memo, the shared caches (the chain-relevance key, design item 6) and the parallel run deterministic. T3 and T7 touch the condition grammar and the item pass; FastSimple is enough if T1's tests are in place, with the test skeptic reviewing them. T2, T4, T5, T6, T8, T9, T10 and T11: FastSimple.

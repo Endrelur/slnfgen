@@ -38,6 +38,28 @@ public sealed class ChangelogTests
         Unreleased().Body.ShouldContain(name, customMessage: $"the Unreleased section must mention {name}");
     }
 
+    [Fact]
+    public void Unreleased_StartsWithWhatChangesForTheUser()
+    {
+        // The first paragraph tells a user why the filters change and what to do, in the words the release promises.
+        const string opening = "Closures can grow again (frameworks, configurations, operating systems, SDK defaults, named lists, wildcard imports); "
+            + "a few extras that 0.2.0 kept under undecidable conditions are gone; run `slnfgen generate` and commit the result; "
+            + "`--check` fails until you do.";
+        string firstParagraph = string.Join(' ', Unreleased().Body.Split('\n').SkipWhile(string.IsNullOrWhiteSpace).TakeWhile(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()));
+
+        firstParagraph.ShouldStartWith(opening);
+    }
+
+    [Theory]
+    [InlineData("`GEN007` no longer lists")]
+    [InlineData("100,000 folders")]
+    [InlineData("each evaluation")]
+    [InlineData("line break")]
+    public void Unreleased_NamesTheHardening(string text)
+    {
+        Unreleased().Body.ShouldContain(text, customMessage: $"the Unreleased section must mention {text}");
+    }
+
     /// <summary>
     /// Reads the Unreleased section: its heading line and the lines below it, up to the next second-level heading.
     /// </summary>
