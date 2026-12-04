@@ -12,7 +12,7 @@ using static SlnfGen.Infrastructure.Tests.Support.EvaluatedReads;
 namespace SlnfGen.Infrastructure.Tests.Projects.Evaluation;
 
 /// <summary>
-/// Checks that the folders the wildcards of one project walk are charged to that project's evaluation only: a project that
+/// Checks that the entries the wildcards of one project read are charged to that project's evaluation only: a project that
 /// spends its budget does not take wildcards from another project, and the references do not depend on the order or the
 /// number of threads that read the projects.
 /// </summary>
@@ -62,8 +62,8 @@ public sealed class WildcardBudgetIsolationTests : IDisposable
 
     private void WriteRepository(int pairs)
     {
-        // Each walk of big visits 16 folders, within the bound of 20 for one walk; two walks spend more than the 25 folders
-        // that one evaluation may walk.
+        // Each walk of big reads 16 entries (its root and 15 folders), within the bounds of one walk; two walks spend more than
+        // the 25 entries that one evaluation may read.
         for (int index = 0; index < 15; index++)
         {
             Directory.CreateDirectory(Path.Combine(folder.FullPath, "big", $"d{index:D2}"));
@@ -116,7 +116,7 @@ public sealed class WildcardBudgetIsolationTests : IDisposable
         {
             Wildcards = new WildcardCache(maxMatches: 10)
             {
-                Budget = new WalkBudget(maxDirectories: 20, maxDepth: 128, maxEvaluationDirectories: 25)
+                Budget = new WalkBudget(maxDirectories: 20, maxEntries: 100, maxDepth: 128, maxEvaluationEntries: 25)
             }
         };
         return new ProjectReferenceReader(new ImportIndex(), run, followImports: true);

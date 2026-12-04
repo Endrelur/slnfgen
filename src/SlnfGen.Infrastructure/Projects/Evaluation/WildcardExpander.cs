@@ -43,7 +43,7 @@ internal sealed class WildcardExpander(int maxMatches)
 
         bool anyFolders = pattern.Contains("**");
         int maxDepth = anyFolders ? int.MaxValue : pattern.Count - literal - 1;
-        return new WildcardWalk(pattern, excludes, maxMatches, maxDepth, Budget).Run(root);
+        return new WildcardWalk(pattern, literal, excludes, maxMatches, maxDepth, Budget).Run(root);
     }
 
     private static bool IsTooComplex(IReadOnlyList<string> pattern)

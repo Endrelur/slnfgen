@@ -115,7 +115,7 @@ internal sealed class ProjectState(
     public List<string> ImportChain { get; } = [];
 
     /// <summary>
-    /// Gets what is left of the folders that the wildcards of this evaluation may walk.
+    /// Gets what is left of the entries that the wildcards of this evaluation may read.
     /// </summary>
     public WalkAllowance Walks { get; } = new(run.Wildcards.Budget);
 
