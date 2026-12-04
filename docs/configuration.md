@@ -35,7 +35,7 @@ The config file says which projects each solution filter lists.
 |---|---|---|---|---|
 | `$schema` | string | no | none | Lets editors check the file. slnfgen ignores it. |
 | `solution` | string | yes, unless every filter has its own `solution` | none | Path to a `.sln` or `.slnx` file. Used by every filter that has no `solution`. |
-| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. Names that start with `SlnfGen.` or `SlnfGen:` (in any case) are reserved for slnfgen and are refused (exit code 2). |
+| `properties` | object of strings | no | `{}` | Values for `$(Name)` in `ProjectReference` paths. Names are case-insensitive. Names that start with `SlnfGen.` or `SlnfGen:` (in any case) are reserved for slnfgen and are refused (exit code 2; `doctor` reports it as `DOC010`, exit code 3). |
 | `followImports` | boolean | no | `true` | Whether `ProjectReference` items in imported files are followed, as MSBuild evaluates them. `false` keeps the 0.1.x graph: the references are not followed and each file is reported as `GEN005`. See [Imported files](#imported-files). |
 | `operatingSystems` | array of strings | no | all three | The operating systems whose conditions are evaluated: `windows`, `linux` and `osx`. See [Operating systems](#operating-systems). |
 | `msbuildSdks` | object | no | off | Reads the SDKs that `global.json` pins in `msbuild-sdks` from the NuGet package folder. See [msbuildSdks](#msbuildsdks). |
@@ -301,7 +301,7 @@ The config file, the `.slnf` files, the solution and the project files must be r
 | Config file and `.slnf` files | 10 MB |
 | Solution and project files | 100 MB |
 
-A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2. A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
+A path that breaks either rule is an error that names the path and the reason. A configuration problem exits with code 2 (`doctor` reports it as the error finding `DOC010` and exits 3). A solution or project problem exits with code 4. An unreadable `.slnf` is treated as missing, and `generate` reports it as `GEN004`.
 
 The `.slnf` path that `generate` writes is checked too. A folder, a device or a named pipe at that path stops the run with exit code 5, in `--dry-run` and `--check` as well, because a write would replace it.
 
@@ -311,5 +311,5 @@ The `.slnf` path that `generate` writes is checked too. A folder, a device or a 
 
 ## Known limits
 
-- Item transforms (`@()`, `%()`) and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). The `OS` value under `properties` is not used (see [Operating systems](#operating-systems)). A `msbuildSdks` SDK is not read unless the option is on (see `GEN009`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
+- Item transforms (`@()`, `%()`) and targets are not evaluated. Conditions use the supported functions only; the others give `GEN006` when they can change a reference. Environment variables are not read (see `GEN007`). A `msbuildSdks` SDK is not read unless the option is on (see `GEN009`). The evaluator evaluates only the statements that can change a `ProjectReference` (the slice), once per import chain where it can; `generate` still costs a little more than with `followImports` set to `false`; see [Performance](performance.md#cost-of-import-following). See [Imported files](#imported-files) and [architecture](architecture.md).
 - The `$schema` URL in `init` output points at the `main` branch of the GitHub repository. This was not checked against a published file.

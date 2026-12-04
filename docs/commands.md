@@ -91,7 +91,7 @@ Drift: 1 filter differs from disk or missing. Run generate without --check to up
 [exit 1]
 ```
 
-Exit code 4 wins over exit code 1. A run with an error finding is not a complete run, so its drift result is not reported. See [exit codes](#exit-codes).
+Exit code 4 wins over exit code 1. A run with an error finding is not a complete run, so it exits 4 even when filters drift; the `Drift:` line is still printed. See [exit codes](#exit-codes).
 
 ### Diff
 
@@ -464,7 +464,7 @@ Usage errors are printed as text even when `--format json` is given, because the
 
 ## Errors in JSON
 
-When a command fails with `--format json`, stdout holds one error document. This is the real output for a config path that does not exist:
+When a command fails with `--format json`, stdout holds one error document. `doctor` is the exception: a configuration that it cannot load is the error finding `DOC010` in its findings document (`hasErrors: true`), and it exits 3. This is the real output for a config path that does not exist:
 
 ```json
 {
