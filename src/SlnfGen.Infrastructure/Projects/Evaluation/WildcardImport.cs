@@ -25,7 +25,7 @@ internal static class WildcardImport
     public static IReadOnlyList<string> FilesOf(ProjectState state, SourceFile file, string pattern, int line)
     {
         string full = ProjectPath.From(file.Directory).Combine(pattern).Value;
-        WildcardMatches matches = state.Run.Wildcards.Get(full, []);
+        WildcardMatches matches = state.ExpandWildcard(full, []);
         if (matches.TooComplex)
         {
             state.Diagnostics.Note(

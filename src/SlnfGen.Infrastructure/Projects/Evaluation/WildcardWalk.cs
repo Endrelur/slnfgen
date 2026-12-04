@@ -11,7 +11,7 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="excludes">The segments of each exclude pattern.</param>
 /// <param name="maxMatches">The number of files above which the walk stops and the match is capped.</param>
 /// <param name="maxDepth">The number of folders below the literal part that the walk enters.</param>
-/// <param name="budget">The bounds on the folders that the walk visits; past one, the walk stops and adds no file.</param>
+/// <param name="budget">The bounds on the folders that one walk visits; past one, the walk stops and adds no file.</param>
 internal sealed class WildcardWalk(
     IReadOnlyList<string> pattern,
     IReadOnlyList<IReadOnlyList<string>> excludes,
@@ -53,16 +53,16 @@ internal sealed class WildcardWalk(
         Walk(root, depth: 0);
         if (stopReason is not null)
         {
-            return new WildcardMatches([], Capped: false, StopReason: stopReason);
+            return new WildcardMatches([], Capped: false, StopReason: stopReason, Folders: visited);
         }
 
         if (capped)
         {
-            return new WildcardMatches([], Capped: true);
+            return new WildcardMatches([], Capped: true, Folders: visited);
         }
 
         found.Sort(StringComparer.Ordinal);
-        return new WildcardMatches(found, Capped: false, Links: links);
+        return new WildcardMatches(found, Capped: false, Links: links, Folders: visited);
     }
 
     private bool Walk(string directory, int depth)
@@ -93,12 +93,7 @@ internal sealed class WildcardWalk(
         }
 
         visited++;
-        if (visited > budget.MaxDirectories)
-        {
-            return budget.DirectoriesReason;
-        }
-
-        return budget.TryTakeFolder() ? null : budget.RunReason;
+        return visited > budget.MaxDirectories ? budget.DirectoriesReason : null;
     }
 
     private bool WalkFolder(string directory, int depth)

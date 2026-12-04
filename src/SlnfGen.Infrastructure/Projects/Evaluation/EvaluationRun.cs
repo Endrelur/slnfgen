@@ -66,9 +66,13 @@ internal sealed class EvaluationRun
     public SiteFacts Sites { get; } = new();
 
     /// <summary>
-    /// Gets the expansions of the wildcards of the run, each pattern walked once.
+    /// Gets the expansions of the wildcards of the run, each pattern walked once. A test sets a cache with small bounds.
     /// </summary>
-    public WildcardCache Wildcards { get; } = new(WildcardExpander.DefaultMaxMatches);
+    public WildcardCache Wildcards
+    {
+        get;
+        init;
+    } = new(WildcardExpander.DefaultMaxMatches);
 
     /// <summary>
     /// Gets the property names that every project of the run treats as relevant, in place of the names its chain gives. A

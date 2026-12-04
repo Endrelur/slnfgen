@@ -10,7 +10,14 @@ namespace SlnfGen.Infrastructure.Projects.Evaluation;
 /// <param name="Links">The number of matching names that are symbolic links; they are not read, and the walk does not follow them.</param>
 /// <param name="StopReason">Why the walk stopped before it read every folder it would reach, as the end of a sentence about the
 /// pattern; null when it did not stop. A stopped walk adds no file.</param>
-internal sealed record WildcardMatches(IReadOnlyList<string> Files, bool Capped, bool TooComplex = false, int Links = 0, string? StopReason = null)
+/// <param name="Folders">The folders that the walk visited, which each evaluation that expands the pattern is charged.</param>
+internal sealed record WildcardMatches(
+    IReadOnlyList<string> Files,
+    bool Capped,
+    bool TooComplex = false,
+    int Links = 0,
+    string? StopReason = null,
+    int Folders = 0)
 {
     private readonly Lazy<IReadOnlyList<string>> importOrder = new(() => [.. Files.Order(StringComparer.OrdinalIgnoreCase)]);
 

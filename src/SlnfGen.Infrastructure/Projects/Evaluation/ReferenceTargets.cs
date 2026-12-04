@@ -70,7 +70,7 @@ internal static class ReferenceTargets
     /// <param name="line">The line of the item.</param>
     public static void AddWildcard(ProjectState state, string pattern, string text, List<string> excludes, SourceFile file, int line)
     {
-        WildcardMatches matches = state.Run.Wildcards.Get(pattern, excludes);
+        WildcardMatches matches = state.ExpandWildcard(pattern, excludes);
         if (matches.TooComplex)
         {
             state.Diagnostics.Note(

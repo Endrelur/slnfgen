@@ -115,6 +115,22 @@ internal sealed class ProjectState(
     public List<string> ImportChain { get; } = [];
 
     /// <summary>
+    /// Gets what is left of the folders that the wildcards of this evaluation may walk.
+    /// </summary>
+    public WalkAllowance Walks { get; } = new(run.Wildcards.Budget);
+
+    /// <summary>
+    /// Expands a wildcard, charged to the walk budget of this evaluation.
+    /// </summary>
+    /// <param name="fullPattern">The pattern as a full path.</param>
+    /// <param name="fullExcludes">The exclude patterns as full paths.</param>
+    /// <returns>The matches.</returns>
+    public WildcardMatches ExpandWildcard(string fullPattern, IReadOnlyList<string> fullExcludes)
+    {
+        return Run.Wildcards.Get(fullPattern, fullExcludes, Walks);
+    }
+
+    /// <summary>
     /// Gets the files that a wildcard import reads, in import order, with the findings of its limits.
     /// </summary>
     /// <param name="file">The file that holds the import.</param>

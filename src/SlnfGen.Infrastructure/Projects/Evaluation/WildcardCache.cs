@@ -20,7 +20,7 @@ internal sealed class WildcardCache(int maxMatches)
     public int Expansions => Volatile.Read(ref expansions);
 
     /// <summary>
-    /// Gets the bounds on the folders that the walks of the run visit: the default bounds unless set.
+    /// Gets the bounds on the folders that the walks visit: the default bounds unless set.
     /// </summary>
     public WalkBudget Budget
     {
@@ -43,9 +43,15 @@ internal sealed class WildcardCache(int maxMatches)
     /// </summary>
     /// <param name="fullPattern">The pattern as a full path.</param>
     /// <param name="fullExcludes">The exclude patterns as full paths. Their order does not change the key.</param>
-    /// <returns>The matches.</returns>
-    public WildcardMatches Get(string fullPattern, IReadOnlyList<string> fullExcludes)
+    /// <param name="allowance">What is left of the budget of the evaluation that asks, which the walk is charged to.</param>
+    /// <returns>The matches, or a stopped result when the evaluation has spent its budget.</returns>
+    public WildcardMatches Get(string fullPattern, IReadOnlyList<string> fullExcludes, WalkAllowance allowance)
     {
+        if (allowance.IsSpent)
+        {
+            return allowance.Spent();
+        }
+
         string key = KeyOf(fullPattern, fullExcludes);
         Lazy<WildcardMatches> entry = entries.GetOrAdd(
             key,
@@ -56,7 +62,7 @@ internal sealed class WildcardCache(int maxMatches)
                     return expander.Expand(fullPattern, fullExcludes);
                 },
                 LazyThreadSafetyMode.ExecutionAndPublication));
-        return entry.Value;
+        return allowance.Charge(entry.Value);
     }
 
     private static string KeyOf(string fullPattern, IReadOnlyList<string> fullExcludes)

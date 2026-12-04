@@ -31,8 +31,8 @@ public sealed class WildcardWalkBudgetTests : IDisposable
     [Fact]
     public void DefaultBounds_AreDerivedFromTheMatchCap()
     {
-        WalkBudget.DefaultMaxDirectories.ShouldBe(2 * WildcardExpander.DefaultMaxMatches);
-        WalkBudget.DefaultMaxRunDirectories.ShouldBe(10 * WalkBudget.DefaultMaxDirectories);
+        WalkBudget.DefaultMaxDirectories.ShouldBe(100_000);
+        WalkBudget.DefaultMaxEvaluationDirectories.ShouldBe(1_000_000);
         WalkBudget.DefaultMaxDepth.ShouldBe(128);
     }
 
@@ -48,7 +48,7 @@ public sealed class WildcardWalkBudgetTests : IDisposable
             Directory.CreateDirectory(Full($"tree/d{index:D2}"));
         }
 
-        WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 20, maxDepth: 128, maxRunDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
+        WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 20, maxDepth: 128, maxEvaluationDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
 
         (matches.StopReason is not null).ShouldBe(stopped);
         matches.Files.Count.ShouldBe(stopped ? 0 : 1);
@@ -62,29 +62,36 @@ public sealed class WildcardWalkBudgetTests : IDisposable
         string chain = string.Concat(Enumerable.Repeat("d/", depth));
         folder.WriteText($"tree/{chain}hit.x", string.Empty);
 
-        WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 1000, maxDepth: 5, maxRunDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
+        WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 1000, maxDepth: 5, maxEvaluationDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
 
         (matches.StopReason is not null).ShouldBe(stopped);
         matches.Files.Count.ShouldBe(stopped ? 0 : 1);
     }
 
     [Fact]
-    public void Walks_OfARun_ShareOneBudget()
+    public void Walks_OfOneEvaluation_ShareItsBudget_AndAnotherEvaluationHasItsOwn()
     {
-        // Two distinct patterns over the same 15 folders: each walk is within its own bound, but the run budget of 25 folders
-        // stops the second one. A thousand distinct patterns cannot each walk the bound.
+        // Two distinct patterns over the same 15 folders: each walk is within its own bound, but the evaluation budget of 25
+        // folders stops the second one. A thousand distinct patterns cannot each walk the bound. A second evaluation is charged
+        // the same walk from the cache and still has its own budget.
         for (int index = 0; index < 14; index++)
         {
             Directory.CreateDirectory(Full($"tree/d{index:D2}"));
         }
 
+        var budget = new WalkBudget(maxDirectories: 20, maxDepth: 128, maxEvaluationDirectories: 25);
         WildcardCache cache = new(maxMatches: 10)
         {
-            Budget = new WalkBudget(maxDirectories: 20, maxDepth: 128, maxRunDirectories: 25)
+            Budget = budget
         };
+        var first = new WalkAllowance(budget);
+        var second = new WalkAllowance(budget);
 
-        cache.Get(Full("tree/**/*.x"), []).StopReason.ShouldBeNull();
-        cache.Get(Full("tree/**/*.y"), []).StopReason.ShouldNotBeNull();
+        cache.Get(Full("tree/**/*.x"), [], first).StopReason.ShouldBeNull();
+        cache.Get(Full("tree/**/*.y"), [], first).StopReason.ShouldNotBeNull();
+        cache.Get(Full("tree/**/*.y"), [], second).StopReason.ShouldBeNull();
+        cache.Get(Full("tree/**/*.x"), [], second).StopReason.ShouldNotBeNull();
+        first.IsSpent.ShouldBeTrue();
     }
 
     [Fact]
@@ -97,7 +104,7 @@ public sealed class WildcardWalkBudgetTests : IDisposable
         Run("python3", "-c", $"import os\nos.chdir('{Full("tree")}')\nfor _ in range(20):\n    os.mkdir('n' * 250)\n    os.chdir('n' * 250)\nopen('hit.x', 'w').close()");
         try
         {
-            WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 1000, maxDepth: 128, maxRunDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
+            WildcardMatches matches = Expander(new WalkBudget(maxDirectories: 1000, maxDepth: 128, maxEvaluationDirectories: 1000)).Expand(Full("tree/**/*.x"), []);
 
             matches.StopReason.ShouldNotBeNull();
             matches.Files.ShouldBeEmpty();
