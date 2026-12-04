@@ -4,8 +4,10 @@ All notable changes to slnfgen are in this file. The format follows [Keep a Chan
 
 ## [Unreleased]
 
-Closures can grow again (frameworks, configurations, operating systems, SDK defaults, named lists, wildcard imports); a few
-extras that 0.2.0 kept under undecidable conditions are gone; run `slnfgen generate` and commit the result; `--check` fails until
+## [0.3.0] - 2026-12-04
+
+Closures can grow again (frameworks, configurations, platforms, operating systems, SDK-defined properties with `msbuildSdks`,
+named lists, wildcard imports); a few extras that 0.2.0 kept under undecidable conditions are gone; run `slnfgen generate` and commit the result; `--check` fails until
 you do. The closure now includes the projects that a condition on the target framework, the configuration, the platform or the
 operating system selects.
 
@@ -71,25 +73,24 @@ operating system selects.
   another's and the output does not depend on `--parallel`. A named item list holds at most 50,000 entries and 256 excludes per
   entry, with at most 1,000,000 comparisons and 1,000,000 stored excludes per evaluation. Past a limit, `GEN006` says so and the
   construct adds nothing, or is kept when dropping it would be a guess.
-- Text output shows a line break inside a name or a message (newline, carriage return, next line, line or paragraph separator)
-  as `\n`, `\r` or `?`, and replaces the direction marks, so a file name cannot start a line of its own.
+- Text output shows a newline or a carriage return inside a name or a message as `\n` or `\r`. The next-line, line-separator and
+  paragraph-separator characters, and the bidirectional embedding, override and isolate controls, are shown as `?`. The direction
+  marks (U+200E, U+200F, U+061C) are printed as they are.
 - The closures of some repositories are larger, and a few extras are gone. The closure is `generate`'s output, so run
   `slnfgen generate` and commit the result; `generate --check` fails until you do.
 - Cost. The evaluation adds time and allocation to every run. End to end, on a framework-dependent `Release` build compared with 0.2.0
   built the same way (15 runs): sdk +5% to +7%, roslyn +5% to +7%, aspnetcore +12% on one worker (602 ms to 674 ms) and +4% to +7%
   on four workers. In process, the allocation of a text run is 1.07 times the 0.2.0 baseline for sdk, 1.04 for roslyn and 1.16 for
   aspnetcore. The ReadyToRun build was not measured for this release. The figures and their method are in
-  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions).
+  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions). These are the figures that the maintainer reported
+  for this change; the raw timing log is not in the repository.
 
 ### Fixed
 
-- `and (` and `or (` in a condition are operators. 0.2.0 read them as a function call that it could not decide, so a condition such as
-  `'$(X)' == 'x' and ('$(Y)' == 'y' or '$(Y)' == 'z')` kept its references with `GEN006`. It is now decided.
+- `and (` and `or (` in a condition are operators. 0.2.0 could not decide a condition such as
+  `'$(X)' == 'x' and ('$(Y)' == 'y' or '$(Y)' == 'z')`: it kept its references with `GEN006`. It is now decided.
 - The `TargetFrameworkVersion` of a .NET Framework target framework is `v4.7.2` for `net472`. 0.2.0 gave `v4.72`, so a condition on
   `v4.7.2` was false and the references under it were missed.
-- A `null` in `operatingSystems` is a configuration error (exit code 2) that names its JSON path; it ended the run with exit code 70.
-- A property function on a name with a colon, such as `$(SlnfGen:OperatingSystem.Trim())`, reads no property and is reported as
-  `GEN006`, as MSBuild rejects the name; it read slnfgen's own values.
 
 ### Known limits
 
@@ -99,6 +100,9 @@ operating system selects.
 - An SDK is read only with `msbuildSdks` `read` set to `true`. Otherwise its undefined properties are reported as `GEN007` and
   `GEN009`.
 - The ReadyToRun build was not measured for this release. See [docs/performance.md](docs/performance.md#not-measured).
+- The Windows and macOS builds are exercised by CI only. This release was not run by hand on them.
+- A property value in a project file loses its leading and trailing white space, where MSBuild keeps it, so a condition that compares
+  such a value with a string that has spaces can differ from MSBuild. Values from `properties` are kept as they are.
 - The memory target for the evaluation is not met: with the evidence on, the aspnetcore allocation is 1.24 times the stored 0.2.0
   figure, against a target of 1.20. The lean build is 1.16 times it. See
   [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions).

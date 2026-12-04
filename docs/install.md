@@ -123,16 +123,16 @@ The install script checks each archive against the `SHA256SUMS` file of the same
 Compare the digest of an archive with its line in `SHA256SUMS`:
 
 ```bash
-sha256sum slnfgen-0.2.0-linux-x64.tar.gz      # on macOS: shasum -a 256 slnfgen-0.2.0-osx-arm64.tar.gz
-grep slnfgen-0.2.0-linux-x64.tar.gz SHA256SUMS
+sha256sum slnfgen-0.3.0-linux-x64.tar.gz      # on macOS: shasum -a 256 slnfgen-0.3.0-osx-arm64.tar.gz
+grep slnfgen-0.3.0-linux-x64.tar.gz SHA256SUMS
 ```
 
-On Windows, `Get-FileHash -Algorithm SHA256 slnfgen-0.2.0-win-x64.zip` gives the digest to compare.
+On Windows, `Get-FileHash -Algorithm SHA256 slnfgen-0.3.0-win-x64.zip` gives the digest to compare.
 
 Each archive also has a build provenance attestation. With the GitHub CLI:
 
 ```bash
-gh attestation verify slnfgen-0.2.0-linux-x64.tar.gz --repo Endrelur/slnfgen
+gh attestation verify slnfgen-0.3.0-linux-x64.tar.gz --repo Endrelur/slnfgen
 ```
 
 The install script does not check the attestation. A passing check exits with 0.
