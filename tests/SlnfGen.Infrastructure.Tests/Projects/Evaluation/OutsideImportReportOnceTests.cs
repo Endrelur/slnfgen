@@ -15,7 +15,7 @@ public sealed class OutsideImportReportOnceTests
     public void NoteUnreadImport_TwoUnreadableOutsideFilesOfOneImport_RecordsTheImportOnce()
     {
         var diagnostics = new EvaluationDiagnostics(ProjectPath.From("solution"), new FindingCache());
-        var import = new OutsideWildcardImport(ImporterPath: "solution/src/A/A.csproj", Line: 3, Pattern: "outside/*.props", Count: 2);
+        var import = new OutsideWildcardImport(Importer: SourceFile.Of(ProjectPath.From("solution/src/A/A.csproj")), Line: 3, Pattern: "outside/*.props", Count: 2);
         diagnostics.HideNames(import, ["outside/one.props", "outside/two.props"]);
 
         diagnostics.NoteUnreadImport("outside/one.props", 1, "could not be read");
