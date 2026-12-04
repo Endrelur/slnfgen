@@ -93,4 +93,21 @@ public sealed class FunctionEvaluationTests : IDisposable
 
         Edges(Read(solution, ProjectPath)).ShouldBeSamePathsAs(["src/A/Ends.csproj"]);
     }
+
+    [Theory]
+    [InlineData("SlnfGen:OperatingSystems")]
+    [InlineData("SlnfGen:MSBuildSdks.PackageFolder")]
+    public void PropertyFunction_OnANameWithAColon_ReadsNoProperty_AndIsReported(string name)
+    {
+        // MSBuild rejects a property name with a colon, so a project cannot read the internal values that the tool keeps under
+        // such names, not even through a function call on them.
+        solution.WriteText(ProjectPath, SdkProject($$"""
+            <ItemGroup><ProjectReference Include="$({{name}}.Trim())/Lib.csproj" /></ItemGroup>
+            """));
+
+        ProjectReferences references = Read(solution, ProjectPath, Properties((name, "Lib")));
+
+        Edges(references).ShouldBeEmpty();
+        Findings(references, UnresolvedReferenceKind.UnsupportedConstruct).Count.ShouldBe(1);
+    }
 }

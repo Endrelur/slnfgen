@@ -256,6 +256,12 @@ internal static class TemplateParser
             return new CallSegment(new FunctionCall(ClassName: null, Property: null, method, arguments, receiver));
         }
 
+        // MSBuild rejects a property name with a colon; the tool keeps its own values under such names, which no project reads.
+        if (receiverText.Contains(':', StringComparison.Ordinal))
+        {
+            return new UnsupportedSegment($"'{inner}' is not a supported reference");
+        }
+
         return new CallSegment(new FunctionCall(ClassName: null, receiverText, method, arguments));
     }
 
