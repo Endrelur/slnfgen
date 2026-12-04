@@ -33,6 +33,8 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
 
     private readonly NamedItemLists lists = new();
     private readonly List<DeferredItem> pending = [];
+    private readonly Dictionary<string[], string[]> joined = new(ReferenceEqualityComparer.Instance);
+    private List<string>? joinedFor;
     private bool replaying;
     private (string Message, string Limit)? excludeLimit;
 
@@ -119,21 +121,34 @@ internal sealed class NamedListPass(ProjectState state, HashSet<string> names, A
     /// <param name="excludes">The patterns of the reference's Exclude.</param>
     /// <param name="limited">Set to true when a limit kept the reference's Exclude out; never set back to false.</param>
     /// <returns>The patterns that the wildcard does not match.</returns>
-    public List<string> ExcludesOf(ListEntry entry, List<string> excludes, ref bool limited)
+    public IReadOnlyList<string> ExcludesOf(ListEntry entry, List<string> excludes, ref bool limited)
     {
         if (excludes.Count == 0)
         {
-            return [.. entry.Excludes];
+            return entry.Excludes;
         }
 
         int count = entry.Excludes.Length + excludes.Count;
         if (count > NamedItemLists.MaxExcludesPerEntry || !lists.TryStore(count))
         {
             limited = true;
-            return [.. entry.Excludes];
+            return entry.Excludes;
         }
 
-        return [.. entry.Excludes, .. excludes];
+        // The entries of a copied list share their array of excludes, so the joined array is made once for each of them.
+        if (!ReferenceEquals(joinedFor, excludes))
+        {
+            joined.Clear();
+            joinedFor = excludes;
+        }
+
+        if (!joined.TryGetValue(entry.Excludes, out string[]? both))
+        {
+            both = [.. entry.Excludes, .. excludes];
+            joined[entry.Excludes] = both;
+        }
+
+        return both;
     }
 
     /// <summary>

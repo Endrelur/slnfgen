@@ -68,7 +68,7 @@ internal static class ReferenceTargets
     /// <param name="excludes">The full patterns that the wildcard does not match.</param>
     /// <param name="file">The file that holds the item.</param>
     /// <param name="line">The line of the item.</param>
-    public static void AddWildcard(ProjectState state, string pattern, string text, List<string> excludes, SourceFile file, int line)
+    public static void AddWildcard(ProjectState state, string pattern, string text, IReadOnlyList<string> excludes, SourceFile file, int line)
     {
         WildcardMatches matches = state.ExpandWildcard(pattern, excludes);
         if (matches.TooComplex)

@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace SlnfGen.Infrastructure.Projects.Evaluation;
 
@@ -11,13 +13,23 @@ internal sealed class WildcardCache(int maxMatches)
 {
     private readonly WildcardExpander expander = new(maxMatches);
     private readonly ConcurrentDictionary<string, Lazy<WildcardMatches>> entries = new(StringComparer.Ordinal);
+    private readonly ConditionalWeakTable<string[], string> excludeKeysByArray = [];
+    private readonly ConcurrentDictionary<string, string> excludeKeysByText = new(StringComparer.Ordinal);
     private int expansions;
+    private int excludeKeys;
+    private int excludeSets;
 
     /// <summary>
     /// Gets the number of patterns that the run expanded against the disk, one per key: a pattern shared by many projects is
     /// expanded once.
     /// </summary>
     public int Expansions => Volatile.Read(ref expansions);
+
+    /// <summary>
+    /// Gets the number of times that the run sorted and joined a set of excludes to make a key: once for each list of excludes,
+    /// however many entries share the list.
+    /// </summary>
+    public int ExcludeKeys => Volatile.Read(ref excludeKeys);
 
     /// <summary>
     /// Gets the bounds on the folders that the walks visit: the default bounds unless set.
@@ -65,9 +77,26 @@ internal sealed class WildcardCache(int maxMatches)
         return allowance.Charge(entry.Value);
     }
 
-    private static string KeyOf(string fullPattern, IReadOnlyList<string> fullExcludes)
+    private string KeyOf(string fullPattern, IReadOnlyList<string> fullExcludes)
     {
-        IEnumerable<string> sortedExcludes = fullExcludes.Order(StringComparer.Ordinal);
-        return fullPattern + "\n" + string.Join('\n', sortedExcludes);
+        // The set of excludes is named by a short number, so that a wildcard copied to many entries costs a short key each time.
+        // An array of excludes is never changed once made, so its number is made once for each array, however many entries
+        // share it. A path holds no NUL, so the key has one reading.
+        if (fullExcludes.Count == 0)
+        {
+            return fullPattern;
+        }
+
+        string set = fullExcludes is string[] array
+            ? excludeKeysByArray.GetValue(array, ExcludeKeyOf)
+            : ExcludeKeyOf(fullExcludes);
+        return fullPattern + "\0" + set;
+    }
+
+    private string ExcludeKeyOf(IReadOnlyList<string> fullExcludes)
+    {
+        Interlocked.Increment(ref excludeKeys);
+        string text = string.Join('\n', fullExcludes.Order(StringComparer.Ordinal));
+        return excludeKeysByText.GetOrAdd(text, _ => Interlocked.Increment(ref excludeSets).ToString(CultureInfo.InvariantCulture));
     }
 }
