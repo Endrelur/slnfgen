@@ -118,6 +118,9 @@ public sealed class WildcardImportTests : IDisposable
     [Fact]
     public async Task WildcardWith100000MatchingFiles_IsCappedWithOneFindingAndReadsNone()
     {
+        // Writing so many files takes minutes on Windows (the Infrastructure project took 5m08s on the Windows runner). The
+        // cap itself is tested on every platform by the expander tests, with a small cap.
+        PlatformSkips.SkipOnWindows("it writes more than 10,000 files, which takes minutes on Windows");
         // Scenario 57, the hostile shape: 100,000 matches are more than the 50,000 cap, so nothing is read, the walk stops at the
         // cap, and one finding names the pattern.
         solution.WriteText("Directory.Build.props", PlainFile("<Import Project=\"$(MSBuildThisFileDirectory)build/*.props\" />"));
