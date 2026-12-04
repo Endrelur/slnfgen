@@ -97,6 +97,39 @@ internal sealed class FindingCache
     }
 
     /// <summary>
+    /// Gets the finding about a property that is read first in a file that a wildcard import matched outside the solution folder:
+    /// it names the import, its pattern and the count of such files, and not the file.
+    /// </summary>
+    /// <param name="solutionDirectory">The solution folder.</param>
+    /// <param name="name">The property name.</param>
+    /// <param name="import">The import that matched the file.</param>
+    /// <returns>The same finding for the same arguments.</returns>
+    public UnresolvedReference UndefinedOutside(ProjectPath solutionDirectory, string name, OutsideWildcardImport import)
+    {
+        string importer = import.Importer.FullPath;
+        var key = new NoteKey(
+            solutionDirectory.Value,
+            UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            importer,
+            import.Line,
+            import.Pattern,
+            name,
+            string.Empty);
+        if (notes.TryGetValue(key, out UnresolvedReference? known))
+        {
+            return known;
+        }
+
+        string count = import.Count.ToString(CultureInfo.InvariantCulture);
+        var finding = new UnresolvedReference(
+            Include: name,
+            Reason: $"first used in one of the {count} files that the import {import.Pattern} in '{Display(solutionDirectory, importer)}' (line {import.Line}) matches outside the solution folder; their names are not shown",
+            Kind: UnresolvedReferenceKind.UndefinedPropertyEmpty,
+            Line: import.Line);
+        return notes.GetOrAdd(key, finding);
+    }
+
+    /// <summary>
     /// Gets the fact about a construct that a finding is raised for: what it reads, the function it calls, or the edge it keeps.
     /// It is asked only where such a finding is raised, which is rare, and a fact is shared by every project that meets the same
     /// construct.

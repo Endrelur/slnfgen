@@ -85,7 +85,7 @@ internal sealed class EvaluationDiagnostics(
         {
             Note(
                 UnresolvedReferenceKind.ImportUnreadable,
-                import.ImporterPath,
+                import.Importer.FullPath,
                 import.Line,
                 "The import {1} matches {0} files outside the solution folder, and one or more of them could not be read; their names are not shown",
                 import.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -103,7 +103,8 @@ internal sealed class EvaluationDiagnostics(
     {
         // Every read is a site of the evidence, not only the first read. The log is shared with the other systems, so the read
         // is logged here once, and not again by the followers.
-        siteLog?.Read(file, line, name);
+        OutsideWildcardImport? hidden = HiddenImportOf(file.FullPath);
+        siteLog?.Read(hidden?.Importer ?? file, hidden?.Line ?? line, name);
         RecordUndefined(name, file, line);
     }
 
@@ -117,6 +118,7 @@ internal sealed class EvaluationDiagnostics(
     /// <param name="target">The project that the construct keeps an edge to, relative to the solution folder, or null.</param>
     public void Fact(UnresolvedReferenceKind kind, string fullPath, int line, IReadOnlyList<string> names, string? target = null)
     {
+        (fullPath, line) = Shown(fullPath, line);
         siteLog?.Fact(cache.Fact(solutionDirectory: solutionDirectory, construct: kind, fullPath: fullPath, line: line, names: names, function: null, target: target));
     }
 
@@ -198,6 +200,7 @@ internal sealed class EvaluationDiagnostics(
         string first = "",
         string second = "")
     {
+        (fullPath, line) = Shown(fullPath, line);
         Add(cache.Note(solutionDirectory, kind, fullPath, line, message, first, second));
         if (siteLog is null)
         {
@@ -226,6 +229,33 @@ internal sealed class EvaluationDiagnostics(
     public string Display(string fullPath)
     {
         return cache.Display(solutionDirectory, fullPath);
+    }
+
+    /// <summary>
+    /// Gets the import that matched a file outside the solution folder, or null for any other file. A file that such a file
+    /// imports with a wildcard outside the folder leads to the first import of the chain that is not itself hidden.
+    /// </summary>
+    private OutsideWildcardImport? HiddenImportOf(string fullPath)
+    {
+        OutsideWildcardImport? hidden = null;
+        string path = fullPath;
+        for (int step = 0; step <= outsideImports.Count && outsideImports.TryGetValue(path, out OutsideWildcardImport? import); step++)
+        {
+            hidden = import;
+            path = import.Importer.FullPath;
+        }
+
+        return hidden;
+    }
+
+    /// <summary>
+    /// Gets the place that a finding or a fact is shown at: its own, or the import that matched its file outside the solution
+    /// folder, whose name is not shown.
+    /// </summary>
+    private (string FullPath, int Line) Shown(string fullPath, int line)
+    {
+        OutsideWildcardImport? hidden = HiddenImportOf(fullPath);
+        return hidden is null ? (fullPath, line) : (hidden.Importer.FullPath, hidden.Line);
     }
 
     private static bool SameTail(List<UnresolvedReference> own, List<UnresolvedReference> shared, int start)
@@ -293,7 +323,10 @@ internal sealed class EvaluationDiagnostics(
     {
         if (IsFirstUndefined(name))
         {
-            findings.Add(cache.Undefined(solutionDirectory, name, file.FullPath, line));
+            OutsideWildcardImport? hidden = HiddenImportOf(file.FullPath);
+            findings.Add(hidden is null
+                ? cache.Undefined(solutionDirectory, name, file.FullPath, line)
+                : cache.UndefinedOutside(solutionDirectory, name, hidden));
         }
 
         if (followers is not null && !Muted)

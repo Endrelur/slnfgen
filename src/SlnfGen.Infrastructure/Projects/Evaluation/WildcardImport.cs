@@ -77,7 +77,7 @@ internal static class WildcardImport
         List<string> outside = [.. files.Where(path => !ImportPaths.IsInsideSolution(path, state.SolutionDirectory.Value))];
         if (outside.Count > 0)
         {
-            state.Diagnostics.HideNames(new OutsideWildcardImport(file.FullPath, line, pattern, outside.Count), outside);
+            state.Diagnostics.HideNames(new OutsideWildcardImport(file, line, pattern, outside.Count), outside);
         }
 
         return files;
