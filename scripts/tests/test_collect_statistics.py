@@ -266,6 +266,40 @@ class CollectorTests(unittest.TestCase):
             for forbidden in ("--start", "--stub-missing-imports", "--keep-scratch"):
                 self.assertNotIn(forbidden, call)
 
+    def test_the_oracle_is_given_only_the_universe_projects_and_never_a_non_project_entry(self):
+        # A solution entry that is not a project extension (a shared project here) is not passed to the oracle: the
+        # oracle would evaluate it and fail on it, and the equality check of the closures would refuse the run.
+        source = tempfile.mkdtemp(prefix="collect-test-src-", dir=os.environ.get("TMPDIR"))
+        try:
+            repo = os.path.join(source, "repo")
+            shutil.copytree(GOLDEN_REPO, repo)
+            shared = os.path.join(repo, "src", "Shared")
+            os.makedirs(shared)
+            with open(os.path.join(shared, "Shared.shproj"), "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("<Project Sdk=\"Microsoft.Build.CentralPackageVersions\" />\n")
+            solution = os.path.join(repo, "Golden.slnx")
+            with open(solution, encoding="utf-8") as handle:
+                text = handle.read()
+            with open(solution, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text.replace("</Solution>", "  <Project Path=\"src/Shared/Shared.shproj\" />\n</Solution>"))
+            ws = Workspace(repo_source=repo)
+            try:
+                result = ws.collect()
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertTrue(os.path.exists(ws.data))
+                calls = ws.calls("oracle")
+                self.assertEqual(2, len(calls))
+                universe = ["legacy/Old.vbproj", "src/App/App.csproj", "src/Core/Core.csproj", "src/Lib/Lib.csproj",
+                            "src/Other/Other.csproj", "src/Util/Util.csproj"]
+                for call in calls:
+                    self.assertNotIn("--solution", call)
+                    self.assertEqual(universe, call[call.index("--projects") + 1:call.index("--json")])
+                    self.assertFalse([value for value in call if value.endswith(".shproj")], call)
+            finally:
+                ws.close()
+        finally:
+            shutil.rmtree(source, ignore_errors=True)
+
     def test_the_slnfgen_configuration_matches_the_golden_file(self):
         self.assertEqual(0, self.ws.collect().returncode)
         config = load_json(os.path.join(self.ws.cache, "runs", self.ws.name, "slnfgen.json"))
@@ -572,12 +606,14 @@ class CacheTests(unittest.TestCase):
         entries = os.listdir(os.path.join(self.ws.cache, "oracle"))
         self.assertEqual(2, len(entries))
         entry = load_json(os.path.join(self.ws.cache, "oracle", entries[0]))
-        self.assertEqual({"configuration", "commit", "oracleSha256", "properties", "sdk", "universe"}, set(entry["key"]))
+        self.assertEqual({"configuration", "commit", "oracleInput", "oracleSha256", "properties", "sdk", "universe"},
+                         set(entry["key"]))
         self.assertIn("closures", entry["oracle"])
 
     def test_the_key_changes_with_each_input_and_not_otherwise(self):
         base = dict(commit=TOOL_COMMIT, universe=["a.csproj", "b.csproj"], properties={}, configuration="Debug",
-                    oracle_sha256="ab" * 32, sdk="9.0.100", stub_missing_imports=False)
+                    oracle_sha256="ab" * 32, sdk="9.0.100", stub_missing_imports=False,
+                    oracle_input=["--projects", "a.csproj", "b.csproj"])
         key = collect.oracle_key(**base)
         self.assertEqual(key, collect.oracle_key(**base))
         changes = {
@@ -588,6 +624,7 @@ class CacheTests(unittest.TestCase):
             "oracle_sha256": "cd" * 32,
             "sdk": "8.0.100",
             "stub_missing_imports": True,
+            "oracle_input": ["--solution", "Golden.slnx"],
         }
         for field, value in changes.items():
             self.assertNotEqual(key, collect.oracle_key(**{**base, field: value}), field)

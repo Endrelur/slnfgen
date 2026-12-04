@@ -163,11 +163,15 @@ def sample_starts(projects):
     return [ordered[(index * count) // SAMPLE_COUNT] for index in range(SAMPLE_COUNT)]
 
 
-def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk, stub_missing_imports=False):
-    """The cache key of one oracle run: the SHA-256 of the fields that decide its output."""
+def oracle_key(commit, universe, properties, configuration, oracle_sha256, sdk, stub_missing_imports=False,
+               oracle_input=None):
+    """The cache key of one oracle run: the SHA-256 of the fields that decide its output. oracle_input is the list of
+    arguments that name the projects (--projects and the universe, or --solution and a name), so that a run given another
+    list of projects never shares an entry with this one."""
     payload = {
         "commit": commit,
         "configuration": configuration,
+        "oracleInput": list(oracle_input or []),
         "oracleSha256": oracle_sha256,
         "properties": {name: properties[name] for name in sorted(properties)},
         "sdk": sdk,
@@ -807,7 +811,8 @@ def progress(line):
 def run_oracle(name, entry, checkout, universe, solution_argument, configuration, sdk, settings):
     """One oracle run, from the cache when its key is there. Only exit status 0 and 1 are kept; other statuses stop."""
     stub = oracle_setting(entry, "stubMissingImports")
-    key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk, stub)
+    key = oracle_key(entry["commit"], universe, entry.get("properties", {}), configuration, settings.oracle_sha256, sdk, stub,
+                     oracle_input=solution_argument)
     entry_path = os.path.join(settings.cache, "oracle", key + ".json")
     if os.path.exists(entry_path) and not settings.refresh:
         cached = read_json(entry_path)
@@ -831,6 +836,7 @@ def run_oracle(name, entry, checkout, universe, solution_argument, configuration
     write_json(entry_path, {"key": {
         "commit": entry["commit"],
         "configuration": configuration,
+        "oracleInput": list(solution_argument),
         "oracleSha256": settings.oracle_sha256,
         "properties": {k: entry.get("properties", {})[k] for k in sorted(entry.get("properties", {}))},
         "sdk": sdk,
@@ -882,7 +888,10 @@ def measure_repository(name, entry, checkout, settings):
     else:
         solution_path = os.path.join(checkout, entry["solution"])
         universe = universe_of_solution(checkout, entry["solution"])
-        solution_argument = ["--solution", entry["solution"]]
+        # The oracle gets the universe projects only. A solution may list entries that are not projects of the universe
+        # (a .shproj, a .sqlproj, a .wixproj); the oracle evaluates every entry of a solution, so --solution would make
+        # it evaluate and fail on them. The closures are then the universe's, and the key check below still applies.
+        solution_argument = ["--projects"] + universe
     solution_dir = os.path.dirname(solution_path)
     sdk = sdk_version(settings.dotnet, checkout, cache)
     _, debug = run_oracle(name, entry, checkout, universe, solution_argument, "Debug", sdk, settings)
