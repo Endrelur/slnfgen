@@ -286,5 +286,11 @@ internal sealed class WildcardWalk(
         return directory.EndsWith('/') ? directory + name : directory + "/" + name;
     }
 
+    /// <summary>
+    /// An entry of a folder that the walk keeps: a subfolder it may enter, or a file whose name the pattern can match.
+    /// </summary>
+    /// <param name="Name">The name of the entry.</param>
+    /// <param name="IsDirectory">True for a folder.</param>
+    /// <param name="IsLink">True for a symbolic link.</param>
     private readonly record struct WalkEntry(string Name, bool IsDirectory, bool IsLink);
 }
