@@ -53,7 +53,7 @@ internal sealed class ConfigDocument
     /// </summary>
     [Description("The operating systems whose conditions are evaluated: windows, linux and osx. Absent means all three. "
         + "Each named system is one evaluation, and an edge that only some of them add is reported as GEN010.")]
-    public List<string>? OperatingSystems
+    public List<string?>? OperatingSystems
     {
         get; init;
     }

@@ -86,6 +86,21 @@ public sealed class OperatingSystemsConfigTests : IDisposable
         error.Message.ShouldContain("at $.operatingSystems");
     }
 
+    [Theory]
+    [InlineData("[ null ]", 0)]
+    [InlineData("[ \"linux\", null ]", 1)]
+    public void Load_OperatingSystemsWithANull_IsAConfigErrorThatNamesTheJsonPath(string list, int index)
+    {
+        string configPath = WriteConfig($$"""
+            { "solution": "App.sln", "operatingSystems": {{list}}, "filters": [ { "name": "all" } ] }
+            """);
+
+        Error error = ResultAssertions.ErrorOf(new JsonConfigLoader().Load(configPath));
+
+        error.Code.ShouldBe(ErrorCode.ConfigInvalid);
+        error.Message.ShouldContain($"at $.operatingSystems[{index}]");
+    }
+
     private string WriteConfig(string json)
     {
         string path = Path.Combine(directory.FullPath, "slnfgen.json");
