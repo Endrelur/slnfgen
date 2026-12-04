@@ -147,7 +147,8 @@ public sealed class EvidenceEndToEndTests : IDisposable
         try
         {
             // A link to a folder is not a regular file, so the import is unreadable and the evidence names only the link.
-            File.CreateSymbolicLink(link, target);
+            // On Windows a link to a folder is a directory link, which only Directory.CreateSymbolicLink makes.
+            Directory.CreateSymbolicLink(link, target);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {

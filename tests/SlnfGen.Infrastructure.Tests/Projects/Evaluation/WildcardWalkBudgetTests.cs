@@ -149,6 +149,7 @@ public sealed class WildcardWalkBudgetTests : IDisposable
         // Folders with 250-character names, 20 deep, make paths of more than 5,000 characters, past what the system takes. The
         // tree is made one relative folder at a time, as a tarball would carry it. The walk stops at the folder it cannot read.
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the tree is made with python3");
+        Assert.SkipUnless(PythonIsAvailable(), "python3 is not on the PATH, so the tree cannot be made");
         Directory.CreateDirectory(Full("tree"));
         Run("python3", "-c", $"import os\nos.chdir('{Full("tree")}')\nfor _ in range(20):\n    os.mkdir('n' * 250)\n    os.chdir('n' * 250)\nopen('hit.x', 'w').close()");
         try
@@ -190,6 +191,22 @@ public sealed class WildcardWalkBudgetTests : IDisposable
         {
             Budget = budget
         };
+    }
+
+    private static bool PythonIsAvailable()
+    {
+        try
+        {
+            using Process process = Process.Start(new ProcessStartInfo("python3", "--version") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            process.StandardOutput.ReadToEnd();
+            process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            return process.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     private static void Run(string program, params string[] arguments)
