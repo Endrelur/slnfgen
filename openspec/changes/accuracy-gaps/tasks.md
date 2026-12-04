@@ -153,7 +153,15 @@ Status: done. The documentation and the `[Unreleased]` changelog describe the sh
 - Check: `collect-statistics.py --verify` (from `benchmark-statistics`) reproduces the table.
 - Done: the after numbers in this spec, a revision that states which targets were met and which were not.
 
-Status: not done: runs after merge (corpus re-run with the release build, spec revision with the after numbers).
+Status: done, with two targets not met. Result commit `9c587f0` (the 0.3.0 run in `docs/data/statistics.json`, the renders, the
+ReadyToRun section of `docs/performance.md`); the collector fix it depends on is `cb9bfdc`. The numbers, the method and the
+scenario verdicts are in `notes-t11.md`.
+
+- Met on the samples: 4 (recall never decreases, set level), 14, 20, 30 (samples only), 76 (recorded), 95.
+- Not met: 2 (3 unexplained misses, all in sdk) and 3 (11 unexplained extras: winforms 6, aspire 3, skiasharp 1, fsharp 1).
+  Not met as written: 6 (`--verify` passes for 29 of 30 repositories; iot fails, see notes section 6). 75 is measured elsewhere and not met for the evidence-on aspnetcore build.
+- Not measurable here: 92, 93, 94, and the option-on half of 65 (the corpus pins do not set the options, and the all-starts runs were not made).
+- The 0.2.0 baseline's iot start is invalid from a cold NuGet cache; the before table uses the scratch re-run for iot (notes section 3).
 
 ## Envelope
 
