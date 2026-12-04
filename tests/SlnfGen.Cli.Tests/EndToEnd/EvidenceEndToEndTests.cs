@@ -12,7 +12,6 @@ namespace SlnfGen.Cli.Tests.EndToEnd;
 /// </summary>
 public sealed class EvidenceEndToEndTests : IDisposable
 {
-    private const string Placeholder = "{WORKDIR}";
     private const string Solution = "App.slnx";
     private readonly TempDirectory folder = new();
     private readonly string work;
@@ -339,14 +338,14 @@ public sealed class EvidenceEndToEndTests : IDisposable
     {
         var host = CliTestHost.WithRealUseCases();
         host.Run(["generate", Path.Combine(root, "slnfgen.json"), "--no-animation", .. extra]);
-        return host.Console.Output.Replace(root, Placeholder, StringComparison.Ordinal);
+        return WorkFolderText.Replace(host.Console.Output, root);
     }
 
     private static string Generate(string root, string[] options)
     {
         var host = CliTestHost.WithRealUseCases();
         host.Run(["generate", Path.Combine(root, "slnfgen.json"), .. options]);
-        return host.RawOutput.Text.Replace(root, Placeholder, StringComparison.Ordinal);
+        return WorkFolderText.Replace(host.RawOutput.Text, root);
     }
 
     private static List<string> FindingsWithoutEvidence(string json)
