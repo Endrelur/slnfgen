@@ -608,6 +608,23 @@ public sealed class NamedItemListTests : IDisposable
         ShouldNameTheLimit(references, NamedItemLists.MaxExcludesPerEntry);
     }
 
+    [Theory]
+    [InlineData("<ProjectReference Include=\"../libs/L1/L1.csproj\" Exclude=\"@(Libs)\" />")]
+    [InlineData("<ProjectReference Include=\"../libs/L1/L1.csproj\" /><ProjectReference Remove=\"@(Libs)\" />")]
+    public void ListWhoseIncludeIsOverTheExcludeCap_IsNotCertain_SoAReferenceThatItWouldExcludeStaysFollowed(string reference)
+    {
+        // The Include of Libs has 258 excludes, past the cap of 256, so its wildcard keeps no exclude and is not certain: an
+        // Exclude or Remove that reads it cannot drop L1 on that doubt.
+        WriteItems($"""
+            <Libs Include="../libs/**/*.csproj" Exclude="{Fillers(256)};../libs/L2/L2.csproj" />
+            {reference}
+            """);
+
+        ProjectReferences references = Read(solution, Project);
+
+        Sorted(references).Contains("libs/L1/L1.csproj", StringComparer.Ordinal).ShouldBeTrue();
+    }
+
     private static string Fillers(int count)
     {
         return string.Join(';', Enumerable.Range(0, count + 1).Select(index => $"../other{index}/x.csproj"));
