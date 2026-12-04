@@ -54,7 +54,7 @@ public sealed class EvidenceCapTests
             projects: [],
             edges: []);
 
-        element.Properties.Count.ShouldBe(Math.Min(count, SlnfGen.Application.Findings.EvidenceBuilder.MaxProperties));
+        element.Properties.Count.ShouldBe(Math.Min(count, 50));
         element.Properties[0].ShouldBe("P00000");
         element.Truncated.ShouldBe(truncated);
     }
