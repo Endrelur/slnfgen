@@ -339,14 +339,14 @@ public sealed class EvidenceEndToEndTests : IDisposable
     {
         var host = CliTestHost.WithRealUseCases();
         host.Run(["generate", Path.Combine(root, "slnfgen.json"), "--no-animation", .. extra]);
-        return WorkFolderText.Replace(host.Console.Output, root);
+        return GoldenOutput.WithFolder(host.Console.Output, root);
     }
 
     private static string Generate(string root, string[] options)
     {
         var host = CliTestHost.WithRealUseCases();
         host.Run(["generate", Path.Combine(root, "slnfgen.json"), .. options]);
-        return WorkFolderText.Replace(host.RawOutput.Text, root);
+        return GoldenOutput.WithFolder(host.RawOutput.Text, root);
     }
 
     private static List<string> FindingsWithoutEvidence(string json)
@@ -356,13 +356,13 @@ public sealed class EvidenceEndToEndTests : IDisposable
         {
             JsonObject copy = JsonNode.Parse(node!.ToJsonString())!.AsObject();
             copy.Remove("evidence");
-            return copy.ToJsonString();
+            return GoldenOutput.Normalise(copy.ToJsonString());
         })];
     }
 
     private static List<string> FindingLines(string text)
     {
-        return [.. text.Split('\n').Select(line => line.TrimEnd()).Where(line => line.StartsWith("GEN", StringComparison.Ordinal) || line.StartsWith("    ", StringComparison.Ordinal))];
+        return [.. text.Split('\n').Select(line => GoldenOutput.Normalise(line.TrimEnd())).Where(line => line.StartsWith("GEN", StringComparison.Ordinal) || line.StartsWith("    ", StringComparison.Ordinal))];
     }
 
     private static JsonArray EvidenceOf(JsonArray findings, string id, string? kind = null)
