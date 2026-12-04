@@ -1,5 +1,5 @@
 <!-- statistics:begin timing-chart -->
-![Median time per timed repository, latest run 0.2.0.](img/timing.svg)
+![Median time per timed repository, latest run 0.3.0, previous run 0.2.0.](img/timing.svg)
 <!-- statistics:end timing-chart -->
 
 <!-- statistics:begin timing-table -->
@@ -22,18 +22,33 @@ Source: `runs[].results[].timing` in `docs/data/statistics.json`: `medianMs`, `m
 | 0.2.0 | sdk | 193 | single | 198.5 | 189.3 | 207.3 | 7 |
 | 0.2.0 | sdk | 193 | parallelAuto | 171.6 | 160.9 | 173.7 | 7 |
 | 0.2.0 | sdk | 193 | parallel4 | 176.1 | 166.0 | 190.5 | 7 |
+| 0.3.0 | aspnetcore | 605 | single | 417.4 | 411.9 | 423.6 | 7 |
+| 0.3.0 | aspnetcore | 605 | parallelAuto | 275.7 | 263.3 | 296.5 | 7 |
+| 0.3.0 | aspnetcore | 605 | parallel4 | 277.6 | 274.4 | 288.0 | 7 |
+| 0.3.0 | garnet | 52 | single | 154.9 | 150.6 | 156.4 | 7 |
+| 0.3.0 | garnet | 52 | parallelAuto | 150.8 | 146.4 | 153.6 | 7 |
+| 0.3.0 | garnet | 52 | parallel4 | 150.8 | 146.5 | 155.7 | 7 |
+| 0.3.0 | iot | 359 | single | 236.9 | 233.4 | 238.4 | 7 |
+| 0.3.0 | iot | 359 | parallelAuto | 196.8 | 191.8 | 219.3 | 7 |
+| 0.3.0 | iot | 359 | parallel4 | 204.2 | 195.5 | 220.5 | 7 |
+| 0.3.0 | roslyn | 355 | single | 268.0 | 265.8 | 273.2 | 7 |
+| 0.3.0 | roslyn | 355 | parallelAuto | 212.7 | 204.5 | 224.2 | 7 |
+| 0.3.0 | roslyn | 355 | parallel4 | 220.9 | 208.1 | 226.7 | 7 |
+| 0.3.0 | sdk | 193 | single | 218.5 | 214.6 | 219.7 | 7 |
+| 0.3.0 | sdk | 193 | parallelAuto | 186.4 | 180.7 | 206.5 | 7 |
+| 0.3.0 | sdk | 193 | parallel4 | 193.1 | 182.8 | 202.1 | 7 |
 <!-- statistics:end timing-table -->
 
 <!-- statistics:begin accuracy-recall-chart -->
-![Recall per repository, latest run 0.2.0.](img/accuracy-recall.svg)
+![Recall per repository, latest run 0.3.0, previous run 0.2.0.](img/accuracy-recall.svg)
 <!-- statistics:end accuracy-recall-chart -->
 
 <!-- statistics:begin accuracy-unexplained-chart -->
-![Unexplained misses per repository, latest run 0.2.0.](img/accuracy-unexplained.svg)
+![Unexplained misses per repository, latest run 0.3.0, previous run 0.2.0.](img/accuracy-unexplained.svg)
 <!-- statistics:end accuracy-unexplained-chart -->
 
 <!-- statistics:begin accuracy-complete-chart -->
-![Share of complete filters per repository, latest run 0.2.0.](img/accuracy-complete.svg)
+![Share of complete filters per repository, latest run 0.3.0, previous run 0.2.0.](img/accuracy-complete.svg)
 <!-- statistics:end accuracy-complete-chart -->
 
 <!-- statistics:begin accuracy-table -->
@@ -41,33 +56,33 @@ Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`: each count
 
 | Repository | Sampled | Valid | Ground truth | Found | Missed | Error extra | Platform extra | Scope extra | Recall | Complete share | Explained L1 | Explained L2 | Unexplained |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| arcade | 10 | 10 | 32 | 30 | 2 | 0 | 0 | 0 | 93.8% | 90.0% | 0 | 0 | 2 |
-| aspire | 10 | 10 | 67 | 45 | 22 | 3 | 0 | 0 | 67.2% | 50.0% | 10 | 9 | 3 |
-| aspnetcore | 10 | 9 | 181 | 176 | 5 | 0 | 0 | 1 | 97.2% | 55.6% | 2 | 0 | 3 |
+| arcade | 10 | 10 | 32 | 30 | 2 | 0 | 0 | 0 | 93.8% | 90.0% | 0 | 2 | 0 |
+| aspire | 10 | 10 | 67 | 45 | 22 | 3 | 0 | 0 | 67.2% | 50.0% | 21 | 1 | 0 |
+| aspnetcore | 10 | 9 | 181 | 176 | 5 | 0 | 0 | 1 | 97.2% | 55.6% | 2 | 3 | 0 |
 | avalonia | 10 | 10 | 176 | 176 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | azure-functions-host | 10 | 10 | 37 | 37 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | bitwarden-server | 10 | 10 | 135 | 135 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| dapper | 10 | 10 | 20 | 18 | 2 | 0 | 0 | 0 | 90.0% | 80.0% | 0 | 2 | 0 |
+| dapper | 10 | 10 | 20 | 20 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | efcore | 10 | 10 | 77 | 77 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| extensions | 10 | 10 | 73 | 70 | 3 | 0 | 0 | 0 | 95.9% | 70.0% | 3 | 0 | 0 |
-| fsharp | 10 | 10 | 28 | 28 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| extensions | 10 | 10 | 73 | 73 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| fsharp | 10 | 10 | 28 | 28 | 0 | 4 | 0 | 0 | 100.0% | 90.0% | 0 | 0 | 0 |
 | garnet | 10 | 10 | 126 | 126 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| iot | 10 | 9 | 43 | 43 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| jellyfin | 10 | 10 | 90 | 80 | 10 | 0 | 0 | 0 | 88.9% | 0.0% | 0 | 10 | 0 |
+| iot | 10 | 10 | 44 | 44 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| jellyfin | 10 | 10 | 90 | 90 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | machinelearning | 10 | 10 | 166 | 166 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| msbuild | 10 | 10 | 66 | 66 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| msbuild | 10 | 10 | 66 | 66 | 0 | 8 | 0 | 0 | 100.0% | 60.0% | 0 | 0 | 0 |
 | newtonsoft-json | 4 | 4 | 8 | 8 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| nuget-client | 10 | 10 | 175 | 173 | 2 | 0 | 0 | 0 | 98.9% | 90.0% | 0 | 2 | 0 |
+| nuget-client | 10 | 10 | 175 | 175 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | nunit | 10 | 10 | 37 | 37 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | orchardcore | 10 | 10 | 179 | 179 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| orleans | 10 | 10 | 199 | 44 | 155 | 0 | 0 | 0 | 22.1% | 0.0% | 0 | 125 | 30 |
+| orleans | 10 | 10 | 199 | 199 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | osu | 10 | 10 | 36 | 36 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| powershell | 10 | 10 | 34 | 34 | 0 | 0 | 8 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| reactive | 10 | 9 | 32 | 30 | 2 | 0 | 0 | 0 | 93.8% | 88.9% | 0 | 2 | 0 |
-| roslyn | 10 | 10 | 89 | 88 | 1 | 0 | 0 | 0 | 98.9% | 90.0% | 0 | 0 | 1 |
-| sdk | 10 | 10 | 59 | 54 | 5 | 0 | 0 | 0 | 91.5% | 70.0% | 0 | 0 | 5 |
+| powershell | 10 | 10 | 34 | 34 | 0 | 8 | 0 | 0 | 100.0% | 20.0% | 0 | 0 | 0 |
+| reactive | 10 | 9 | 32 | 32 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| roslyn | 10 | 10 | 89 | 89 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
+| sdk | 10 | 10 | 59 | 56 | 3 | 0 | 0 | 0 | 94.9% | 90.0% | 0 | 0 | 3 |
 | semantic-kernel | 10 | 10 | 84 | 84 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
-| skiasharp | 10 | 10 | 29 | 24 | 5 | 0 | 0 | 0 | 82.8% | 60.0% | 0 | 5 | 0 |
+| skiasharp | 10 | 10 | 29 | 29 | 0 | 10 | 0 | 0 | 100.0% | 60.0% | 0 | 0 | 0 |
 | umbraco | 10 | 10 | 105 | 105 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
 | winforms | 10 | 10 | 49 | 49 | 0 | 6 | 0 | 6 | 100.0% | 40.0% | 0 | 0 | 0 |
 | xunit | 10 | 10 | 52 | 52 | 0 | 0 | 0 | 0 | 100.0% | 100.0% | 0 | 0 | 0 |
@@ -79,14 +94,14 @@ Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`, summed ove
 | Measure | Value |
 | :--- | ---: |
 | Repositories | 30 |
-| Valid samples | 291 |
-| Ground-truth projects | 2484 |
-| Found | 2270 |
-| Missed | 214 |
-| Recall (pooled) | 91.4% |
-| Share of complete filters | 82.5% |
-| Unexplained misses | 44 |
-| Of which only level 3 would explain | 44 |
+| Valid samples | 292 |
+| Ground-truth projects | 2485 |
+| Found | 2453 |
+| Missed | 32 |
+| Recall (pooled) | 98.7% |
+| Share of complete filters | 88.4% |
+| Unexplained misses | 3 |
+| Of which only level 3 would explain | 3 |
 <!-- statistics:end headline-table -->
 
 <!-- statistics:begin corpus-table -->
@@ -125,3 +140,12 @@ Source: `repositories[]` in `docs/data/statistics.json`, which holds the pins of
 | newtonsoft-json | JamesNK/Newtonsoft.Json | 52fa3aef1f | Src/Newtonsoft.Json.slnx | none | corpus | 4 | Probe B: 0 diffs; 4 projects, so 4 samples. |
 | xunit | xunit/xunit | 4d302f231c | xunit.slnx | none | corpus | 59 | Probe B: 0 diffs (control). |
 <!-- statistics:end corpus-table -->
+
+## Notes on the 0.3.0 run
+
+- The previous-run bars are the stored 0.2.0 run (2026-12-03). For iot that run's Debug oracle had a cold NuGet cache, so one start
+  (`eng/common/internal/Tools.csproj`) was invalid there; a re-run with a warm cache has it valid. The 0.3.0 run has it valid.
+- Verify (`collect-statistics.py --verify`) uses a fresh cache, which has no NuGet packages, and therefore fails for iot.
+- Pooled recall rose from 91.4% (0.2.0) to 98.7% (0.3.0). Error extras rose from 9 to 39; 28 of them are explained by
+  operating-system evidence (GEN010), and 11 are not. Unexplained misses fell from 44 to 3, all in sdk.
+- The full before and after tables, the scenario verdicts and the limits are in `openspec/changes/accuracy-gaps/notes-t11.md`.

@@ -259,10 +259,27 @@ quiet machine, compared with 0.2.0 built the same way:
 
 These are the figures that the maintainer reported for this change. The raw timing log is not in the repository.
 
-### Not measured
+### End to end, ReadyToRun release binaries (measured 2026-12-04)
 
-The ReadyToRun release build (`scripts/publish-release.sh`, timed with `scripts/time-cli.py` against 0.2.0 built the same way) has not
-been measured for this change. The end-to-end figures above are framework-dependent builds. The start-up figures in
+The released linux-x64 binaries of 0.3.0 and 0.2.0 (both published with ReadyToRun) were timed by the statistics collector on the
+same day, with the same collector and the same timing configuration: one filter with every project of the solution, fresh
+process per run, 2 warm-up runs and 7 recorded runs per mode, median of the recorded runs. This is not the four-filter command
+of the table above, so the two tables cannot be compared with each other. The timed repositories are the five of
+[benchmarks](benchmarks.md). The change is the median 0.3.0 time against the median 0.2.0 time of the same day:
+
+| Repo | single | parallelAuto | parallel4 |
+|---|---|---|---|
+| sdk | +10.3% (198.0 ms to 218.5 ms) | +9.3% | +5.2% |
+| roslyn | +9.5% (244.8 ms to 268.0 ms) | +10.3% | +6.3% |
+| aspnetcore | +25.7% (332.0 ms to 417.4 ms) | +19.4% | +11.2% |
+| iot | +5.5% (224.5 ms to 236.9 ms) | +6.9% | +5.6% |
+| garnet | -0.4% (155.5 ms to 154.9 ms) | +4.5% | +0.9% |
+
+Against the 0.2.0 medians of 2026-12-03 (the stored baseline) the single-mode changes are +10.1% (sdk), +9.3% (roslyn), +24.7%
+(aspnetcore), +6.1% (iot) and -0.3% (garnet). The 0.2.0 medians measured on 2026-12-04 differ from the 2026-12-03 ones by -3.1% to
++4.2% across the fifteen medians, which is the size of the day-to-day noise on this machine. The run is recorded, not asserted:
+there is no target for this figure. Each timed process started with a 1-minute load average below 1.0 (0.54 for 0.2.0, 0.52 for
+0.3.0) and ended with 0.74 and 0.96 (16 threads, Ryzen 7 2700X). The start-up figures in
 [releasing](releasing.md) were not measured again for this change.
 
 ## Known limits
