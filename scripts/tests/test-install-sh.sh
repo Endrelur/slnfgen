@@ -88,7 +88,7 @@ replace_archive() {
 
 # Changes one byte of an archive, so that its digest no longer matches SHA256SUMS.
 damage_archive() {
-    printf '\377' | dd of="$1" bs=1 seek=100 conv=notrunc 2> /dev/null
+    change_byte_at "$1" 100
 }
 
 # Appends a gzip member with an empty deflate block and a file comment, so that an archive reaches an exact size. Gzip
@@ -630,6 +630,23 @@ test_install_sh_parses_as_posix_sh()
     fi
 }
 
+# The one-liner of the docs, curl ... | sh -s -- --version 0.1.0 --dir <folder>, run against the local release. sh reads the
+# script from the pipe, and the arguments after -s -- reach the script. The release attaches install.sh, so the test serves it.
+test_install_sh_runs_from_a_pipe_with_arguments()
+{
+    build_standard_site
+    cp -- "$scripts_dir/install.sh" "$SCRATCH/site/install.sh"
+    serve_site
+    mkdir -p -- "$SCRATCH/home" "$SCRATCH/tmp"
+    capture env -i PATH="$PATH" HOME="$SCRATCH/home" TMPDIR="$SCRATCH/tmp" SLNFGEN_RELEASE_BASE_URL="$site_base" \
+        sh -c 'curl -fsSL "$SLNFGEN_RELEASE_BASE_URL/install.sh" | sh -s -- --version 0.1.0 --dir "$1"' sh "$SCRATCH/bin"
+    assert_status 0
+    assert_contains "Installed slnfgen 0.1.0 to $SCRATCH/bin/slnfgen" "$CAPTURED_OUT"
+    assert_eq "0.1.0" "$("$SCRATCH/bin/slnfgen" --version)"
+    assert_only_slnfgen_in "$SCRATCH/bin"
+    assert_no_leftovers
+}
+
 # The archive names are written by package-release.sh and parsed by install.sh. This test builds all three platforms with the
 # packager, then checks that the checksum list holds the names the packager wrote and that the installer requests the one for
 # this platform by exactly that name. A change to one side alone fails here.
@@ -832,4 +849,25 @@ assert_no_control_bytes()
             exit 1
             ;;
     esac
+}
+
+test_change_byte_at_always_changes_the_file_also_when_the_byte_is_already_ff()
+{
+    local value
+    local before
+    for value in 000 101 377; do
+        head -c 200 /dev/zero > "$SCRATCH/blob"
+        # shellcheck disable=SC2059  # the octal escape is the point of this format string.
+        printf "\\$value" | dd of="$SCRATCH/blob" bs=1 seek=100 conv=notrunc 2> /dev/null
+        before="$(digest_of "$SCRATCH/blob")"
+        change_byte_at "$SCRATCH/blob" 100 || { echo "    change_byte_at failed for the byte $value"; exit 1; }
+        if [ "$before" = "$(digest_of "$SCRATCH/blob")" ]; then
+            echo "    the file stayed the same when its byte was $value"
+            exit 1
+        fi
+        if [ "$(wc -c < "$SCRATCH/blob" | tr -d ' ')" != 200 ]; then
+            echo "    the file size changed"
+            exit 1
+        fi
+    done
 }

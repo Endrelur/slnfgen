@@ -141,7 +141,7 @@ public sealed class SolutionReaderSlnxTests : IDisposable
             </Solution>
             """);
 
-        IReadOnlyList<string> paths = ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(solutionPath));
+        List<string> paths = PathsOf(ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(solutionPath)));
 
         paths.ShouldBe([@"libs\B\B.csproj", "A/A.csproj", "Apps/C/C.csproj"]);
     }
@@ -297,9 +297,9 @@ public sealed class SolutionReaderSlnxTests : IDisposable
         string projects = string.Concat(Enumerable.Range(1, 3).Select(index => $"  <Project Path=\"p{index}/p{index}.csproj\" />\n"));
         string solutionPath = directory.WriteText("App.slnx", $"<Solution>\n{projects}</Solution>\n");
 
-        IReadOnlyList<string> paths = ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(
+        List<string> paths = PathsOf(ResultAssertions.ValueOf(SlnxProjectReader.ReadFile(
             solutionPath,
-            new SlnxReadLimits(MaxProjects: 3, MaxPathLength: 4096)));
+            new SlnxReadLimits(MaxProjects: 3, MaxPathLength: 4096))));
 
         paths.Count.ShouldBe(3);
     }
@@ -329,5 +329,10 @@ public sealed class SolutionReaderSlnxTests : IDisposable
 
         error.Code.ShouldBe(ErrorCode.SolutionUnreadable);
         error.Message.ShouldContain("longer than 4096 characters on line 2");
+    }
+
+    private static List<string> PathsOf(IReadOnlyList<SolutionEntry> entries)
+    {
+        return entries.Select(entry => entry.Path).ToList();
     }
 }

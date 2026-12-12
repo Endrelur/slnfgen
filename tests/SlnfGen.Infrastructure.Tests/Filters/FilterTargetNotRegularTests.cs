@@ -30,10 +30,7 @@ public sealed class FilterTargetNotRegularTests : IDisposable
     [Fact]
     public void Write_TargetIsANamedPipe_FailsWithOutputWriteFailedAndLeavesThePipe()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string slnfPath = directory.PathOf("backend.slnf");
         SpecialFiles.CreateFifo(slnfPath);
@@ -65,10 +62,7 @@ public sealed class FilterTargetNotRegularTests : IDisposable
     [Fact]
     public void Read_TargetIsANamedPipe_FailsWithOutputWriteFailed()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string slnfPath = directory.PathOf("backend.slnf");
         SpecialFiles.CreateFifo(slnfPath);

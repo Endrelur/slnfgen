@@ -27,10 +27,7 @@ public sealed class RegularFileGuardProjectTests : IDisposable
     [Fact]
     public void Read_ProjectSymlinkToDevice_FailsWithProjectUnreadable()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         SpecialFiles.CreateSymlink(directory.PathOf("Bad.csproj"), "/dev/zero");
 
@@ -42,10 +39,7 @@ public sealed class RegularFileGuardProjectTests : IDisposable
     [Fact]
     public void Read_ProjectNamedPipe_FailsWithProjectUnreadable()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         SpecialFiles.CreateFifo(directory.PathOf("Bad.csproj"));
 

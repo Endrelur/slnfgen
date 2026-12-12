@@ -39,6 +39,36 @@ internal sealed class ConfigDocument
     }
 
     /// <summary>
+    /// Gets whether project references in imported files are followed. Absent means false.
+    /// </summary>
+    [Description("Follow ProjectReference items that come from imported files such as Directory.Build.targets and "
+        + "explicit Import elements. Default true. false reports those references as GEN005 and does not follow them.")]
+    public bool? FollowImports
+    {
+        get; init;
+    }
+
+    /// <summary>
+    /// Gets the operating systems whose conditions are evaluated. Absent means all three.
+    /// </summary>
+    [Description("The operating systems whose conditions are evaluated: windows, linux and osx. Absent means all three. "
+        + "Each named system is one evaluation, and an edge that only some of them add is reported as GEN010.")]
+    public List<string?>? OperatingSystems
+    {
+        get; init;
+    }
+
+    /// <summary>
+    /// Gets whether the SDKs pinned in global.json are read from the NuGet package folder. Absent means they are not.
+    /// </summary>
+    [JsonPropertyName("msbuildSdks")]
+    [Description("Reading of the SDKs that global.json msbuild-sdks pins, from the NuGet package folder. Absent means off.")]
+    public ConfigMSBuildSdksDocument? MSBuildSdks
+    {
+        get; init;
+    }
+
+    /// <summary>
     /// Gets the filters to generate, in the order they are written.
     /// </summary>
     [JsonRequired]

@@ -25,6 +25,19 @@ internal interface ICommandRuntime
     void RecordVerbosity(bool verbose);
 
     /// <summary>
+    /// Records the output format of the run, for the last-resort error handler.
+    /// </summary>
+    /// <param name="format">The format the user asked for.</param>
+    void RecordFormat(OutputFormat format);
+
+    /// <summary>
+    /// Writes an internal error as a JSON error document when the run asked for JSON output.
+    /// </summary>
+    /// <param name="message">The message of the error.</param>
+    /// <returns>True when the error was written; false for text output, which the caller writes.</returns>
+    bool TryRenderJsonFailure(string message);
+
+    /// <summary>
     /// Runs a use case call while showing its progress.
     /// </summary>
     /// <typeparam name="TResult">The type the call returns.</typeparam>

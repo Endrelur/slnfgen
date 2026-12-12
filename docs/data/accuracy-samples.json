@@ -1,0 +1,168 @@
+{
+  "readme": "Sample projects for the integration accuracy tests (tests/SlnfGen.IntegrationTests) and for the benchmark statistics change. Each repository lists the projects of its pinned fixture that the tests compare with the MSBuild oracle (scripts/msbuild_closure.py). Paths are relative to the solution folder of the pinned repository, with forward slashes. kind is affected when an import or a wildcard adds a ProjectReference to the closure, and control when none is expected. reason is one line.",
+  "garnet": {
+    "solution": "Garnet.slnx",
+    "samples": [
+      {
+        "project": "libs/common/Garnet.common.csproj",
+        "kind": "affected",
+        "reason": "Directory.Build.targets adds Garnet.Diagnostics to every project except itself; 0.1.1 missed it."
+      },
+      {
+        "project": "libs/server/Garnet.server.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets as the other libs projects."
+      },
+      {
+        "project": "libs/resources/Garnet.resources.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets; the closure is one project short in 0.1.1."
+      },
+      {
+        "project": "libs/cluster/Garnet.cluster.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets."
+      },
+      {
+        "project": "libs/storage/Tsavorite/cs/src/core/Tsavorite.core.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets, in a nested Tsavorite folder."
+      },
+      {
+        "project": "metrics/HdrHistogram/HdrHistogram.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets."
+      },
+      {
+        "project": "libs/native/bftree-garnet/BfTreeInterop.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets, in a native-interop folder."
+      },
+      {
+        "project": "main/GarnetServer/GarnetServer.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets; the start project of the standard filters."
+      },
+      {
+        "project": "modules/GarnetJSON/GarnetJSON.csproj",
+        "kind": "affected",
+        "reason": "Same import from Directory.Build.targets."
+      },
+      {
+        "project": "libs/diagnostics/Garnet.Diagnostics.csproj",
+        "kind": "control",
+        "reason": "The imported project itself: the import excludes it, so no edge is added."
+      }
+    ]
+  },
+  "iot": {
+    "solution": "iot-all.slnx",
+    "samples": [
+      {
+        "project": "src/devices/Ahtxx/Ahtxx.csproj",
+        "kind": "affected",
+        "reason": "src/devices/Directory.Build.props adds System.Device.Model, Common and System.Device.Gpio."
+      },
+      {
+        "project": "src/devices/Lm75/Lm75.csproj",
+        "kind": "affected",
+        "reason": "Same device import from src/devices/Directory.Build.props."
+      },
+      {
+        "project": "src/devices/Mpr121/Mpr121.csproj",
+        "kind": "affected",
+        "reason": "Same device import from src/devices/Directory.Build.props."
+      },
+      {
+        "project": "src/devices/Ili934x/Ili934x.csproj",
+        "kind": "affected",
+        "reason": "Same device import from src/devices/Directory.Build.props."
+      },
+      {
+        "project": "src/devices/Ahtxx/samples/Ahtxx.Samples.csproj",
+        "kind": "affected",
+        "reason": "A device sample: the same import, reached through a samples folder."
+      },
+      {
+        "project": "src/devices/Gpio/Iot.Device.Gpio.csproj",
+        "kind": "affected",
+        "reason": "Same device import from src/devices/Directory.Build.props."
+      },
+      {
+        "project": "src/devices/Common/Common.csproj",
+        "kind": "affected",
+        "reason": "Imports System.Device.Gpio, which the Common group needs; the Common group excludes itself."
+      },
+      {
+        "project": "samples/led-blink/led-blink.csproj",
+        "kind": "affected",
+        "reason": "A sample: imports from samples/Directory.Build.props, and its closure runs through an in-file wildcard."
+      },
+      {
+        "project": "src/System.Device.Gpio/System.Device.Gpio.csproj",
+        "kind": "control",
+        "reason": "The main library: no import reaches it and it has no in-file wildcard."
+      },
+      {
+        "project": "src/Iot.Device.Bindings/Iot.Device.Bindings.csproj",
+        "kind": "control",
+        "reason": "Its closure is the in-file wildcard $(DeviceRoot)**/*.csproj with an Exclude read from an item list."
+      }
+    ]
+  },
+  "aspnetcore": {
+    "solution": "AspNetCore.slnx",
+    "samples": [
+      {
+        "project": "src/Components/Forms/src/Microsoft.AspNetCore.Components.Forms.csproj",
+        "kind": "affected",
+        "reason": "src/Components/Directory.Build.targets adds the Assets project for .NETCoreApp."
+      },
+      {
+        "project": "src/Components/Web/src/Microsoft.AspNetCore.Components.Web.csproj",
+        "kind": "affected",
+        "reason": "Same Assets import from src/Components/Directory.Build.targets."
+      },
+      {
+        "project": "src/Components/Endpoints/src/Microsoft.AspNetCore.Components.Endpoints.csproj",
+        "kind": "affected",
+        "reason": "Same Assets import; its closure has 37 projects in the ground truth."
+      },
+      {
+        "project": "src/Components/Forms/test/Microsoft.AspNetCore.Components.Forms.Tests.csproj",
+        "kind": "affected",
+        "reason": "Two imports: Assets, and InternalTesting from eng/targets/CSharp.Common.props."
+      },
+      {
+        "project": "src/Components/Authorization/src/Microsoft.AspNetCore.Components.Authorization.csproj",
+        "kind": "affected",
+        "reason": "Same Assets import from src/Components/Directory.Build.targets."
+      },
+      {
+        "project": "src/Components/WebAssembly/WebAssembly/src/Microsoft.AspNetCore.Components.WebAssembly.csproj",
+        "kind": "affected",
+        "reason": "Same Assets import; the condition depends on TargetFrameworkIdentifier."
+      },
+      {
+        "project": "src/Components/Analyzers/src/Microsoft.AspNetCore.Components.Analyzers.csproj",
+        "kind": "control",
+        "reason": "netstandard2.0: the Assets condition is false, so the ground truth gives no edge."
+      },
+      {
+        "project": "src/Http/Http.Abstractions/src/Microsoft.AspNetCore.Http.Abstractions.csproj",
+        "kind": "control",
+        "reason": "Not under src/Components: no Directory.Build import reaches it."
+      },
+      {
+        "project": "src/Mvc/Mvc.Core/src/Microsoft.AspNetCore.Mvc.Core.csproj",
+        "kind": "control",
+        "reason": "Not under src/Components: no Directory.Build import reaches it."
+      },
+      {
+        "project": "src/Assets/Microsoft.AspNetCore.App.Internal.Assets.csproj",
+        "kind": "control",
+        "reason": "The imported project itself, with no reference to itself."
+      }
+    ]
+  }
+}

@@ -29,7 +29,7 @@ internal static class ValidatedApplicationProvider
         services.AddApplication();
         services.AddSingleton(Substitute.For<IConfigLoader>());
         services.AddSingleton(Substitute.For<ISolutionReader>());
-        services.AddSingleton(Substitute.For<IProjectReferenceReader>());
+        services.AddSingleton(Substitute.For<IProjectReferenceReaderFactory>());
         services.AddSingleton(Substitute.For<IFilterStore>());
         services.AddSingleton(Substitute.For<IProgressReporter>());
         services.AddSingleton(Substitute.For<IEnvironmentProbe>());

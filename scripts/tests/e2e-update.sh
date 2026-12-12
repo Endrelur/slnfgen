@@ -284,7 +284,7 @@ check_downgrade_and_tampering() {
     expect_output "Downgraded slnfgen 0.2.0 -> 0.1.0 ("
     local archive_path="$work/site/download/v0.2.0/slnfgen-0.2.0-$rid.$archive_extension"
     cp -- "$archive_path" "$work/pristine-0.2.0"
-    printf '\377' | dd of="$archive_path" bs=1 seek=100 conv=notrunc 2> /dev/null
+    change_byte_at "$archive_path" 100
     local before after
     before="$(digest_of "$slnfgen")"
     run_expect 6 "$slnfgen" update --version 0.2.0

@@ -10,8 +10,40 @@ namespace SlnfGen.Infrastructure.ErrorMapping;
 /// <param name="Code">The category of the failure to report.</param>
 /// <param name="Path">The file or folder the operation works on.</param>
 /// <param name="Description">What the file is, such as "Config file", used at the start of the message.</param>
-internal sealed record BoundaryFailure(ErrorCode Code, string Path, string Description)
+/// <param name="Disclosure">How much the failure may say about the file.</param>
+/// <param name="DisplayPath">The path as the message shows it, or null to show the path made short.</param>
+internal sealed record BoundaryFailure(
+    ErrorCode Code,
+    string Path,
+    string Description,
+    FailureDisclosure Disclosure = FailureDisclosure.Full,
+    string? DisplayPath = null)
 {
+    /// <summary>
+    /// The detail that replaces every specific one for a file outside the solution. It names the path and nothing else.
+    /// </summary>
+    public const string GenericDetail = "could not be read.";
+
+    /// <summary>
+    /// Gets whether the detail of an XML error must be cut to its line and position, which is true for every imported file.
+    /// </summary>
+    public bool RedactsXmlDetail => Disclosure != FailureDisclosure.Full;
+
+    /// <summary>
+    /// Gets whether every detail must be the generic phrase, which is true for an imported file outside the solution.
+    /// </summary>
+    public bool RedactsDetail => Disclosure == FailureDisclosure.ImportedOutside;
+
+    /// <summary>
+    /// Gets the detail to report: the specific text, or the generic phrase when the file must not be described.
+    /// </summary>
+    /// <param name="specific">The specific text, written so that it follows the path.</param>
+    /// <returns>The text to report.</returns>
+    public string DetailOr(string specific)
+    {
+        return RedactsDetail ? GenericDetail : specific;
+    }
+
     /// <summary>
     /// Creates a failed result for this file. The message starts with the description and the path, then the detail.
     /// </summary>
@@ -33,7 +65,7 @@ internal sealed record BoundaryFailure(ErrorCode Code, string Path, string Descr
     {
         return new Error(
             Code: Code,
-            Message: $"{Description} '{ReferenceText.Shorten(Path)}' {detail}",
+            Message: $"{Description} '{DisplayPath ?? ReferenceText.Shorten(Path)}' {detail}",
             Path: Path);
     }
 }

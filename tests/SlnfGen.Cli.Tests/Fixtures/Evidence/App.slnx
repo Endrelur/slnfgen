@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/A/A.csproj" />
+  <Project Path="src/B/B.csproj" />
+  <Project Path="src/C/C.csproj" />
+  <Project Path="src/D/D.csproj" />
+</Solution>

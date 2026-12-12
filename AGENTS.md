@@ -97,7 +97,7 @@ SLNFGEN_UPDATE_SCHEMA=1 dotnet test tests/SlnfGen.Infrastructure.Tests   # regen
 
 ## Installing and updating the tool
 
-- An agent installs the release with `curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.sh | sh` on Linux and macOS, or `irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex` on Windows. A version is pinned with `--version` or `-Version`. No `sudo`.
+- An agent installs the release with `curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.sh | sh` on Linux and macOS, or `& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))` on Windows. A version is pinned with `--version` or `-Version`. No `sudo`.
 - `slnfgen update --check` exits with 1 when a newer stable release exists. `slnfgen update` installs it. Exit code 6 means the file is unchanged.
 - The install scripts check the digest and the archive members before they run the program. Keep that order. Do not weaken either check to get an install through.
 - The install and update tests: `bash scripts/tests/run.sh` runs the installer tests, and `bash scripts/tests/e2e-update.sh` is the end-to-end run, which needs the dotnet SDK.

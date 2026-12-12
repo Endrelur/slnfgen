@@ -16,7 +16,7 @@ namespace SlnfGen.Application.Doctor;
 internal sealed class DoctorUseCase(
     IConfigLoader configLoader,
     ISolutionReader solutionReader,
-    IProjectReferenceReader projectReferenceReader,
+    IProjectReferenceReaderFactory projectReferenceReaderFactory,
     ISelectionResolver selectionResolver,
     IFilterStore filterStore,
     IEnumerable<IDoctorCheck> checks) : IDoctorUseCase
@@ -24,7 +24,7 @@ internal sealed class DoctorUseCase(
     private readonly DoctorContextBuilder contextBuilder = new(
         configLoader,
         solutionReader,
-        projectReferenceReader,
+        projectReferenceReaderFactory,
         selectionResolver,
         filterStore);
 
@@ -36,7 +36,7 @@ internal sealed class DoctorUseCase(
     /// <returns>The report, or a cancellation failure when the run was cancelled before the checks ran.</returns>
     public Result<DoctorReport> Execute(DoctorRequest request, CancellationToken cancellationToken)
     {
-        DoctorContext context = contextBuilder.Build(request.ConfigPath, cancellationToken);
+        DoctorContext context = contextBuilder.Build(configPath: request.ConfigPath, collectEvidence: request.CollectEvidence, cancellationToken: cancellationToken);
         if (cancellationToken.IsCancellationRequested)
         {
             return Result.Failure<DoctorReport>(CancellationErrors.Cancelled());

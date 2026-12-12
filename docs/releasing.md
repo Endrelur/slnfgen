@@ -40,7 +40,7 @@ The release holds the three archives, `SHA256SUMS` and the two install scripts. 
 
 The release notes are the `CHANGELOG.md` section of the version. A tag with a suffix, such as `-rc.1`, is created as a pre-release.
 
-The build targets are self-contained single files. Trimming and ahead-of-time compilation are off, because Spectre.Console.Cli uses reflection. The publish settings live in one place, `scripts/publish-release.sh`, which the workflow and a local build both run.
+The build targets are self-contained single files, precompiled with ReadyToRun. Trimming and ahead-of-time compilation are off, because Spectre.Console.Cli uses reflection. The publish settings live in one place, `scripts/publish-release.sh`, which the workflow and a local build both run. ReadyToRun needs the crossgen2 pack from nuget.org at publish time; see [Measured sizes and start-up](#measured-sizes-and-start-up).
 
 The `macos-latest` label is an arm64 runner. The runner-images README on `main` (checked on 2026-12-01) lists `macos-latest` under "macOS 26 Arm64", and the Intel images have their own labels. The `osx-arm64` archive is built on Linux, and its smoke job runs on an arm64 Mac.
 
@@ -126,6 +126,50 @@ Deleting a tag does not revoke an attestation that was already created. If the r
 
 ## Measured sizes and start-up
 
+The release executables are published with ReadyToRun (`-p:PublishReadyToRun=true` in `scripts/publish-release.sh`). The numbers below are from one publish of each runtime identifier on 2026-12-02, on the development machine (AMD Ryzen 7 2700X, 16 threads, Linux 7.0, .NET SDK 10.0.403, runtime 10.0.14), for version 0.1.1, from one commit. "Plain" is the same commit with the ReadyToRun line removed. MB is 10^6 bytes.
+
+| Runtime | Build | Executable | Archive |
+|---|---|---|---|
+| linux-x64 | ReadyToRun (shipped) | 91.43 MB | `slnfgen-0.1.1-linux-x64.tar.gz`, 38.01 MB |
+| linux-x64 | plain | 76.05 MB | 32.93 MB |
+| win-x64 | ReadyToRun (shipped) | 90.84 MB | `slnfgen-0.1.1-win-x64.zip`, 37.84 MB |
+| win-x64 | plain | 75.99 MB | 32.97 MB |
+| osx-arm64 | ReadyToRun (shipped) | 102.57 MB | `slnfgen-0.1.1-osx-arm64.tar.gz`, 35.89 MB |
+| osx-arm64 | plain | 82.51 MB | 31.23 MB |
+
+ReadyToRun adds 14.9 to 20.1 MB to each executable (20% to 24%) and 4.7 to 5.1 MB to each archive. The win-x64 and osx-arm64 executables were published on Linux and not run there. The Linux one was run; the other two were checked only for their ReadyToRun code (see below).
+
+Start-up is `--version` on the linux-x64 executable: 7 fresh processes per session, 2 warm-up runs before them, 5 sessions, the median of each session, then the median of the sessions.
+
+| Build | Median of the 5 session medians | Range of the session medians |
+|---|---|---|
+| plain | 167.6 ms | 161.7 to 175.7 ms |
+| ReadyToRun (shipped) | 75.9 ms | 72.8 to 78.4 ms |
+
+In a separate measurement on the same machine (not repeated here), `generate` with the `all` filter set on the pinned sdk fixture took a median of 357 ms plain and 160 ms with ReadyToRun.
+
+### Output is unchanged
+
+On the three pinned fixtures (sdk, roslyn, aspnetcore), for each of the five filter sets and the three modes, the plain and the ReadyToRun linux-x64 executables of the same commit print the same bytes and exit with the same code for `generate`, `doctor` (text and JSON), `--version` and `--help`. The filter files that `generate` writes are the same bytes too. Every `generate` and `doctor` run exited 0 in both builds. The runs did not change the fixtures (file names, sizes and times were compared before and after).
+
+### ReadyToRun code is in each executable
+
+A scan of each executable for the ReadyToRun header of its managed assemblies found the five SlnfGen assemblies (`slnfgen.dll`, `SlnfGen.Application.dll`, `SlnfGen.Contracts.dll`, `SlnfGen.Domain.dll`, `SlnfGen.Infrastructure.dll`) with a ReadyToRun header in the ReadyToRun executables of all three runtime identifiers, and without one in the plain executables. The scan also reports one larger image in each ReadyToRun executable (54 MB in the Linux and Windows executables, 66 MB in the macOS one), which it did not identify. The scan reads the file format; it does not run the code.
+
+### The limits
+
+- **Start-up, 30 ms.** A publish setting is kept only if it adds no more than 30 ms to the `--version` median of the ReadyToRun build, measured on the same machine in the same session with the method above. The limit is relative, because the absolute times differ between machines, and the release workflow runs on other machines. The session medians differ by up to 5.6 ms here, so 30 ms is about five times the noise. Losing ReadyToRun (about +92 ms) is caught by that limit. A setting that costs about 3 ms is not, because it is within the noise.
+- **Size.** No size limit is set in the scripts. The install scripts and `slnfgen update` accept an executable up to 300 MiB and an archive up to 200 MiB, far above the 102.57 MB of the largest build. Size is tracked in the table above; a change to it needs a reason in this section.
+- **Smoke test.** `scripts/smoke-test.sh` checks behaviour, not time. It has no start-up or size assertion, because the three runners are shared machines with no baseline for the same commit. The publish arguments are checked by `scripts/tests/test-publish-release.sh`: the exact argument list, with ReadyToRun, for each runtime identifier.
+
+### The choice
+
+- Compression of the single file saved 47% and cost start-up (see the history above). It was not chosen.
+- ReadyToRun is chosen: it cuts `--version` by more than half on Linux and it costs about 15 to 20 MB of executable and 5 MB of archive. It needs the crossgen2 pack from nuget.org when the executable is published.
+- Nothing else is set. Other runtime settings (`TieredCompilation`, `TieredCompilationQuickJitForLoops`, `TieredPGO`, invariant globalization) were measured in an earlier run on the plain build. They made start-up slower or changed nothing, and they are not set. Their effect on the ReadyToRun build was not measured.
+
+### Before ReadyToRun (2026-12-01, version 0.1.0)
+
 Measured on 2026-12-01 on the development machine (Linux x64, .NET 10 SDK). Start-up is the median of 10 fresh processes that run `--version`, after one warm-up run. The archives are the output of `scripts/package-release.sh` for the linux-x64 build.
 
 | Build | Executable | `--version` start-up |
@@ -140,7 +184,7 @@ The choice:
 
 - Compression saves 47% of the executable, which is over the 40% threshold. It adds about 63 ms to start-up over the plain single file, which is over the 30 ms limit. It does not help the download either: the gzipped compressed single file is 33.1 MB, against 32.9 MB for the plain file.
 - `DebugType=none` does not change the shipped file. The `.pdb` files are written next to the executable, not inside it, and only the executable is packaged. Its start-up difference is within the noise.
-- So the plain self-contained single file is used, and nothing else is set.
+- So the plain self-contained single file was used at that time. ReadyToRun was not measured then; it is measured below.
 
 The archives, from the same build:
 

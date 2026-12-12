@@ -3,8 +3,10 @@ using SlnfGen.Contracts.Files;
 using SlnfGen.Domain.Releases;
 using SlnfGen.Domain.Results;
 using SlnfGen.Infrastructure.Releases;
+using SlnfGen.Infrastructure.Tests.Support;
 using SlnfGen.TestSupport;
 using System.Formats.Tar;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SlnfGen.Infrastructure.Tests.Releases;
@@ -40,12 +42,10 @@ public sealed class ArchiveExtractorTests
     }
 
     [Fact]
+    [UnsupportedOSPlatform("windows")]
     public void TarGz_ExtractedExecutableIsExecutableOnPosix()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
+        PlatformSkips.SkipOnWindows("The executable bit of an archive member is a POSIX mode, which Windows does not keep.");
 
         using var temp = new TempDirectory();
         string archive = WriteTarGz(temp, new TarItem("slnfgen", Executable));

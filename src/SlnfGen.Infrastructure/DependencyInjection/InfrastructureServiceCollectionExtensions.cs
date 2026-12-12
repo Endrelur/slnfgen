@@ -35,7 +35,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IConfigWriter, JsonConfigWriter>();
         services.AddSingleton<IConfigSchemaProvider, ConfigSchema>();
         services.AddSingleton<ISolutionReader, SolutionReader>();
-        services.AddSingleton<IProjectReferenceReader, ProjectReferenceReader>();
+        services.AddSingleton<IProjectReferenceReaderFactory, ProjectReferenceReaderFactory>();
         services.AddSingleton<IFilterStore, SlnfFileStore>();
         services.AddSingleton<IFileSystemProbe, FileSystemProbe>();
         services.AddSingleton<IEnvironmentProbe>(provider => new EnvironmentProbe(

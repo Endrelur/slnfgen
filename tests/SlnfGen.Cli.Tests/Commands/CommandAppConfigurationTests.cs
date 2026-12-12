@@ -3,6 +3,7 @@ using SlnfGen.Cli.Commands.Doctor;
 using SlnfGen.Cli.Commands.Generate;
 using SlnfGen.Cli.Commands.Init;
 using SlnfGen.Cli.Commands.Schema;
+using SlnfGen.Cli.Composition;
 using SlnfGen.Cli.Tests.Support;
 
 using System.ComponentModel;
@@ -69,7 +70,7 @@ public sealed class CommandAppConfigurationTests
         CliRunResult result = host.Run("--version");
 
         result.ExitCode.ShouldBe(0);
-        result.Output.ShouldContain("0.1.0");
+        result.Output.ShouldContain(ApplicationVersion.Text);
     }
 
     [Fact]

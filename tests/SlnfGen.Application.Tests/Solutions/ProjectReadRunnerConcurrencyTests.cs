@@ -56,7 +56,8 @@ public sealed class ProjectReadRunnerConcurrencyTests
         var solution = new SolutionModel(
             FullPath: "/repo/App.slnx",
             Directory: "/repo",
-            Projects: projects);
+            Projects: projects,
+            WebSites: []);
 
         Result<IReadOnlyList<Result<ProjectReferences>>> result = runner.ReadAll(
             solution: solution,

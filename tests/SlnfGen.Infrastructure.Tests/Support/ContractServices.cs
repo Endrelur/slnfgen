@@ -26,7 +26,7 @@ internal static class ContractServices
         typeof(IConfigWriter),
         typeof(IConfigSchemaProvider),
         typeof(ISolutionReader),
-        typeof(IProjectReferenceReader),
+        typeof(IProjectReferenceReaderFactory),
         typeof(IFilterStore),
         typeof(IEnvironmentProbe),
         typeof(IFileSystemProbe),

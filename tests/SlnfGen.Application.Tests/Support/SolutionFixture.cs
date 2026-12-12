@@ -12,6 +12,7 @@ namespace SlnfGen.Application.Tests.Support;
 internal sealed class SolutionFixture(string fullPath)
 {
     private readonly List<ProjectPath> projects = [];
+    private readonly List<SolutionWebSite> webSites = [];
     private readonly Dictionary<ProjectPath, Result<ProjectReferences>> readsByProject = [];
 
     /// <summary>
@@ -27,7 +28,7 @@ internal sealed class SolutionFixture(string fullPath)
     /// <summary>
     /// Gets the solution model that the solution reader returns for this solution.
     /// </summary>
-    public SolutionModel Model => new(FullPath: fullPath, Directory: Directory, Projects: projects);
+    public SolutionModel Model => new(FullPath: fullPath, Directory: Directory, Projects: projects, WebSites: webSites);
 
     /// <summary>
     /// Gets the result that the project reader returns for each project, keyed by project path.
@@ -70,6 +71,19 @@ internal sealed class SolutionFixture(string fullPath)
     }
 
     /// <summary>
+    /// Adds a project whose file reads cleanly and carries the given unresolved references, each with its own kind and line.
+    /// </summary>
+    /// <param name="path">The project path, relative to the solution folder.</param>
+    /// <param name="unresolved">The references the reader could not turn into edges, as the reader reports them.</param>
+    /// <returns>This fixture, for chaining.</returns>
+    public SolutionFixture WithUnresolved(string path, params UnresolvedReference[] unresolved)
+    {
+        var project = ProjectPath.From(path);
+        var projectReferences = new ProjectReferences(Project: project, Resolved: [], Unresolved: unresolved);
+        return AddProject(project, Result.Success(projectReferences));
+    }
+
+    /// <summary>
     /// Adds a project whose file cannot be read.
     /// </summary>
     /// <param name="path">The project path, relative to the solution folder.</param>
@@ -80,6 +94,18 @@ internal sealed class SolutionFixture(string fullPath)
         var project = ProjectPath.From(path);
         var error = new Error(Code: ErrorCode.ProjectUnreadable, Message: message, Path: path);
         return AddProject(project, Result.Failure<ProjectReferences>(error));
+    }
+
+    /// <summary>
+    /// Adds a solution entry that is a web address, which the solution reader keeps apart from the projects.
+    /// </summary>
+    /// <param name="name">The name the solution gives the entry.</param>
+    /// <param name="address">The address of the entry.</param>
+    /// <returns>This fixture, for chaining.</returns>
+    public SolutionFixture WithWebSite(string? name, string address)
+    {
+        webSites.Add(new SolutionWebSite(Name: name, Address: address));
+        return this;
     }
 
     private SolutionFixture AddProject(ProjectPath project, Result<ProjectReferences> read)

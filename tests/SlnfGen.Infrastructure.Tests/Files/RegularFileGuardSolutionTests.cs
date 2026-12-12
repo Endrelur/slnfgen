@@ -31,10 +31,7 @@ public sealed class RegularFileGuardSolutionTests : IDisposable
     [Fact]
     public void Read_SolutionSymlinkToDevice_FailsWithSolutionUnreadable()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string solutionPath = directory.PathOf("App.slnx");
         SpecialFiles.CreateSymlink(solutionPath, "/dev/zero");
@@ -47,10 +44,7 @@ public sealed class RegularFileGuardSolutionTests : IDisposable
     [Fact]
     public void Read_SolutionNamedPipe_FailsWithSolutionUnreadable()
     {
-        if (!FileGuardRuns.RequireLinux())
-        {
-            return;
-        }
+        FileGuardRuns.SkipUnlessLinux();
 
         string solutionPath = directory.PathOf("App.slnx");
         SpecialFiles.CreateFifo(solutionPath);

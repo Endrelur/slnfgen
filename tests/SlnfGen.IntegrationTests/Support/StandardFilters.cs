@@ -35,8 +35,8 @@ internal static class StandardFilters
         [
             Filter("everything", include: null, exclude: null),
             Filter("no-tests", include: null, exclude: testExclusions),
-            Filter("one-with-deps", [new PatternSpec(pin.CentralProject, WithDependencies: true)], exclude: null),
-            Filter("one-without-deps", [new PatternSpec(pin.CentralProject, WithDependencies: false)], exclude: null),
+            Filter("one-with-deps", [new PatternSpec(pin.RequireCentralProject(), WithDependencies: true)], exclude: null),
+            Filter("one-without-deps", [new PatternSpec(pin.RequireCentralProject(), WithDependencies: false)], exclude: null),
         ];
     }
 

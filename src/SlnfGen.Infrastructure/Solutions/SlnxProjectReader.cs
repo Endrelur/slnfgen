@@ -24,7 +24,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     // A solution nests a few levels at most. The limit keeps a skipped element from being read without end.
     private const int MaxNestingDepth = 64;
 
-    private readonly List<string> projectPaths = [];
+    private readonly List<SolutionEntry> projectPaths = [];
     private readonly HashSet<ProjectPath> listedPaths = [];
 
     // The project names that each solution folder holds, by folder path. The empty path is the root of the solution.
@@ -36,8 +36,8 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     /// pipe, a folder or a file above the size limit is refused before it is read.
     /// </summary>
     /// <param name="fullPath">The full path of the solution file.</param>
-    /// <returns>The Path of each project in document order, or a failure that names the file and the line.</returns>
-    public static Result<IReadOnlyList<string>> ReadFile(string fullPath)
+    /// <returns>The entries in document order, or a failure that names the file and the line.</returns>
+    public static Result<IReadOnlyList<SolutionEntry>> ReadFile(string fullPath)
     {
         return ReadFile(fullPath, SlnxReadLimits.Standard);
     }
@@ -48,11 +48,11 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
     /// </summary>
     /// <param name="fullPath">The full path of the solution file.</param>
     /// <param name="limits">The largest number of projects and the longest path that are read.</param>
-    /// <returns>The Path of each project in document order, or a failure that names the file, the limit and the line.</returns>
-    public static Result<IReadOnlyList<string>> ReadFile(string fullPath, SlnxReadLimits limits)
+    /// <returns>The entries in document order, or a failure that names the file, the limit and the line.</returns>
+    public static Result<IReadOnlyList<SolutionEntry>> ReadFile(string fullPath, SlnxReadLimits limits)
     {
         BoundaryFailure failure = new(ErrorCode.SolutionUnreadable, fullPath, SolutionDescription);
-        Result<Result<IReadOnlyList<string>>> outcome = BoundedFileReader.Read(
+        Result<Result<IReadOnlyList<SolutionEntry>>> outcome = BoundedFileReader.Read(
             fullPath,
             FileSizeLimits.SolutionAndProjectBytes,
             failure,
@@ -60,7 +60,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
         return outcome.Bind(read => read);
     }
 
-    private static Result<IReadOnlyList<string>> ReadStream(Stream stream, BoundaryFailure failure, SlnxReadLimits limits)
+    private static Result<IReadOnlyList<SolutionEntry>> ReadStream(Stream stream, BoundaryFailure failure, SlnxReadLimits limits)
     {
         using var xml = XmlReader.Create(stream, CreateSettings());
         return new SlnxProjectReader(xml, failure, limits).ReadSolution();
@@ -76,27 +76,27 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
         return settings;
     }
 
-    private Result<IReadOnlyList<string>> ReadSolution()
+    private Result<IReadOnlyList<SolutionEntry>> ReadSolution()
     {
         Result root = MoveToRootElement();
         if (root.TryGetError(out Error rootError))
         {
-            return Result.Failure<IReadOnlyList<string>>(rootError);
+            return Result.Failure<IReadOnlyList<SolutionEntry>>(rootError);
         }
 
         if (!IsNamed(RootElement))
         {
-            return failure.Fail<IReadOnlyList<string>>(
+            return failure.Fail<IReadOnlyList<SolutionEntry>>(
                 $"has the root element <{reader.LocalName}> on line {LineOf()}, not <{RootElement}>.");
         }
 
         Result children = ReadChildren(folderKey: null);
         if (children.TryGetError(out Error error))
         {
-            return Result.Failure<IReadOnlyList<string>>(error);
+            return Result.Failure<IReadOnlyList<SolutionEntry>>(error);
         }
 
-        return Result.Success<IReadOnlyList<string>>(projectPaths);
+        return Result.Success<IReadOnlyList<SolutionEntry>>(projectPaths);
     }
 
     /// <summary>
@@ -240,7 +240,7 @@ internal sealed class SlnxProjectReader(XmlReader reader, BoundaryFailure failur
                 + $"the second listing is on line {line}."));
         }
 
-        projectPaths.Add(path);
+        projectPaths.Add(new SolutionEntry(Path: path, Name: null));
         return SkipElement();
     }
 

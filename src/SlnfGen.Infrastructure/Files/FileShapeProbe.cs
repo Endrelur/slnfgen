@@ -68,7 +68,7 @@ internal static class FileShapeProbe
         if (status != 0)
         {
             int errorNumber = Marshal.GetLastPInvokeError();
-            return failure.Fail<FileShape>($"could not be accessed: {new Win32Exception(errorNumber).Message}");
+            return failure.Fail<FileShape>(failure.DetailOr($"could not be accessed: {new Win32Exception(errorNumber).Message}"));
         }
 
         ushort mode = BitConverter.ToUInt16(buffer, ModeOffset);

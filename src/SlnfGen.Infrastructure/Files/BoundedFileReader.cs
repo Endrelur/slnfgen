@@ -10,7 +10,8 @@ namespace SlnfGen.Infrastructure.Files;
 /// </summary>
 internal static class BoundedFileReader
 {
-    private const int ReadBufferBytes = 4096;
+    // The readers on top of the stream buffer what they read, so a second buffer in the file stream only costs memory.
+    private const int ReadBufferBytes = 1;
     private const long OneMegabyte = 1024 * 1024;
 
     /// <summary>
@@ -76,7 +77,7 @@ internal static class BoundedFileReader
         // The size is the reason, so it is reported before the read's own result.
         if (limited.LimitExceeded)
         {
-            return failure.Fail<T>($"grew past {LimitText(limitBytes)} while it was read.");
+            return failure.Fail<T>(failure.DetailOr($"grew past {LimitText(limitBytes)} while it was read."));
         }
 
         return value;
@@ -86,12 +87,12 @@ internal static class BoundedFileReader
     {
         if (shape.Kind != FileKind.Regular)
         {
-            return failure.Fail<FileShape>($"is not a regular file: it is {FileKindDescription.Of(shape.Kind)}.");
+            return failure.Fail<FileShape>(failure.DetailOr($"is not a regular file: it is {FileKindDescription.Of(shape.Kind)}."));
         }
 
         if (shape.Length > limitBytes)
         {
-            return failure.Fail<FileShape>($"is {shape.Length} bytes, which is larger than {LimitText(limitBytes)}.");
+            return failure.Fail<FileShape>(failure.DetailOr($"is {shape.Length} bytes, which is larger than {LimitText(limitBytes)}."));
         }
 
         return Result.Success(shape);

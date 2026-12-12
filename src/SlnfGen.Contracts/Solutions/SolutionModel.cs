@@ -9,4 +9,9 @@ namespace SlnfGen.Contracts.Solutions;
 /// <param name="Directory">The folder that holds the solution file.</param>
 /// <param name="Projects">The project files the solution lists, relative to Directory. Solution
 /// folders are excluded.</param>
-public sealed record SolutionModel(string FullPath, string Directory, IReadOnlyList<ProjectPath> Projects);
+/// <param name="WebSites">The entries that are web addresses rather than project files. They are not in Projects.</param>
+public sealed record SolutionModel(
+    string FullPath,
+    string Directory,
+    IReadOnlyList<ProjectPath> Projects,
+    IReadOnlyList<SolutionWebSite> WebSites);

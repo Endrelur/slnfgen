@@ -1,0 +1,6 @@
+<Project>
+  <!-- Release only: App also needs Other when the configuration is Release. -->
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <ProjectReference Include="src/Other/Other.csproj" />
+  </ItemGroup>
+</Project>

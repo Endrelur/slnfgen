@@ -23,6 +23,7 @@ internal abstract class CliCommand<TSettings>(ICommandRuntime runtime) : Command
     public sealed override int Execute(CommandContext context, TSettings settings, CancellationToken cancellationToken)
     {
         runtime.RecordVerbosity(settings.Verbose);
+        runtime.RecordFormat(settings.Format);
         return Perform(settings, cancellationToken);
     }
 

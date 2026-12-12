@@ -77,9 +77,10 @@ public sealed class SlnxLibraryAgreementTests : IDisposable
     {
         string solutionPath = directory.WriteText("App.slnx", solutionText);
 
-        List<ProjectPath> expected = SolutionProjectList.From(
-            SolutionLibraryOracle.ProjectPaths(solutionPath),
-            Path.GetDirectoryName(solutionPath)!);
+        var entries = SolutionLibraryOracle.ProjectPaths(solutionPath)
+            .Select(path => new SolutionEntry(Path: path, Name: null))
+            .ToList();
+        List<ProjectPath> expected = SolutionProjectList.From(entries, Path.GetDirectoryName(solutionPath)!);
         SolutionModel model = ResultAssertions.ValueOf(new SolutionReader().Read(solutionPath));
 
         model.Projects.Select(project => project.Value).ShouldBe(

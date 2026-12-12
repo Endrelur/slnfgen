@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="legacy/Old.vbproj" />
+  <Project Path="src/App/App.csproj" />
+  <Project Path="src/Core/Core.csproj" />
+  <Project Path="src/Lib/Lib.csproj" />
+  <Project Path="src/Other/Other.csproj" />
+  <Project Path="src/Util/Util.csproj" />
+</Solution>

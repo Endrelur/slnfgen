@@ -321,6 +321,40 @@ public sealed class SelectionResolverTests
         selection.Findings.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Resolve_TwoIncludeRules_SelectTheUnionOfBoth()
+    {
+        // Each include rule selects its own project: the second rule must not be dropped.
+        ProjectGraph graph = new ProjectGraphFixture()
+            .WithProject(AppPath)
+            .WithProject(OtherPath)
+            .Build();
+        FilterSpec filter = FilterSpecBuilder.Named("Both").Include("App").Include("Other").Build();
+
+        SelectionResult selection = Resolve(filter, graph);
+
+        ProjectGraphFixture.PathsOf(graph, selection.Projects).ShouldBe([OtherPath, AppPath]);
+    }
+
+    [Fact]
+    public void Resolve_IncludeWithDependenciesAndAPlainInclude_SelectsTheClosureAndTheOtherProject()
+    {
+        // The closure of the first rule and the plain match of the second are both in the selection.
+        ProjectGraph graph = new ProjectGraphFixture()
+            .WithProject(AppPath)
+            .WithProject(LibPath)
+            .WithProject(CorePath)
+            .WithProject(OtherPath)
+            .WithReference(AppPath, LibPath)
+            .WithReference(LibPath, CorePath)
+            .Build();
+        FilterSpec filter = FilterSpecBuilder.Named("Both").Include("App", withDependencies: true).Include("Other").Build();
+
+        SelectionResult selection = Resolve(filter, graph);
+
+        ProjectGraphFixture.PathsOf(graph, selection.Projects).ShouldBe([OtherPath, AppPath, CorePath, LibPath]);
+    }
+
     private SelectionResult Resolve(FilterSpec filter, ProjectGraph graph)
     {
         return ResultAssertions.ValueOf(resolver.Resolve(filter, graph));

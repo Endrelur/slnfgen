@@ -15,9 +15,10 @@ internal static class ReferenceChecks
     /// <param name="repositoryName">The fixture to run against.</param>
     public static void UnresolvedReferencesAgreeWithOracle(string repositoryName)
     {
-        using var scenario = RepositoryScenario.Open(repositoryName);
+        // The oracle counts import references as unresolved, which is the 0.1.x behaviour: the check runs with followImports false.
+        using var scenario = RepositoryScenario.Open(repositoryName, followImports: false);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
         IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
 
         kinds[ReferenceCategory.Unclassified].ShouldBe(0, "every GEN002 message must belong to a known kind");
@@ -42,8 +43,10 @@ internal static class ReferenceChecks
         IReadOnlyDictionary<string, int> kinds = ReferenceCategory.CountUnresolvedReferences(report);
         IReadOnlyList<FindingEntry> findings = report.FindingsWithId("GEN002");
 
-        findings.Count(finding => string.Equals(finding.Severity, "info", StringComparison.Ordinal)).ShouldBe(kinds[ReferenceCategory.Import]);
-        findings.Count(finding => string.Equals(finding.Severity, "warning", StringComparison.Ordinal)).ShouldBe(findings.Count - kinds[ReferenceCategory.Import]);
+        // Information is an import that is not read, or a wildcard that matches no file. Everything else is a warning.
+        int information = kinds[ReferenceCategory.Import] + kinds[ReferenceCategory.NoMatch];
+        findings.Count(finding => string.Equals(finding.Severity, "info", StringComparison.Ordinal)).ShouldBe(information);
+        findings.Count(finding => string.Equals(finding.Severity, "warning", StringComparison.Ordinal)).ShouldBe(findings.Count - information);
         findings.Count(finding => string.Equals(finding.Severity, "error", StringComparison.Ordinal)).ShouldBe(0);
     }
 
@@ -55,7 +58,7 @@ internal static class ReferenceChecks
     {
         using var scenario = RepositoryScenario.Open(repositoryName);
         GenerateReport report = scenario.ReadGenerateReport();
-        OracleNumbers oracle = scenario.Pin.Expectations.Oracle;
+        OracleNumbers oracle = scenario.Pin.RequireExpectations().Oracle;
 
         report.CountFindings("GEN003").ShouldBe(oracle.UnparseableProjects);
         report.CountFindings("SEL003").ShouldBe(oracle.Cycles);

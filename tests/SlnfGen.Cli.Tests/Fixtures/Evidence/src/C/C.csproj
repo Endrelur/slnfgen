@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="missing/Common.props" />
+  <ItemGroup>
+    <ProjectReference Include="../B/B.csproj" Condition="$(Flavour.Contains('x')) and $(Missing)" />
+  </ItemGroup>
+</Project>

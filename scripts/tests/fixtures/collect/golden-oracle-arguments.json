@@ -1,0 +1,30 @@
+[
+  [
+    "--repo",
+    "<checkout>",
+    "--projects",
+    "legacy/Old.vbproj",
+    "src/App/App.csproj",
+    "src/Core/Core.csproj",
+    "src/Lib/Lib.csproj",
+    "src/Other/Other.csproj",
+    "src/Util/Util.csproj",
+    "--json",
+    "<json>"
+  ],
+  [
+    "--repo",
+    "<checkout>",
+    "--projects",
+    "legacy/Old.vbproj",
+    "src/App/App.csproj",
+    "src/Core/Core.csproj",
+    "src/Lib/Lib.csproj",
+    "src/Other/Other.csproj",
+    "src/Util/Util.csproj",
+    "--json",
+    "<json>",
+    "--property",
+    "Configuration=Release"
+  ]
+]

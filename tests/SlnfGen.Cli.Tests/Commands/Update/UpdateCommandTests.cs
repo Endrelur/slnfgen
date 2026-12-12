@@ -12,7 +12,7 @@ namespace SlnfGen.Cli.Tests.Commands.Update;
 
 /// <summary>
 /// Checks the update command: the request it builds, the line it prints for each outcome, the JSON it writes, the exit
-/// codes, and the usage errors. The running version is the version of the test build, which is 0.1.0.
+/// codes, and the usage errors. The running version is the version of the test build.
 /// </summary>
 public sealed class UpdateCommandTests
 {
@@ -28,7 +28,7 @@ public sealed class UpdateCommandTests
         UpdateRequest request = host.UseCases.Update.ReceivedRequest();
         request.TargetVersion.ShouldBeNull();
         request.CheckOnly.ShouldBeFalse();
-        request.CurrentVersion.ToString().ShouldBe(CurrentVersion);
+        request.CurrentVersion.ToString().ShouldBe(ApplicationVersion.Text);
     }
 
     [Fact]

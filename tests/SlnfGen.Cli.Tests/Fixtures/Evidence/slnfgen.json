@@ -1,0 +1,10 @@
+{
+  "solution": "App.slnx",
+  "filters": [
+    {
+      "name": "all",
+      "output": { "directory": "filters" },
+      "include": [ { "project": "src/A/A.csproj", "withDependencies": true } ]
+    }
+  ]
+}

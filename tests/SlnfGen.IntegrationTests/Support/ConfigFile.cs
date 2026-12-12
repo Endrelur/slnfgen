@@ -9,10 +9,12 @@ namespace SlnfGen.IntegrationTests.Support;
 /// <param name="Solution">The solution, relative to the configuration file.</param>
 /// <param name="Properties">The property values, or null when the configuration sets none.</param>
 /// <param name="Filters">The filters to generate.</param>
+/// <param name="FollowImports">The followImports switch, or null to leave it out and take the default.</param>
 internal sealed record ConfigFile(
     string Solution,
     IReadOnlyDictionary<string, string>? Properties,
-    IReadOnlyList<FilterSpec> Filters)
+    IReadOnlyList<FilterSpec> Filters,
+    bool? FollowImports = null)
 {
     private static readonly JsonSerializerOptions WriteOptions = new()
     {

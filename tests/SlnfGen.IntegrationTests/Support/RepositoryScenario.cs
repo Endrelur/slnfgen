@@ -40,13 +40,14 @@ internal sealed class RepositoryScenario(string name, FixturePin pin, string sol
     /// Opens a scenario for a fixture: checks the checkout, and writes the standard configuration into a new workspace.
     /// </summary>
     /// <param name="fixtureName">The name of the fixture, such as sdk.</param>
+    /// <param name="followImports">The followImports value to write, or null to leave the switch out and take the default.</param>
     /// <returns>The scenario, or a skipped test when the checkout is missing on a developer machine.</returns>
-    public static RepositoryScenario Open(string fixtureName)
+    public static RepositoryScenario Open(string fixtureName, bool? followImports = null)
     {
         FixturePin pin = FixtureCatalog.Get(fixtureName);
         string solutionPath = FixtureLocator.RequireSolution(fixtureName, pin);
         RepositoryScenario scenario = new(fixtureName, pin, solutionPath);
-        scenario.WriteStandardConfig();
+        scenario.WriteStandardConfig(followImports);
         return scenario;
     }
 
@@ -90,12 +91,12 @@ internal sealed class RepositoryScenario(string name, FixturePin pin, string sol
         workspace.Dispose();
     }
 
-    private void WriteStandardConfig()
+    private void WriteStandardConfig(bool? followImports)
     {
         string solutionFromConfig = Path.GetRelativePath(workspace.FullPath, solutionPath).Replace('\\', '/');
         IReadOnlyDictionary<string, string>? properties =
             pin.Properties.Count == 0 ? null : ConfigPropertyPaths.Of(pin, solutionPath, workspace.FullPath);
-        ConfigFile config = new(solutionFromConfig, properties, StandardFilters.For(pin));
+        ConfigFile config = new(solutionFromConfig, properties, StandardFilters.For(pin), followImports);
         config.WriteTo(ConfigPath);
     }
 

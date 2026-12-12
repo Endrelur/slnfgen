@@ -61,6 +61,27 @@ public sealed class FindingCapTests
     }
 
     [Fact]
+    public void Limit_SummariesOfTwoIds_FollowTheOrderOfTheirFirstFinding_NotTheirIds()
+    {
+        // GEN002 is seen first, so its summary comes first, although GEN001 sorts before it.
+        Finding[] findings =
+        [
+            .. Numbered("GEN002", Severity.Warning, count: 3),
+            .. Numbered("GEN001", Severity.Warning, count: 3),
+        ];
+
+        IReadOnlyList<Finding> capped = FindingCap.Limit(findings, limit: 1, scope: "solution 'App'", summaryHint: Hint);
+
+        capped.Select(Describe).ShouldBe(
+        [
+            "GEN002 Warning GEN002-0",
+            "GEN001 Warning GEN001-0",
+            "GEN002 Warning 2 more GEN002 findings for solution 'App' were left out.",
+            "GEN001 Warning 2 more GEN001 findings for solution 'App' were left out.",
+        ]);
+    }
+
+    [Fact]
     public void Limit_SameInputTwice_ReturnsTheSameFindingsInTheSameOrder()
     {
         Finding[] findings = Numbered("SEL001", Severity.Error, count: 40);

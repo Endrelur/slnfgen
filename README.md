@@ -13,7 +13,7 @@ curl -fsSL https://github.com/Endrelur/slnfgen/releases/latest/download/install.
 Windows, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
-irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1 | iex
+& ([scriptblock]::Create((irm https://github.com/Endrelur/slnfgen/releases/latest/download/install.ps1)))
 ```
 
 The script downloads the latest release, checks its SHA-256 digest, and installs `slnfgen` into a folder you own, without administrator rights. [docs/install.md](docs/install.md) covers pinning a version, the PATH line, upgrades, checking the download, proxies, mirrors and the supported systems. Use `slnfgen update` to upgrade later.
@@ -138,7 +138,7 @@ The config file is `slnfgen.json`. It names the solution, and it lists one or mo
 }
 ```
 
-Exclude always wins over include. Projects are matched by name, or by a path and a glob. A filter name is also its default file name, so it is a plain name: no `/`, `\`, `:`, control characters, and not a Windows device name such as `CON`. The full format is in [docs/configuration.md](docs/configuration.md).
+Exclude always wins over include. Projects are matched by name, or by a path and a glob. A filter name is also its default file name, so it is a plain name: no `/`, `\`, `:`, control characters, and not a Windows device name such as `CON`. The full format is in [docs/configuration.md](docs/configuration.md). The config also sets `followImports` (on by default), `operatingSystems` and `msbuildSdks`, which decide what is evaluated: see [dimensions](docs/configuration.md#dimensions), [operating systems](docs/configuration.md#operating-systems) and [msbuildSdks](docs/configuration.md#msbuildsdks).
 
 ## Commands
 
@@ -216,10 +216,30 @@ Also not built: a `list` command, a `validate` command (use `doctor`), and gener
 - The clone URL is the repository URL from `Directory.Build.props`. This branch was not pushed, so the quick start was checked against a local clone of the branch.
 - Visual Studio opening a `.slnf` that points at a `.slnx` file has not been checked.
 - `dotnet sln <file>.slnf list` accepts the generated files.
-- Imports, conditions, wildcards in `Include`, and `Update` and `Remove` items are not evaluated. Each one is reported as a warning.
+- Project references from imported build files (`Directory.Build.props`, `Directory.Build.targets`, and the literal and wildcard `Import` elements) are followed (`followImports`). Item transforms (`@()`, `%()`) and targets are not evaluated. A condition that the evaluator cannot decide is kept and reported as `GEN006`. Conditions on the configuration, the platform, the target framework and the operating system are evaluated over their values. `Update` items are not applied, and a named item list is applied with `Include` and `Remove`.
 - Windows has not been run by hand. The unit tests run on Windows in CI on every pull request, and that is the only Windows check so far. The integration tests and the fixture scripts do not run on Windows.
 - The tool is not published to NuGet. Install the GitHub release with the script in [docs/install.md](docs/install.md), or build from source.
 
 ## License
 
 [MIT License](LICENSE)
+
+<!-- statistics:begin readme-chart -->
+![Recall per repository in run 0.3.0: highest recall avalonia 100.0%, lowest recall aspire 67.2%; 3 unexplained misses in the run.](docs/img/accuracy-recall.svg)
+<!-- statistics:end readme-chart -->
+
+<!-- statistics:begin readme-table -->
+Source: `runs[-1].results[].accuracy` in `docs/data/statistics.json`, summed over the repositories of the latest run.
+
+| Measure | Value |
+| :--- | ---: |
+| Repositories | 30 |
+| Valid samples | 292 |
+| Ground-truth projects | 2485 |
+| Found | 2453 |
+| Missed | 32 |
+| Recall (pooled) | 98.7% |
+| Share of complete filters | 88.4% |
+| Unexplained misses | 3 |
+| Of which only level 3 would explain | 3 |
+<!-- statistics:end readme-table -->

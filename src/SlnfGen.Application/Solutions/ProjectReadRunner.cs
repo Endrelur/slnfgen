@@ -2,6 +2,7 @@ using SlnfGen.Application.Cancellation;
 using SlnfGen.Contracts.Progress;
 using SlnfGen.Contracts.Projects;
 using SlnfGen.Contracts.Solutions;
+using SlnfGen.Domain.Projects;
 using SlnfGen.Domain.Results;
 
 namespace SlnfGen.Application.Solutions;
@@ -27,13 +28,14 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
         CancellationToken cancellationToken)
     {
         var reads = new Result<ProjectReferences>[solution.Projects.Count];
+        IReadOnlySet<ProjectPath> solutionProjects = solution.Projects.ToHashSet();
         if (parallelism > 1)
         {
-            ReadInParallel(solution, properties, parallelism, reads, cancellationToken);
+            ReadInParallel(solution, solutionProjects, properties, parallelism, reads, cancellationToken);
         }
         else
         {
-            ReadInSequence(solution, properties, reads, cancellationToken);
+            ReadInSequence(solution, solutionProjects, properties, reads, cancellationToken);
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -46,6 +48,7 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
 
     private void ReadInSequence(
         SolutionModel solution,
+        IReadOnlySet<ProjectPath> solutionProjects,
         IReadOnlyDictionary<string, string> properties,
         Result<ProjectReferences>[] reads,
         CancellationToken cancellationToken)
@@ -57,12 +60,13 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
                 return;
             }
 
-            ReadProject(solution, properties, reads, projectId);
+            ReadProject(solution, solutionProjects, properties, reads, projectId);
         }
     }
 
     private void ReadInParallel(
         SolutionModel solution,
+        IReadOnlySet<ProjectPath> solutionProjects,
         IReadOnlyDictionary<string, string> properties,
         int parallelism,
         Result<ProjectReferences>[] reads,
@@ -79,12 +83,13 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
                 return;
             }
 
-            ReadProject(solution, properties, reads, projectId);
+            ReadProject(solution, solutionProjects, properties, reads, projectId);
         });
     }
 
     private void ReadProject(
         SolutionModel solution,
+        IReadOnlySet<ProjectPath> solutionProjects,
         IReadOnlyDictionary<string, string> properties,
         Result<ProjectReferences>[] reads,
         int projectId)
@@ -92,7 +97,8 @@ internal sealed class ProjectReadRunner(IProjectReferenceReader projectReader, I
         var request = new ProjectReadRequest(
             SolutionDirectory: solution.Directory,
             Project: solution.Projects[projectId],
-            Properties: properties);
+            Properties: properties,
+            SolutionProjects: solutionProjects);
         reads[projectId] = projectReader.Read(request);
         progressReporter.Advance();
     }

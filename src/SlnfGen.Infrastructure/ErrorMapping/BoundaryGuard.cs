@@ -35,7 +35,7 @@ internal static class BoundaryGuard
         }
         catch (Exception exception) when (IsKnownFailure(exception))
         {
-            return Failed<T>(failure, DescribeFailure(exception));
+            return Failed<T>(failure, DescribeFailure(exception, failure));
         }
     }
 
@@ -67,8 +67,20 @@ internal static class BoundaryGuard
             or OperationCanceledException or InvalidDataException or Win32Exception;
     }
 
-    private static string DescribeFailure(Exception exception)
+    private static string DescribeFailure(Exception exception, BoundaryFailure failure)
     {
+        // A file outside the solution gets the generic phrase even for an XML error: the line and position would show that the
+        // file exists and can be read.
+        if (failure.RedactsDetail)
+        {
+            return BoundaryFailure.GenericDetail;
+        }
+
+        if (failure.RedactsXmlDetail && exception is XmlException redactedXml)
+        {
+            return $"is not valid XML at line {redactedXml.LineNumber}, position {redactedXml.LinePosition}.";
+        }
+
         return exception switch
         {
             JsonException json => $"does not match the expected format{JsonFailureDetail.Of(json)}",
