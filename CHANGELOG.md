@@ -81,8 +81,11 @@ operating system selects.
 - Cost. The evaluation adds time and allocation to every run. End to end, on a framework-dependent `Release` build compared with 0.2.0
   built the same way (15 runs): sdk +5% to +7%, roslyn +5% to +7%, aspnetcore +12% on one worker (602 ms to 674 ms) and +4% to +7%
   on four workers. In process, the allocation of a text run is 1.07 times the 0.2.0 baseline for sdk, 1.04 for roslyn and 1.16 for
-  aspnetcore. The ReadyToRun build was not measured for this release. The figures and their method are in
-  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions). These are the figures that the maintainer reported
+  aspnetcore. The released ReadyToRun binaries were timed against 0.2.0 on the same day, one filter with every project, single
+  worker: sdk +10%, roslyn +9%, aspnetcore +26% (332 ms to 417 ms), iot +6%, garnet 0%; these are larger than the framework-dependent
+  figures because the ReadyToRun run is itself shorter. The figures and their method are in
+  [docs/performance.md](docs/performance.md#cost-of-the-evaluation-dimensions) and
+  [docs/performance.md](docs/performance.md#end-to-end-readytorun-release-binaries-measured-2026-12-04). These are the figures that the maintainer reported
   for this change; the raw timing log is not in the repository.
 
 ### Fixed
@@ -99,7 +102,6 @@ operating system selects.
   `operatingSystems` and are not changed by it.
 - An SDK is read only with `msbuildSdks` `read` set to `true`. Otherwise its undefined properties are reported as `GEN007` and
   `GEN009`.
-- The ReadyToRun build was not measured for this release. See [docs/performance.md](docs/performance.md#not-measured).
 - The Windows and macOS builds are exercised by CI only. This release was not run by hand on them.
 - A property value in a project file loses its leading and trailing white space, where MSBuild keeps it, so a condition that compares
   such a value with a string that has spaces can differ from MSBuild. Values from `properties` are kept as they are.

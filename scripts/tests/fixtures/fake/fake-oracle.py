@@ -5,6 +5,7 @@ its argument list to calls.log, and its environment to env-<n>.json, both next t
 
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +49,18 @@ def parse(argv):
     return options
 
 
+PROJECT_EXTENSIONS = (".csproj", ".vbproj", ".fsproj", ".vcxproj", ".proj")
+
+
+def solution_entries(path):
+    """The paths that a .sln or .slnx lists, as written (solution folders have no path and are not listed)."""
+    with open(path, encoding="utf-8-sig", errors="replace") as handle:
+        text = handle.read()
+    if path.endswith(".slnx"):
+        return re.findall(r'<Project\s+Path="([^"]+)"', text)
+    return re.findall(r'^Project\("[^"]*"\)\s*=\s*"[^"]*",\s*"([^"]+)"', text, re.M)
+
+
 def main(argv):
     record(argv)
     options = parse(argv)
@@ -68,6 +81,15 @@ def main(argv):
         },
         "warnings": spec.get("warnings", []),
     }
+    if "solution" in options:
+        # The real oracle evaluates every entry of a solution, whatever its extension. An entry that is not a project
+        # extension (a shared project, a .sqlproj) fails here, as it does on Linux, and is reported as an incomplete
+        # closure with exit status 1. A run given --projects never sees it.
+        for entry in solution_entries(os.path.join(options["repo"], options["solution"])):
+            if not entry.lower().endswith(PROJECT_EXTENSIONS):
+                report["closures"][entry] = {"closure": [entry], "complete": False}
+                report["warnings"].append({"kind": "evaluation-failed", "project": entry, "variant": "",
+                                           "message": "MSBUILD : error MSB4278: fake non-project entry %s" % entry})
     text = json.dumps(report, indent=2, sort_keys=True) + "\n"
     with open(options["json"], "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
